@@ -1,3 +1,4 @@
+import { wrapLines } from "./wrap.js";
 import { contour, sliceWavefront, wavefront } from "../core/strata/index.js";
 import { FONT, hsl, text } from "../game/render.js";
 import { LAWFUL } from "../core/laws/index.js";
@@ -1206,7 +1207,7 @@ export function createObservatory(hooks) {
             text(c, "FIX", 14, botTop + 128, 10, "rgba(180,200,220,0.6)");
             text(c, msg, 64, botTop + 128, 11, col, "left", "400", w - 72);
         }
-        let info = "Click the world to move the probe. Pick a tool to build. Select an emitter for TRI · Keys 1-8 tools · Space play · ←/→ time · H heat · V spacetime · K cut pulse · U uncut · B bulk 3D/4D · Z/I depth · L link · laws: T time · M medium · D dim · X loss · N noise · G gauss · P path (straight/bent)";
+        let info = "Click the world to move the probe · keys 1-8 tools · Space play · ←/→ time · H heat · V view · K cut · B bulk · Z/I depth · L link · T M D X N G P laws · select an emitter for TRI";
         if (l.sel?.kind === "domain") {
             const d = l.spec.domains.find((q) => q.id === l.sel?.id);
             if (d)
@@ -1224,24 +1225,9 @@ export function createObservatory(hooks) {
         }
         else if (l.sel?.kind === "probe")
             info = "probe — drag it anywhere; it reads the causal timeline at that point";
-        // wrap the hint line to the available width (max 2 lines)
+        // wrap the hint line to the available width (max 2 lines, ellipsized: it must never run off the screen)
         c.font = `400 10px ${FONT}`;
-        const maxW = w - 28;
-        const words = info.split(" ");
-        let line = "", ly = botTop + 208, lines = 0;
-        for (const wd of words) {
-            const test = line ? `${line} ${wd}` : wd;
-            if (c.measureText(test).width > maxW && line && lines < 1) {
-                text(c, line, 14, ly, 10, "rgba(180,200,220,0.7)");
-                line = wd;
-                ly += 13;
-                lines++;
-            }
-            else
-                line = test;
-        }
-        if (line)
-            text(c, line, 14, ly, 10, "rgba(180,200,220,0.7)");
+        wrapLines((t) => c.measureText(t).width, info, w - 28, 2).forEach((ln, i) => text(c, ln, 14, botTop + 208 + i * 13, 10, "rgba(180,200,220,0.7)"));
         if (toast && now < toast.until) {
             c.font = `700 12px ${FONT}`;
             const tw = c.measureText(toast.text).width + 28;
