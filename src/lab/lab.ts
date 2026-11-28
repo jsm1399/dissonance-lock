@@ -663,6 +663,38 @@ export function perceived(lab: Lab, per = 6): Perceived[] {
   return out.sort((a, b) => a.arrival - b.arrival);
 }
 
+/** Causal-order reading at the probe: for every relay effect it has heard, did it hear the CAUSE first? */
+export interface CausalOrder {
+  /** effect pulses heard in the window whose cause pulse exists */
+  pairs: number;
+  /** pairs where the effect reached the probe (by more than the margin) before its own cause: a causal inversion */
+  reversed: number;
+  /** the largest such lead, seconds (0 if none) */
+  worst: number;
+}
+
+/**
+ * Effect-before-cause check (straight chords). Relay pulse k is caused by pulse k of its source; in a uniform medium the
+ * triangle inequality makes the effect always arrive second, so a reversal means the medium offers the relayed signal a
+ * shortcut the direct signal does not have (a slow well on the direct chord, a fast lane on the detour).
+ */
+export function causalOrder(lab: Lab, window = 12, margin = 0.25): CausalOrder {
+  let pairs = 0, reversed = 0, worst = 0;
+  for (const p of perceived(lab)) {
+    if (p.arrival < lab.t - window) continue;
+    const eff = lab.spec.emitters.find((x) => x.id === p.emission.emitter);
+    const src = eff?.relay ? lab.spec.emitters.find((x) => x.id === eff.relay?.from) : undefined;
+    if (!eff || !src) continue;
+    const L = launchOf(lab, src.id, p.emission.k);
+    if (!L) continue; // the cause was cut: nothing to order
+    const cause: Emission = { emitter: src.id, hue: src.hue, k: p.emission.k, domain: src.domain, pos: emitterPos(lab, src), launchLocal: L.launchLocal, launchRoot: L.launchRoot };
+    const lead = arrivalAt(lab, cause) - p.arrival;
+    pairs++;
+    if (lead > margin) { reversed++; worst = Math.max(worst, lead); }
+  }
+  return { pairs, reversed, worst };
+}
+
 export interface Metrics { spread: number; inversions: number; heard: number }
 
 export function metrics(lab: Lab, window = 12): Metrics {

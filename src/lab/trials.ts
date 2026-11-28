@@ -1,4 +1,4 @@
-import { auditEmitter, feedbackAudit, hasFeedback, metrics, triangulate, zetaFix } from "./lab.js";
+import { auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, triangulate, zetaFix } from "./lab.js";
 import { LAWFUL, LOSS_STEPS, NOISE_STEPS } from "../core/laws/index.js";
 import type { Laws } from "../core/laws/index.js";
 import { rng } from "../game/rng.js";
@@ -218,7 +218,38 @@ export const TRIALS: Trial[] = [
       return { ok: m.heard >= ORDER_HEARD && m.inversions === 0, status: `${m.inversions} inversion${m.inversions === 1 ? "" : "s"} · heard ${m.heard} · need 0 inversions among ≥ ${ORDER_HEARD} pulses` };
     },
   },
+  {
+    id: "shadow", name: "Shadow of the Well",
+    brief: "R relays S's pulses, yet the probe hears R's effects before S's causes: a slow well hides S. Move the probe until CAUSE reads 0 reversed. Leave the sky alone.",
+    t: 80,
+    probe: { x: 86, y: 48 },
+    world: shadowWorld,
+    check(lab) {
+      if (packJson(roundWorld(lab.spec)) !== packJson(roundWorld(shadowWorld()))) return { ok: false, status: "the sky was changed: only the probe may move" };
+      const c = causalOrder(lab);
+      return { ok: c.pairs >= CAUSE_PAIRS && c.reversed === 0, status: `${c.reversed} of ${c.pairs} effects heard before their cause${c.reversed ? ` · worst lead ${c.worst.toFixed(1)}s` : ""} · need 0 among ≥ ${CAUSE_PAIRS}` };
+    },
+  },
 ];
+
+/** Cause-effect pairs the probe must have heard (12 s window) for "causal order holds" to mean something. */
+export const CAUSE_PAIRS = 3;
+
+/**
+ * S pulses every 4 s; R (50,10) relays each pulse 1 s after hearing it. A deep shear well sits on the chord from S to the
+ * east side of the map, so there S's own pulse crawls through the well while the relayed one takes the open detour: the
+ * effect arrives up to ~7 s BEFORE its cause. West and north of the well the order is lawful.
+ */
+function shadowWorld(): WorldSpec {
+  return {
+    v: 1, rootSpeed: 6,
+    domains: [{ id: "w", parent: "root", origin: [50, 50], scale: 1, extent: 20, echoSpeed: 6, rate: 1, shearMin: 0.05, changes: [] }],
+    emitters: [
+      em({ id: "S", pos: [12, 50], period: 4, phase: 0.5, hue: 190 }),
+      em({ id: "R", pos: [50, 10], period: 4, hue: 40, relay: { from: "S", delay: 1 } }),
+    ],
+  };
+}
 
 /** Pulses the probe must have heard (in the 12 s window) for "in order" to mean something. */
 export const ORDER_HEARD = 6;

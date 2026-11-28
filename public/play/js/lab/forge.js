@@ -1,9 +1,9 @@
-import { TMAX, auditEmitter, feedbackAudit, hasFeedback, metrics, newLab, triangulate, zetaFix } from "./lab.js";
+import { TMAX, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, newLab, triangulate, zetaFix } from "./lab.js";
 import { lawsOf, packJson, parseWorld, roundWorld, unpackJson } from "./world.js";
-import { ORDER_HEARD } from "./trials.js";
-export const GOAL_KINDS = ["damped", "marginal", "passive", "conserved", "baseline", "flat", "ordered"];
+import { CAUSE_PAIRS, ORDER_HEARD } from "./trials.js";
+export const GOAL_KINDS = ["damped", "marginal", "passive", "conserved", "baseline", "flat", "ordered", "causal"];
 /** Goals about WHERE the probe stands: the sky is locked, only the probe may move, and the start probe travels in the link. */
-export const isProbeGoal = (g) => g.kind === "flat" || g.kind === "ordered";
+export const isProbeGoal = (g) => g.kind === "flat" || g.kind === "ordered" || g.kind === "causal";
 /** "ordered": the probe must hear at least this many pulses, with no inversions among them (a silent probe is not in order). */
 export const ORDER_MIN_HEARD = ORDER_HEARD;
 export const DEFAULT_PROBE = { x: 50, y: 50 };
@@ -29,7 +29,7 @@ export const MIN_TAP_GAIN = 0.25;
 export const DAMPED_RATE = -0.01;
 const NAME_MAX = 28;
 const GOAL_TITLE = {
-    damped: "Damp the loop", marginal: "Ring forever", passive: "Make it passive", conserved: "Conserve energy", baseline: "Quiet the clock", flat: "Clear the sightline", ordered: "Restore the order",
+    damped: "Damp the loop", marginal: "Ring forever", passive: "Make it passive", conserved: "Conserve energy", baseline: "Quiet the clock", flat: "Clear the sightline", ordered: "Restore the order", causal: "Cause before effect",
 };
 export const goalTitle = (k) => GOAL_TITLE[k];
 export const keepOf = (spec, goal) => ({
@@ -51,6 +51,10 @@ export function goalProblems(spec, g) {
             if (spec.emitters.length < 3)
                 return ["needs at least three emitters to put in order"];
             return lawsOf(spec).path === "bent" ? ["order is judged on straight chords: set PATH to straight"] : [];
+        case "causal":
+            if (!spec.emitters.some((e) => e.relay))
+                return ["needs a relay (RELAY tool): a cause and its effect"];
+            return lawsOf(spec).path === "bent" ? ["causal order is judged on straight chords: set PATH to straight"] : [];
         default: return ["unknown goal"];
     }
 }
@@ -106,6 +110,12 @@ export function checkGoal(lab, goal, keep) {
             const m = metrics(lab);
             return { ok: m.heard >= ORDER_MIN_HEARD && m.inversions === 0, status: `${m.inversions} inversion${m.inversions === 1 ? "" : "s"} · heard ${m.heard} · need 0 inversions among ≥ ${ORDER_MIN_HEARD} pulses` };
         }
+        case "causal": {
+            if (keep.sky !== undefined && packJson(roundWorld(lab.spec)) !== keep.sky)
+                return { ok: false, status: "the sky was changed: only the probe may move" };
+            const c = causalOrder(lab);
+            return { ok: c.pairs >= CAUSE_PAIRS && c.reversed === 0, status: `${c.reversed} of ${c.pairs} effects heard before their cause${c.reversed ? ` · worst lead ${c.worst.toFixed(1)}s` : ""} · need 0 among ≥ ${CAUSE_PAIRS}` };
+        }
         default: return { ok: false, status: "unknown goal" };
     }
 }
@@ -142,6 +152,7 @@ export function briefOf(goal, keep) {
         case "conserved": return `The audit of ${goal.target} does not conserve energy. Make it read conserved and keep DIM at ${keep.dim}.`;
         case "baseline": return `${goal.target} is a zeta beacon whose timing is not arithmetic. Make the probe's FIX read baseline.`;
         case "flat": return `The sky bends the echoes of ${goal.target}, so the probe array misreads it. Move the probe until TRI reads FLAT. Leave the sky alone.`;
+        case "causal": return `The probe hears some relayed effects before the pulse that caused them. Move it to where every cause arrives first: 0 reversals among at least ${CAUSE_PAIRS} cause-effect pairs. Leave the sky alone.`;
         case "ordered": return `The probe hears these emitters out of order. Move it until every pulse arrives in the order it was sent: 0 inversions among at least ${ORDER_MIN_HEARD} pulses. Leave the sky alone.`;
         default: return "";
     }

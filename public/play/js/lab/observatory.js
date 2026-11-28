@@ -2,7 +2,7 @@ import { wrapLines } from "./wrap.js";
 import { contour, sliceWavefront, wavefront } from "../core/strata/index.js";
 import { FONT, hsl, text } from "../game/render.js";
 import { LAWFUL } from "../core/laws/index.js";
-import { LAW_KEYS, SIZE, SPEEDS, TMAX, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
+import { LAW_KEYS, SIZE, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
 import { apparentDepth } from "./bulk.js";
 import { causalCone, spacetime } from "./spacetime.js";
 import { planesOf, rangeOf, setProbeOn, sliceOf } from "./slice.js";
@@ -896,32 +896,21 @@ export function createObservatory(hooks) {
         if (!trial)
             return;
         const t = cur(), { x0, y0, s } = geo;
-        const wv = Math.min(SIZE * s - 12, 560), x = x0 + 6, hh = 62, y = y0 + SIZE * s - hh - 6;
+        const wv = Math.min(SIZE * s - 12, 560), x = x0 + 6;
+        c.font = `400 10px ${FONT}`;
+        // the brief wraps to at most 3 lines inside the panel and ends in an ellipsis rather than overflowing it
+        const lines = wrapLines((q) => c.measureText(q).width, t.brief, wv - 20, 3);
+        const hh = 38 + 12 * lines.length, y = y0 + SIZE * s - hh - 6;
         const cleared = trial.done || (!custom && (hooks.cleared?.().includes(t.id) ?? false));
         c.fillStyle = "rgba(3,5,9,0.88)";
         c.fillRect(x, y, wv, hh);
         const col = trial.done ? "#7fdbca" : "#ffb454";
         c.strokeStyle = col;
         c.strokeRect(x + 0.5, y + 0.5, wv - 1, hh - 1);
-        text(c, `${custom ? "SHARED TRIAL" : `TRIAL ${trial.idx + 1}/${TRIALS.length}`} · ${t.name.toUpperCase()}${cleared ? "  ✓" : ""}`, x + 10, y + 14, 12, col, "left", "700");
-        c.font = `400 10px ${FONT}`;
-        const words = t.brief.split(" ");
-        let line = "", ly = y + 29, n = 0;
-        for (const wd of words) {
-            const test = line ? `${line} ${wd}` : wd;
-            if (c.measureText(test).width > wv - 20 && line && n < 1) {
-                text(c, line, x + 10, ly, 10, "rgba(220,230,245,0.9)");
-                line = wd;
-                ly += 12;
-                n++;
-            }
-            else
-                line = test;
-        }
-        if (line)
-            text(c, line, x + 10, ly, 10, "rgba(220,230,245,0.9)");
+        text(c, `${custom ? "SHARED TRIAL" : `TRIAL ${trial.idx + 1}/${TRIALS.length}`} · ${t.name.toUpperCase()}${cleared ? "  ✓" : ""}`, x + 10, y + 14, 12, col, "left", "700", wv - 20);
+        lines.forEach((ln, i) => text(c, ln, x + 10, y + 29 + i * 12, 10, "rgba(220,230,245,0.9)"));
         const st = trial.done ? (custom ? "✓ CLEARED · Tab: built-in trials" : "✓ CLEARED · Tab: next trial") : trial.res.status;
-        text(c, st, x + 10, y + hh - 9, 10, trial.res.ok ? "#7fdbca" : "#ff7a90", "left", "700");
+        text(c, st, x + 10, y + hh - 9, 10, trial.res.ok ? "#7fdbca" : "#ff7a90", "left", "700", wv - 20);
         if (!trial.done && trial.held > 0) {
             c.fillStyle = "#7fdbca";
             c.fillRect(x, y + hh - 3, wv * Math.min(1, trial.held / HOLD), 2);
@@ -1190,6 +1179,14 @@ export function createObservatory(hooks) {
             }
             text(c, "TRI", 14, botTop + 184, 10, "rgba(180,200,220,0.6)");
             text(c, msg, 64, botTop + 184, 11, col, "left", "400", w - 72);
+        }
+        if (l.spec.emitters.some((e) => e.relay) && !(hasFeedback(l) && hasZeta(l))) {
+            const co = causalOrder(l), row = botTop + (hasFeedback(l) ? 128 : 110);
+            const msg = co.pairs === 0 ? "no cause-effect pair heard yet"
+                : co.reversed === 0 ? `✓ ${co.pairs} relay effects, each heard after its cause`
+                    : `✗ ${co.reversed} of ${co.pairs} relay effects heard BEFORE their cause · worst lead ${co.worst.toFixed(1)}s`;
+            text(c, "CAUSE", 14, row, 10, "rgba(180,200,220,0.6)");
+            text(c, msg, 64, row, 11, co.reversed > 0 ? "#ff4d6d" : "rgba(127,219,202,0.95)", "left", "400", w - 72);
         }
         if (hasZeta(l)) {
             const zf = zetaFix(l);
