@@ -1,7 +1,8 @@
-import { TMAX, auditEmitter, feedbackAudit, hasFeedback, newLab, triangulate, zetaFix } from "./lab.js";
+import { TMAX, auditEmitter, feedbackAudit, hasFeedback, metrics, newLab, triangulate, zetaFix } from "./lab.js";
 import type { Lab } from "./lab.js";
 import { lawsOf, packJson, parseWorld, roundWorld, unpackJson } from "./world.js";
 import type { WorldSpec } from "./world.js";
+import { ORDER_HEARD } from "./trials.js";
 import type { Trial, TrialState } from "./trials.js";
 
 /**
@@ -11,14 +12,19 @@ import type { Trial, TrialState } from "./trials.js";
  * making the world actually satisfy that audit, and it can only be published if its author has shown a world
  * that passes while the start state fails (a solvability witness checked at seal time).
  */
-export type GoalKind = "damped" | "marginal" | "passive" | "conserved" | "baseline" | "flat";
-export const GOAL_KINDS: GoalKind[] = ["damped", "marginal", "passive", "conserved", "baseline", "flat"];
+export type GoalKind = "damped" | "marginal" | "passive" | "conserved" | "baseline" | "flat" | "ordered";
+export const GOAL_KINDS: GoalKind[] = ["damped", "marginal", "passive", "conserved", "baseline", "flat", "ordered"];
+
+/** Goals about WHERE the probe stands: the sky is locked, only the probe may move, and the start probe travels in the link. */
+export const isProbeGoal = (g: Goal): boolean => g.kind === "flat" || g.kind === "ordered";
+/** "ordered": the probe must hear at least this many pulses, with no inversions among them (a silent probe is not in order). */
+export const ORDER_MIN_HEARD = ORDER_HEARD;
 
 export interface Goal { kind: GoalKind; /** emitter the audit reads (conserved, baseline) */ target?: string }
 
 /**
  * Structure the solver must not simply delete: derived from the start world, never typed by the author.
- * `sky` (flat goals only) is the whole start world: the player may move the probe, not rewrite the universe.
+ * `sky` (probe goals only) is the whole start world: the player may move the probe, not rewrite the universe.
  */
 export interface Keep { taps: number; dim: number; sky?: string }
 
@@ -41,8 +47,13 @@ export const placeProbe = putProbe;
 
 export interface CustomTrial {
   v: 1; name: string; goal: Goal; /** scrub time the trial is set at */ t: number; world: WorldSpec;
-  /** where the probe starts (flat goals; absent = the default probe) */
+  /** where the probe starts (probe goals; absent = the default probe) */
   probe?: ProbePos;
+  /**
+   * Probe goals: where the author's solution stood. A link carrying it is re-checked on arrival (the trial must be
+   * solvable); the player is never shown it. Links made before v1.24 carry none and are still accepted.
+   */
+  witness?: ProbePos;
 }
 
 export const MIN_TAP_GAIN = 0.25;
@@ -50,13 +61,13 @@ export const DAMPED_RATE = -0.01;
 const NAME_MAX = 28;
 
 const GOAL_TITLE: Record<GoalKind, string> = {
-  damped: "Damp the loop", marginal: "Ring forever", passive: "Make it passive", conserved: "Conserve energy", baseline: "Quiet the clock", flat: "Clear the sightline",
+  damped: "Damp the loop", marginal: "Ring forever", passive: "Make it passive", conserved: "Conserve energy", baseline: "Quiet the clock", flat: "Clear the sightline", ordered: "Restore the order",
 };
 export const goalTitle = (k: GoalKind): string => GOAL_TITLE[k];
 
 export const keepOf = (spec: WorldSpec, goal?: Goal): Keep => ({
   taps: spec.emitters.filter((e) => e.fb).length, dim: lawsOf(spec).dim,
-  ...(goal?.kind === "flat" ? { sky: packJson(roundWorld(spec)) } : {}),
+  ...(goal && isProbeGoal(goal) ? { sky: packJson(roundWorld(spec)) } : {}),
 });
 
 /** Why a goal cannot be set on this world (empty = it can). */
@@ -69,6 +80,9 @@ export function goalProblems(spec: WorldSpec, g: Goal): string[] {
     case "conserved": return target ? [] : ["select the emitter whose energy is audited"];
     case "baseline": return target && target.zeta !== undefined ? [] : ["select a zeta beacon (ZETA)"];
     case "flat": return target ? [] : ["select the emitter the array locates"];
+    case "ordered":
+      if (spec.emitters.length < 3) return ["needs at least three emitters to put in order"];
+      return lawsOf(spec).path === "bent" ? ["order is judged on straight chords: set PATH to straight"] : [];
     default: return ["unknown goal"];
   }
 }
@@ -112,6 +126,11 @@ export function checkGoal(lab: Lab, goal: Goal, keep: Keep): TrialState {
       if (!tr) return { ok: false, status: "array listening…" };
       return { ok: tr.verdict === "flat", status: `${tr.verdict.toUpperCase()} · misfit ${tr.fix.residual.toFixed(4)}s · need flat (≤ 0.0001s)` };
     }
+    case "ordered": {
+      if (keep.sky !== undefined && packJson(roundWorld(lab.spec)) !== keep.sky) return { ok: false, status: "the sky was changed: only the probe may move" };
+      const m = metrics(lab);
+      return { ok: m.heard >= ORDER_MIN_HEARD && m.inversions === 0, status: `${m.inversions} inversion${m.inversions === 1 ? "" : "s"} · heard ${m.heard} · need 0 inversions among ≥ ${ORDER_MIN_HEARD} pulses` };
+    }
     default: return { ok: false, status: "unknown goal" };
   }
 }
@@ -140,6 +159,7 @@ export function briefOf(goal: Goal, keep: Keep): string {
     case "conserved": return `The audit of ${goal.target} does not conserve energy. Make it read conserved and keep DIM at ${keep.dim}.`;
     case "baseline": return `${goal.target} is a zeta beacon whose timing is not arithmetic. Make the probe's FIX read baseline.`;
     case "flat": return `The sky bends the echoes of ${goal.target}, so the probe array misreads it. Move the probe until TRI reads FLAT. Leave the sky alone.`;
+    case "ordered": return `The probe hears these emitters out of order. Move it until every pulse arrives in the order it was sent: 0 inversions among at least ${ORDER_MIN_HEARD} pulses. Leave the sky alone.`;
     default: return "";
   }
 }
@@ -158,12 +178,13 @@ export function forge(name: string, goal: Goal, t: number, start: WorldSpec, sol
   if (problems.length > 0) return { ok: false, why: problems[0] };
   const tt = Math.min(TMAX, Math.max(0, Math.round(t * 10) / 10));
   const keep = keepOf(world, goal);
-  const flat = goal.kind === "flat";
+  const flat = isProbeGoal(goal);
   const sp = flat ? roundProbe(startProbe ?? DEFAULT_PROBE) : undefined;
   if (judge(world, goal, keep, tt, sp).ok) return { ok: false, why: "the start already passes: break it first" };
-  const w = judge(fixed, goal, keep, tt, flat ? roundProbe(solvedProbe ?? sp ?? DEFAULT_PROBE) : undefined);
+  const wp = flat ? roundProbe(solvedProbe ?? sp ?? DEFAULT_PROBE) : undefined;
+  const w = judge(fixed, goal, keep, tt, wp);
   if (!w.ok) return { ok: false, why: `not solved yet · ${w.status}` };
-  return { ok: true, trial: { v: 1, name: clean(name) || `Custom ${goalTitle(goal.kind)}`, goal: { ...goal }, t: tt, world, ...(sp && !isDefaultProbe(sp) ? { probe: sp } : {}) } };
+  return { ok: true, trial: { v: 1, name: clean(name) || `Custom ${goalTitle(goal.kind)}`, goal: { ...goal }, t: tt, world, ...(sp && !isDefaultProbe(sp) ? { probe: sp } : {}), ...(wp ? { witness: wp } : {}) } };
 }
 
 const roundProbe = (p: ProbePos): ProbePos => ({ x: r3(p.x), y: r3(p.y), ...(p.z ? { z: r3(p.z) } : {}), ...(p.w ? { w: r3(p.w) } : {}) });
@@ -175,7 +196,7 @@ const roundProbe = (p: ProbePos): ProbePos => ({ x: r3(p.x), y: r3(p.y), ...(p.z
 export function judge(world: WorldSpec, goal: Goal, keep: Keep, t: number, probe?: ProbePos): TrialState {
   const l = newLab(world);
   l.t = t;
-  if (goal.kind === "flat" && probe) putProbe(l, probe);
+  if (isProbeGoal(goal) && probe) putProbe(l, probe);
   return checkGoal(l, goal, keep);
 }
 
@@ -193,12 +214,12 @@ export function asTrial(ct: CustomTrial): Trial {
 }
 
 export const encodeTrial = (ct: CustomTrial): string =>
-  packJson({ v: 1, n: ct.name, g: ct.goal.kind, e: ct.goal.target, t: ct.t, w: roundWorld(ct.world), ...(ct.probe ? { p: ct.probe } : {}) });
+  packJson({ v: 1, n: ct.name, g: ct.goal.kind, e: ct.goal.target, t: ct.t, w: roundWorld(ct.world), ...(ct.probe ? { p: ct.probe } : {}), ...(ct.witness ? { s: ct.witness } : {}) });
 
 /** Strict parse of an untrusted link. Null on any problem, including a trial that is already solved on arrival. */
 export function decodeTrial(s: string): CustomTrial | null {
   try {
-    const j = unpackJson(s) as { v?: unknown; n?: unknown; g?: unknown; e?: unknown; t?: unknown; w?: unknown; p?: unknown } | undefined;
+    const j = unpackJson(s) as { v?: unknown; n?: unknown; g?: unknown; e?: unknown; t?: unknown; w?: unknown; p?: unknown; s?: unknown } | undefined;
     if (!j || typeof j !== "object" || j.v !== 1) return null;
     if (typeof j.g !== "string" || !GOAL_KINDS.includes(j.g as GoalKind)) return null;
     if (typeof j.t !== "number" || !Number.isFinite(j.t) || j.t < 0 || j.t > TMAX) return null;
@@ -208,9 +229,13 @@ export function decodeTrial(s: string): CustomTrial | null {
     const goal: Goal = { kind: j.g as GoalKind, ...(j.e === undefined ? {} : { target: j.e }) };
     if (goalProblems(world, goal).length > 0) return null;
     const probe = parseProbe(j.p, world);
-    if (probe === null || (probe !== undefined && goal.kind !== "flat")) return null;
+    if (probe === null || (probe !== undefined && !isProbeGoal(goal))) return null;
+    const witness = parseProbe(j.s, world);
+    if (witness === null || (witness !== undefined && !isProbeGoal(goal))) return null;
     if (startsSolved(world, goal, j.t, probe)) return null;
-    return { v: 1, name: clean(typeof j.n === "string" ? j.n : "") || `Custom ${goalTitle(goal.kind)}`, goal, t: j.t, world, ...(probe ? { probe } : {}) };
+    // a link that carries its solution must really be solvable: forged or damaged witnesses are refused
+    if (witness && !judge(world, goal, keepOf(world, goal), j.t, witness).ok) return null;
+    return { v: 1, name: clean(typeof j.n === "string" ? j.n : "") || `Custom ${goalTitle(goal.kind)}`, goal, t: j.t, world, ...(probe ? { probe } : {}), ...(witness ? { witness } : {}) };
   } catch {
     return null;
   }

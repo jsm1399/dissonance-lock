@@ -1,7 +1,7 @@
-import { auditEmitter, feedbackAudit, hasFeedback, triangulate, zetaFix } from "./lab.js";
+import { auditEmitter, feedbackAudit, hasFeedback, metrics, triangulate, zetaFix } from "./lab.js";
 import { LAWFUL, LOSS_STEPS, NOISE_STEPS } from "../core/laws/index.js";
 import { rng } from "../game/rng.js";
-import { lawsOf } from "./world.js";
+import { lawsOf, packJson, roundWorld } from "./world.js";
 const em = (o) => ({ domain: "root", period: 40, phase: 0, hue: 190, ...o });
 const rate = (r) => `${r >= 0 ? "+" : ""}${r.toFixed(3)}/s`;
 export const TRIALS = [
@@ -187,7 +187,30 @@ export const TRIALS = [
             return { ok, status: `E ${ds[0].toFixed(1)} · F ${ds[1].toFixed(1)} hidden units away · need both ≤ ${HEADING_TOL}` };
         },
     },
+    {
+        id: "order", name: "Out of Order",
+        brief: "A well bends the echoes, so the probe hears the ring out of order. Move the probe until INVERSIONS reads 0. Leave the sky alone.",
+        t: 80,
+        world: orderWorld,
+        check(lab) {
+            if (packJson(roundWorld(lab.spec)) !== packJson(roundWorld(orderWorld())))
+                return { ok: false, status: "the sky was changed: only the probe may move" };
+            const m = metrics(lab);
+            return { ok: m.heard >= ORDER_HEARD && m.inversions === 0, status: `${m.inversions} inversion${m.inversions === 1 ? "" : "s"} · heard ${m.heard} · need 0 inversions among ≥ ${ORDER_HEARD} pulses` };
+        },
+    },
 ];
+/** Pulses the probe must have heard (in the 12 s window) for "in order" to mean something. */
+export const ORDER_HEARD = 6;
+/** Four emitters on a ring of radius 28 around (62, 40) with distinct periods, plus a well that shifts the sweet spot off the ring's centre. */
+function orderWorld() {
+    const ring = (i) => [62 + 28 * Math.cos(0.5 + (Math.PI / 2) * i), 40 + 28 * Math.sin(0.5 + (Math.PI / 2) * i)];
+    return {
+        v: 1, rootSpeed: 6,
+        domains: [{ id: "w", parent: "root", origin: [44, 50], scale: 1, extent: 12, echoSpeed: 6, rate: 1, shearMin: 0.35, changes: [] }],
+        emitters: ["A", "B", "C", "D"].map((id, i) => em({ id, pos: ring(i), period: [4.3, 4.7, 5.1, 5.5][i], phase: [0.4, 1.1, 1.8, 2.6][i], hue: [190, 40, 300, 130][i] })),
+    };
+}
 /** 4D, empty sky: E and F sit at the same hidden address (z 12, w -8); decoy G has the same hidden norm (z -8, w 12). */
 function commonWorld() {
     return {

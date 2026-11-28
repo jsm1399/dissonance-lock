@@ -24,7 +24,7 @@ const CASES: Case[] = [
 ];
 
 test("forge: every goal kind is covered and rejects worlds it cannot judge", () => {
-  assert.deepEqual([...CASES.map((c) => c.goal.kind), "flat"].sort(), [...GOAL_KINDS].sort(), "flat has its own tests below (it is solved by moving the probe, not editing the world)");
+  assert.deepEqual([...CASES.map((c) => c.goal.kind), "flat", "ordered"].sort(), [...GOAL_KINDS].sort(), "flat and ordered have their own tests (they are solved by moving the probe, not editing the world)");
   const bare: WorldSpec = { v: 1, rootSpeed: 6, domains: [], emitters: [{ id: "E", domain: "root", pos: [20, 50], period: 4, phase: 0, hue: 10 }] };
   for (const k of ["damped", "marginal", "passive"] as const) assert.ok(goalProblems(bare, { kind: k }).length > 0, k);
   assert.ok(goalProblems(bare, { kind: "conserved" }).length > 0);
