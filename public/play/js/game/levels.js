@@ -85,6 +85,16 @@ function level7() {
     t.setRate("fast", 58, 4);
     return t;
 }
+function level8() {
+    const t = new StrataTree(2, ROOT_SPEED);
+    t.add({
+        id: "well", parent: "root", origin: [50, 50], scale: 1, extent: 20, echoSpeed: ROOT_SPEED,
+        shear: (p) => 0.05 + 0.95 * Math.min(1, Math.hypot(p[0], p[1]) / 20),
+    });
+    t.add({ id: "fast", parent: "root", origin: [18, 20], scale: 1, extent: 14, echoSpeed: ROOT_SPEED, rate: 2.5 });
+    t.setRate("fast", 30, 1.5);
+    return t;
+}
 /** Interactive tutorial world: open medium, three beacons, forgiving lock. */
 export const TUTORIAL = {
     id: 0, tag: "T", name: "Calibration",
@@ -196,5 +206,18 @@ export const LEVELS = [
         ],
         start: [50, 50],
         gain: 22, decay: 6, spreadCap: 11.3, lockRate: 2.8, bandLo: 20, bandHi: 75, window: 12, margin: 0.25,
+    },
+    {
+        id: 8, tag: "L8", name: "Causal Chain",
+        blurb: "B repeats A. Behind the well, the repeat arrives first.",
+        build: level8,
+        beacons: [
+            { name: "A", domain: "root", pos: [12, 50], period: 4, phase: 0.5, hue: 190 },
+            { name: "B", domain: "root", pos: [50, 10], period: 4, phase: 0, hue: 40, relay: { from: 0, delay: 1 } },
+            { name: "C", domain: "root", pos: [88, 88], period: 5.1, phase: 1.2, hue: 300 },
+            { name: "D", domain: "fast", pos: [0, 0], period: 9, phase: 2, hue: 130 },
+        ],
+        start: [84, 48],
+        gain: 22, decay: 6, spreadCap: 6.5, lockRate: 2.8, bandLo: 20, bandHi: 75, window: 12, margin: 0.25,
     },
 ];

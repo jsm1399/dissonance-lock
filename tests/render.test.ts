@@ -102,3 +102,24 @@ test("render: selecting each kind of object, scrubbing and playing never throws"
   for (let i = 0; i < 40; i++) frames(o, 1000, 780, 1);
   o.key(" ", false);
 });
+
+import { draw, layout } from "../src/game/render.js";
+import type { MenuItem, Ui } from "../src/game/render.js";
+import { LEVELS } from "../src/game/levels.js";
+
+test("render: the title menu (tutorial + every level + 5 modes) fits every screen: all rows on screen, none overlapping", () => {
+  const rows: MenuItem[] = [{ key: "0", title: "Calibration", blurb: "Learn to read the echoes. Two minutes.", right: "start here" }];
+  LEVELS.forEach((L, i) => rows.push({ key: String(i + 1), title: L.name, blurb: L.blurb, right: "★★★ 1:23" }));
+  for (const [k, t] of [["D", "Daily Drift"], ["F", "Free Drift"], ["O", "Observatory"], ["T", "Calibration Trials"]]) rows.push({ key: k, title: t, blurb: "endless · same worlds for everyone · 2026-11-29", right: "depth 3" });
+  for (const [w, h] of [[390, 780], [360, 640], [320, 568], [414, 896], [1000, 780], [1280, 600], [800, 480]] as [number, number][]) {
+    const ui: Ui = { screen: "title", sel: 0, menu: rows, end: null, hint: null, brief: null, toast: null, muted: false, anchorAt: -1e9, heardAt: -1e9, heardHue: 0,
+      hits: { rows: [], anchor: { x: 0, y: 0, w: 0, h: 0 }, menu: { x: 0, y: 0, w: 0, h: 0 }, copy: { x: 0, y: 0, w: 0, h: 0 } } };
+    const { ctx } = mockCtx();
+    draw(ctx, null, ui, layout(w, h), 1000);
+    assert.equal(ui.hits.rows.length, rows.length);
+    ui.hits.rows.forEach((r, i) => {
+      assert.ok(r.y >= 0 && r.y + r.h <= h, `${w}x${h}: row ${i} (${rows[i].title}) spans ${r.y.toFixed(0)}..${(r.y + r.h).toFixed(0)}`);
+      if (i > 0) assert.ok(r.y >= ui.hits.rows[i - 1].y + ui.hits.rows[i - 1].h - 0.5, `${w}x${h}: rows ${i - 1} and ${i} overlap`);
+    });
+  }
+});

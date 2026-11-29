@@ -228,8 +228,18 @@ function drawWorld(c, g, ui, v, now) {
     // beacons
     g.level.beacons.forEach((b, i) => {
         const pr = g.tree.toRootPos(b.domain, beaconPos(g.level, b));
-        const lastLocal = b.phase + (g.nextK[i] - 1) * b.period;
-        const since = g.time - g.tree.toRootTime(b.domain, lastLocal);
+        const lastLocal = g.lastLocal[i];
+        const since = lastLocal === null ? Infinity : g.time - g.tree.toRootTime(b.domain, lastLocal);
+        if (b.relay) { // a faint tether from the beacon it repeats
+            const src = g.level.beacons[b.relay.from], sp = g.tree.toRootPos(src.domain, beaconPos(g.level, src));
+            c.setLineDash([1, 4]);
+            c.strokeStyle = hsl(b.hue, 60, 65, 0.35);
+            c.beginPath();
+            c.moveTo(X(sp[0]), Y(sp[1]));
+            c.lineTo(X(pr[0]), Y(pr[1]));
+            c.stroke();
+            c.setLineDash([]);
+        }
         const cx = X(pr[0]), cy = Y(pr[1]);
         const pulse = since >= 0 && since < 0.7 ? 1 - since / 0.7 : 0;
         c.beginPath();
@@ -475,7 +485,13 @@ function drawTitle(c, ui, v, now) {
     ui.hits.rows = [];
     const n = ui.menu.length;
     const room = v.h - y - 34;
-    const rowH = Math.max(30, Math.min(50, room / n - 6));
+    // normal rows carry a blurb; when the screen is too short for them the rows go compact (title only, tighter gap)
+    let gap = 6, rowH = Math.min(50, room / n - gap);
+    if (rowH < 30) {
+        gap = 3;
+        rowH = Math.max(20, Math.min(50, room / n - gap));
+    }
+    const compact = rowH < 30;
     ui.menu.forEach((m, i) => {
         const w = Math.min(500, v.w - 24), r = { x: cx - w / 2, y, w, h: rowH };
         ui.hits.rows.push(r);
@@ -484,10 +500,16 @@ function drawTitle(c, ui, v, now) {
         c.fillRect(r.x, r.y, r.w, r.h);
         c.strokeStyle = sel ? "#7fdbca" : "rgba(255,255,255,0.18)";
         c.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
-        text(c, `${m.key}  ${m.title}`, r.x + 12, r.y + rowH * 0.36, 13, "#e8f1ff", "left", "700");
-        text(c, m.blurb, r.x + 12, r.y + rowH * 0.72, 10, "rgba(180,200,220,0.7)");
-        text(c, m.right, r.x + r.w - 12, r.y + rowH * 0.36, 11, "#7fdbca", "right");
-        y += rowH + 6;
+        if (compact) {
+            text(c, `${m.key}  ${m.title}`, r.x + 12, r.y + rowH / 2 + 1, 12, "#e8f1ff", "left", "700");
+            text(c, m.right, r.x + r.w - 12, r.y + rowH / 2 + 1, 11, "#7fdbca", "right");
+        }
+        else {
+            text(c, `${m.key}  ${m.title}`, r.x + 12, r.y + rowH * 0.36, 13, "#e8f1ff", "left", "700");
+            text(c, m.blurb, r.x + 12, r.y + rowH * 0.72, 10, "rgba(180,200,220,0.7)");
+            text(c, m.right, r.x + r.w - 12, r.y + rowH * 0.36, 11, "#7fdbca", "right");
+        }
+        y += rowH + gap;
     });
     text(c, "press a key, Enter, or tap · P pause · R restart · M mute", cx, v.h - 18, 11, "rgba(180,200,220,0.55)", "center");
 }

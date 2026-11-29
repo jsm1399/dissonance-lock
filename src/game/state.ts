@@ -22,6 +22,9 @@ export interface Pulse {
   perceivedAt: number | null;
 }
 
+/** A relayed pulse that has been scheduled (its cause has been heard by the relay) but not yet launched. */
+export interface Queued { beacon: number; emitLocal: number; emitRoot: number }
+
 export type Phase = "playing" | "won" | "lost";
 export type GameEvent =
   | { kind: "heard"; pulse: Pulse }
@@ -44,6 +47,10 @@ export interface Game {
   flight: Pulse[];
   heard: Pulse[];
   nextK: number[];
+  /** local emission time of each beacon's newest launched pulse (null = none yet): free beacons and relays alike */
+  lastLocal: (number | null)[];
+  /** relay launches waiting for their time */
+  queue: Queued[];
   nextId: number;
   inversions: number;
   spread: number;
@@ -60,9 +67,25 @@ export function newGame(level: LevelDef): Game {
   return {
     level, tree: level.build(), time: 0, pos: level.start.slice(), phase: "playing",
     dissonance: 0, lock: 0, charges: MAX_CHARGES, chargeTimer: 0,
-    flight: [], heard: [], nextK: level.beacons.map(() => 1), nextId: 0,
+    flight: [], heard: [], nextK: level.beacons.map(() => 1), lastLocal: level.beacons.map(() => null), queue: [], nextId: 0,
     inversions: 0, spread: 0, pressure: 0, anchors: 0, heardTotal: 0, peak: 0, events: [],
   };
+}
+
+/**
+ * Launch pulse (emitLocal) of beacon i. Every beacon that relays i hears it after the flight time (through the medium,
+ * so a well can slow it) and repeats it `delay` of its own local time later: that launch is queued.
+ */
+function launch(g: Game, i: number, emitLocal: number, emitRoot: number): void {
+  const L = g.level, b = L.beacons[i];
+  g.flight.push({ id: g.nextId++, beacon: i, emitLocal, emitRoot, arrival: NaN, calc: null, perceivedAt: null });
+  g.lastLocal[i] = emitLocal;
+  L.beacons.forEach((r, j) => {
+    if (r.relay?.from !== i) return;
+    const heardAt = march(g.tree, { domain: b.domain, pos: beaconPos(L, b) }, emitLocal, { domain: r.domain, pos: beaconPos(L, r) }, MARCH).rootTime;
+    const local = g.tree.toLocalTime(r.domain, heardAt) + r.relay.delay;
+    g.queue.push({ beacon: j, emitLocal: local, emitRoot: g.tree.toRootTime(r.domain, local) });
+  });
 }
 
 export function step(g: Game, input: Input): void {
@@ -77,16 +100,24 @@ export function step(g: Game, input: Input): void {
   g.pos = [clamp(g.pos[0] + dx * SPEED * TICK, 0, WORLD), clamp(g.pos[1] + dy * SPEED * TICK, 0, WORLD)];
   g.time += TICK;
 
-  // beacons emit on their own (possibly drifting) clocks
+  // free beacons emit on their own (possibly drifting) clocks; relays repeat what they have heard
   for (let i = 0; i < L.beacons.length; i++) {
     const b = L.beacons[i];
+    if (b.relay) continue;
     for (;;) {
       const emitLocal = b.phase + g.nextK[i] * b.period;
       const emitRoot = g.tree.toRootTime(b.domain, emitLocal);
       if (emitRoot > g.time) break;
-      g.flight.push({ id: g.nextId++, beacon: i, emitLocal, emitRoot, arrival: NaN, calc: null, perceivedAt: null });
+      launch(g, i, emitLocal, emitRoot);
       g.nextK[i]++;
     }
+  }
+  // a relay launched at time T may itself be relayed (chains): launching can queue more, so loop until nothing is due
+  for (;;) {
+    const due = g.queue.filter((q) => q.emitRoot <= g.time).sort((a, b) => a.emitRoot - b.emitRoot || a.beacon - b.beacon);
+    if (due.length === 0) break;
+    g.queue = g.queue.filter((q) => q.emitRoot > g.time);
+    for (const q of due) launch(g, q.beacon, q.emitLocal, q.emitRoot);
   }
 
   // wavefront arrival at the player
@@ -151,10 +182,9 @@ export function probeSpread(g: Game, pos: Vec): number {
   const L = g.level;
   const lags: number[] = [];
   for (let i = 0; i < L.beacons.length; i++) {
-    const k = g.nextK[i] - 1;
-    if (k < 1) continue;
+    const emitLocal = g.lastLocal[i];
+    if (emitLocal === null) continue;
     const b = L.beacons[i];
-    const emitLocal = b.phase + k * b.period;
     const a = march(g.tree, { domain: b.domain, pos: beaconPos(L, b) }, emitLocal, { domain: "root", pos: planeSite(L, pos) }, MARCH);
     lags.push(a.rootTime - g.tree.toRootTime(b.domain, emitLocal));
   }
