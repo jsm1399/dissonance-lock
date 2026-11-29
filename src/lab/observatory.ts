@@ -1,4 +1,5 @@
 import { wrapLines } from "./wrap.js";
+import { auditLine, echoLine, lawsLine, sci } from "./lines.js";
 import { contour, sliceWavefront, wavefront } from "../core/strata/index.js";
 import type { Vec } from "../core/strata/index.js";
 import { FONT, hsl, text } from "../game/render.js";
@@ -51,7 +52,6 @@ const lawValue = (k: LawKey, L: Laws): string => (k === "dim" ? String(L.dim) : 
 const lawLabel = (k: LawKey, L: Laws): string => `${LAW_TITLE[k]}·${lawValue(k, L)}`;
 const lawIsDefault = (k: LawKey, L: Laws): boolean => L[k] === LAWFUL[k];
 const probeSiteOf = (l: Lab): number[] => [...probeSite(l)];
-const sci = (x: number): string => (x === 0 ? "0" : Math.abs(x) >= 0.01 && Math.abs(x) < 1000 ? x.toPrecision(3) : x.toExponential(1));
 
 export interface Observatory {
   isOpen(): boolean;
@@ -793,12 +793,10 @@ export function createObservatory(hooks: Hooks): Observatory {
     // conservation audit of one emitter's latest pulse along the chord to the probe
     const au = auditEmitter(l);
     if (au) {
-      const a = au.audit, pct = (a.relResidual * 100).toFixed(1);
-      const verdict = a.verdict === "conserved" ? "energy ✓ conserved"
-        : a.verdict === "created" ? `energy ✗ CREATED +${pct}%` : `energy ✗ DESTROYED ${pct}%`;
+      const a = au.audit;
       const col = a.verdict === "conserved" ? "rgba(127,219,202,0.95)" : "#ff4d6d";
       text(c, `AUDIT`, 14, botTop + 66, 10, "rgba(180,200,220,0.6)");
-      text(c, `${au.emitter}→probe r ${a.r.toFixed(0)} · ${verdict} · flux ${sci(a.intensity)} · fidelity ${(a.fidelity * 100).toFixed(0)}% · absorbed ${sci(a.absorbedTotal)}`, 64, botTop + 66, 11, col, "left", "400", w - 72);
+      text(c, auditLine(au.emitter, a, w < 640), 64, botTop + 66, 11, col, "left", "400", w - 72);
     }
     if (hasFeedback(l)) {
       const fa = feedbackAudit(l), fr = feedbackOf(l).result, w0 = fa.worst;
@@ -821,13 +819,11 @@ export function createObservatory(hooks: Hooks): Observatory {
     {
       const lf = lawFit(l);
       if (lf) {
-        const g = lf.guesses.map((q) => `D${q.dim}·${q.gauss}`).join(" | ") || "none of D2–D6";
-        const ab = lf.fit.loss === null ? "absorption: no path crossed a domain" : `absorbs ${(Math.abs(lf.fit.loss) < 5e-4 ? 0 : lf.fit.loss).toFixed(3)}/len`;
-        const sp = lf.delay ? lf.delay.speeds.map((q) => `${q.domain} ×${q.factor.toFixed(2)}`).join(" · ") : "no domain crossed";
+        const narrow = w < 640;
         text(c, "ECHO", 14, botTop + 166, 10, "rgba(180,200,220,0.6)");
-        text(c, `${lf.emitter} echo c ${lf.delay ? lf.delay.c.toFixed(2) : "?"} · speed by domain: ${sp} · fidelity loss ${lf.noise === null ? "no well crossed" : `${(Math.abs(lf.noise) < 5e-4 ? 0 : lf.noise).toFixed(3)}/len`}`, 64, botTop + 166, 11, "rgba(180,200,220,0.85)", "left", "400", w - 72);
+        text(c, echoLine(lf, narrow), 64, botTop + 166, 11, "rgba(180,200,220,0.85)", "left", "400", w - 72);
         text(c, "LAWS", 14, botTop + 148, 10, "rgba(180,200,220,0.6)");
-        text(c, `${lf.emitter} spreads r^-${lf.fit.n.toFixed(2)} · ${ab} · fits ${g} ${trial?.hidden ? "" : ` · declared D${lf.declared.dim}·${lf.declared.gauss}`}${lf.guesses.length > 1 ? " · intensity alone cannot choose" : ""}`, 64, botTop + 148, 11,
+        text(c, lawsLine(lf, !!trial?.hidden, narrow), 64, botTop + 148, 11,
           lf.consistent || trial?.hidden ? "rgba(180,200,220,0.85)" : "#ff4d6d", "left", "400", w - 72);
       }
     }
