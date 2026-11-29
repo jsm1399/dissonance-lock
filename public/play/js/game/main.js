@@ -157,7 +157,7 @@ function launch() {
     tutor = run.kind === "tutorial" ? newTutor(game) : null;
     ui.hint = null;
     const b = run.kind === "campaign" ? BRIEFS[level.id]
-        : run.kind === "drift" ? driftBrief(run.seed, run.depth, level.beacons.length, !!level.bulk, !!level.bulk2) : undefined;
+        : run.kind === "drift" ? driftBrief(run.seed, run.depth, level.beacons.length, !!level.bulk, !!level.bulk2, level.beacons.flatMap((x) => (x.relay ? [[x.name, level.beacons[x.relay.from].name]] : [])).reverse()) : undefined;
     const t0 = performance.now();
     ui.brief = b ? { title: b.title, lines: b.lines, since: t0, until: t0 + 7000 } : null;
     resetRender();
@@ -545,6 +545,8 @@ window.__dl = {
     forge: () => obs.forge(),
     trial: () => obs.trialIdx(),
     trialState: () => obs.trialState(),
+    /** inspection: start a seeded Drift level at a given depth */
+    drift: (seed, depth) => { run = { ...base("drift"), seed, depth }; launch(); },
 };
 if (location.hash.startsWith("#w=")) {
     const shared = decodeWorld(location.hash.slice(3));

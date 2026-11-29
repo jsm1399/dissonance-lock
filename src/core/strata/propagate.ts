@@ -1,6 +1,6 @@
 import type { StrataTree } from "./tree.js";
 import type { Vec } from "./vec.js";
-import { vadd, vsub, vscale, vdist } from "./vec.js";
+import { vadd, vsub, vscale, vdist, vaxpy } from "./vec.js";
 
 export interface Site { domain: string; pos: Vec }
 export interface MarchOptions { maxStep?: number; minStep?: number; maxSteps?: number }
@@ -21,7 +21,7 @@ export function march(
   let t = tree.toRootTime(from.domain, tEmitLocal);
   const D = vdist(a, b);
   const dir = vscale(vsub(b, a), D > 0 ? 1 / D : 0);
-  const at = (s: number): Vec => vadd(a, vscale(dir, s));
+  const at = (s: number): Vec => vaxpy(a, dir, s);
 
   const maxStep = opts.maxStep ?? Math.min(D / 256, tree.finestRadius() / 4);
   const minStep = opts.minStep ?? maxStep / 4096;

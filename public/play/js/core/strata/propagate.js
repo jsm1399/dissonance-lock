@@ -1,4 +1,4 @@
-import { vadd, vsub, vscale, vdist } from "./vec.js";
+import { vadd, vsub, vscale, vdist, vaxpy } from "./vec.js";
 /**
  * Straight-chord causal march. Adaptive: steps bisect at domain boundaries (error <= minStep),
  * midpoint (RK2) speed sampling in time. Straight chord => upper bound on true (Fermat) arrival.
@@ -10,7 +10,7 @@ export function march(tree, from, tEmitLocal, to, opts = {}) {
     let t = tree.toRootTime(from.domain, tEmitLocal);
     const D = vdist(a, b);
     const dir = vscale(vsub(b, a), D > 0 ? 1 / D : 0);
-    const at = (s) => vadd(a, vscale(dir, s));
+    const at = (s) => vaxpy(a, dir, s);
     const maxStep = opts.maxStep ?? Math.min(D / 256, tree.finestRadius() / 4);
     const minStep = opts.minStep ?? maxStep / 4096;
     const maxSteps = opts.maxSteps ?? 1_000_000;

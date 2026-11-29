@@ -1,6 +1,8 @@
 import { StrataTree } from "../core/strata/index.js";
 import { ROOT_SPEED } from "./levels.js";
+import { beaconPos, isHidden, planeSite } from "./levels.js";
 import { newGame, probeSpread, step } from "./state.js";
+import { march } from "../core/strata/index.js";
 import { hashSeed, rng } from "./rng.js";
 const IDLE = { dx: 0, dy: 0, anchor: false };
 /** Spread range (seconds) over a 9x9 probe grid, at several moments of a stationary run. */
@@ -22,6 +24,73 @@ export function calibrate(level, times = [30, 60]) {
     }
     return { min, max };
 }
+/** First depth with a relay beacon (one repeater); from DEPTH_CHAIN the repeat is itself repeated (a chain of two). */
+export const DEPTH_RELAY = 3;
+export const DEPTH_CHAIN = 7;
+/** A relay level must let the repeat beat its cause for at least this share of a 5x5 probe grid, or the relay is a decoration. */
+export const MIN_REVERSAL = 0.06;
+const SCORE_MARCH = { maxStep: 2 };
+const QUICK_MARCH = { maxStep: 3 };
+/** Every launch of beacon i up to root time `until`, computed analytically (no game run): free clocks, or relays of earlier launches. */
+function launchesOf(level, tree, i, until, m = SCORE_MARCH) {
+    const b = level.beacons[i];
+    if (!b.relay) {
+        const out = [];
+        for (let k = 1; k < 10000; k++) {
+            const local = b.phase + k * b.period, root = tree.toRootTime(b.domain, local);
+            if (root > until)
+                break;
+            out.push({ local, root });
+        }
+        return out;
+    }
+    const src = level.beacons[b.relay.from];
+    return launchesOf(level, tree, b.relay.from, until, m).map((c) => {
+        const heard = march(tree, { domain: src.domain, pos: beaconPos(level, src) }, c.local, { domain: b.domain, pos: beaconPos(level, b) }, m).rootTime;
+        const local = tree.toLocalTime(b.domain, heard) + b.relay.delay;
+        return { local, root: tree.toRootTime(b.domain, local) };
+    }).filter((l) => l.root <= until);
+}
+/**
+ * Share of (probe position, pulse pair) combinations in which a relay's repeat is heard before the pulse that caused it
+ * (by more than the level's margin): 5x5 probe grid, up to 4 pairs per relay with the repeat launched between 15 s and 62 s.
+ * Analytic and cheap (a few hundred marches). `quick` is a coarser estimate (one pair per relay, 3x3 grid) used to rank candidates.
+ * Deterministic; 0 when the level has no relay.
+ */
+export function reversalShare(level, quick = false) {
+    if (!level.beacons.some((b) => b.relay))
+        return 0;
+    const tree = level.build();
+    const until = 62;
+    const m = quick ? QUICK_MARCH : SCORE_MARCH;
+    const grid = quick ? [20, 50, 80] : [10, 30, 50, 70, 90];
+    const arrive = (i, l, at) => {
+        const b = level.beacons[i];
+        return march(tree, { domain: b.domain, pos: beaconPos(level, b) }, l.local, { domain: "root", pos: planeSite(level, at) }, m).rootTime;
+    };
+    let bad = 0, total = 0;
+    level.beacons.forEach((r, ri) => {
+        if (!r.relay)
+            return;
+        const cause = launchesOf(level, tree, r.relay.from, until, m), effect = launchesOf(level, tree, ri, until, m);
+        const idx = [];
+        for (let j = 0; j < Math.min(cause.length, effect.length); j++)
+            if (effect[j].root >= 15)
+                idx.push(j);
+        const pick = quick ? (idx.length ? [idx[Math.floor(idx.length / 2)]] : []) : idx.length <= 4 ? idx : [0, 1, 2, 3].map((q) => idx[Math.floor((q * (idx.length - 1)) / 3)]);
+        for (const j of pick) {
+            for (const x of grid) {
+                for (const y of grid) {
+                    total++;
+                    if (arrive(ri, effect[j], [x, y]) + level.margin < arrive(r.relay.from, cause[j], [x, y]))
+                        bad++;
+                }
+            }
+        }
+    });
+    return total === 0 ? 0 : bad / total;
+}
+const withRelay = (base, i, from, delay) => ({ ...base, beacons: base.beacons.map((b, k) => (k === i ? { ...b, relay: { from, delay } } : b)) });
 function candidate(seed, depth, attempt) {
     const r = rng(hashSeed(seed, depth, attempt));
     const U = (a, b) => a + (b - a) * r();
@@ -116,25 +185,82 @@ function candidate(seed, depth, attempt) {
     }
     const gain = 20 + Math.min(8, depth);
     const decay = 6;
-    return {
+    let lvl = {
         id: 100 + depth, tag: `D${depth}`, name: `Drift ${depth}`, blurb: `seed ${seed}`,
         build, beacons, start: [50, 50], ...(bulk ? { bulk: true } : {}), ...(bulk2 ? { bulk2: true } : {}),
         gain, decay, spreadCap: 10, lockRate: 2.6 + Math.min(0.6, depth * 0.05),
         bandLo: 20, bandHi: 75, window: 12, margin: 0.25,
     };
+    // causal chains (relays): the draws come AFTER everything above, so levels below DEPTH_RELAY are unchanged.
+    // Pairs are scored by how often the repeat really beats its cause (a well on the chord of the call), best of a few draws.
+    if (depth >= DEPTH_RELAY) {
+        const ok = beacons.map((_, i) => i).filter((i) => !isHidden(beacons[i]));
+        const pairs = [];
+        for (const a of ok)
+            for (const b of ok)
+                if (a !== b)
+                    pairs.push([a, b]);
+        const draws = [];
+        for (let k = 0; k < 8 && pairs.length > 0; k++)
+            draws.push(pairs.splice(Math.floor(r() * pairs.length), 1)[0]);
+        let best = null, bs = -1;
+        for (const [from, to] of draws) {
+            const cand = withRelay(lvl, to, from, U(0.5, 2));
+            const sc = reversalShare(cand, true);
+            if (sc > bs) {
+                bs = sc;
+                best = cand;
+            }
+        }
+        if (best) {
+            lvl = best;
+            if (depth >= DEPTH_CHAIN) {
+                const first = best.beacons.findIndex((b) => b.relay);
+                const rest = ok.filter((i) => i !== first && !best.beacons[i].relay && i !== best.beacons[first].relay.from);
+                let bestChain = null, cs = -1;
+                for (let k = 0; k < 4 && rest.length > 0; k++) {
+                    const to = rest.splice(Math.floor(r() * rest.length), 1)[0];
+                    const cand = withRelay(best, to, first, U(0.5, 2));
+                    const sc = reversalShare(cand, true);
+                    if (sc > cs) {
+                        cs = sc;
+                        bestChain = cand;
+                    }
+                }
+                if (bestChain)
+                    lvl = bestChain;
+            }
+        }
+    }
+    return lvl;
 }
+/** Diagnostics of the last generateLevel call (sweeps and tests): candidates tried, and whether none passed (fallback used). */
+export const genStats = { attempts: 0, fallback: false, calFails: 0, revFails: 0 };
 /** Deterministic, calibrated, contour-guaranteed level for (seed, depth). */
 export function generateLevel(seed, depth) {
     let fallback = null;
+    genStats.attempts = 0;
+    genStats.calFails = 0;
+    genStats.revFails = 0;
+    genStats.fallback = false;
     for (let attempt = 0; attempt < 24; attempt++) {
+        genStats.attempts++;
         const lvl = candidate(seed, depth, attempt);
         const pS = lvl.decay / lvl.gain;
         const { min, max } = calibrate(lvl);
         const cap = Math.max(4, Math.max(min, 0.3) / (0.6 * pS));
         lvl.spreadCap = Math.round(cap * 10) / 10;
         fallback = lvl;
-        if (max / lvl.spreadCap >= pS + 0.22)
-            return lvl;
+        if (!(max / lvl.spreadCap >= pS + 0.22)) {
+            genStats.calFails++;
+            continue;
+        }
+        if (lvl.beacons.some((b) => b.relay) && reversalShare(lvl) < MIN_REVERSAL) {
+            genStats.revFails++;
+            continue;
+        }
+        return lvl;
     }
+    genStats.fallback = true;
     return fallback;
 }

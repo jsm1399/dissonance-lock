@@ -18,11 +18,15 @@ export function sectorName(seed, depth) {
     const code = `${LETTERS[h % LETTERS.length]}${LETTERS[(h >>> 5) % LETTERS.length]}-${10 + ((h >>> 10) % 90)}`;
     return { code, name: NAMES[(h >>> 17) % NAMES.length] };
 }
-export function driftBrief(seed, depth, beacons, hidden, second = false) {
+/** `relays`: [repeater, source] beacon names, e.g. ["B", "A"] = B repeats A. A chain lists the downstream link first. */
+export function driftBrief(seed, depth, beacons, hidden, second = false, relays = []) {
     const s = sectorName(seed, depth);
     const lines = [`Depth ${depth}. ${beacons} beacons on the lattice.`];
     lines.push(second ? "Two hidden axes are present. An echo can hide in z, in w, or in both."
         : hidden ? "A hidden axis is present. Not every echo lies in your plane."
             : depth >= 4 ? "Nested clocks detected. Expect drift." : depth >= 2 ? "A fast domain has been reported." : "The lattice is calm. For now.");
+    if (relays.length > 0) {
+        lines.push(`${relays.map(([r, f]) => `${r} repeats ${f}`).join(", ")}. A repeat can reach you before its call.`);
+    }
     return { title: `${s.code} · ${s.name.toUpperCase()}`, lines };
 }
