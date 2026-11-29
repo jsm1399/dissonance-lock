@@ -95,6 +95,20 @@ function level8() {
     t.setRate("fast", 30, 1.5);
     return t;
 }
+function level9() {
+    const t = new StrataTree(2, ROOT_SPEED);
+    t.add({
+        id: "well", parent: "root", origin: [45, 42], scale: 1, extent: 21, echoSpeed: ROOT_SPEED,
+        shear: (p) => 0.06 + 0.94 * Math.min(1, Math.hypot(p[0], p[1]) / 21),
+    });
+    t.add({
+        id: "rim", parent: "root", origin: [73, 10], scale: 1, extent: 18, echoSpeed: ROOT_SPEED,
+        shear: (p) => 0.14 + 0.86 * Math.min(1, Math.hypot(p[0], p[1]) / 18),
+    });
+    t.add({ id: "fast", parent: "root", origin: [18, 82], scale: 1, extent: 14, echoSpeed: ROOT_SPEED, rate: 2.5 });
+    t.setRate("fast", 32, 1.5);
+    return t;
+}
 /** Interactive tutorial world: open medium, three beacons, forgiving lock. */
 export const TUTORIAL = {
     id: 0, tag: "T", name: "Calibration",
@@ -219,5 +233,19 @@ export const LEVELS = [
         ],
         start: [84, 48],
         gain: 22, decay: 6, spreadCap: 6.5, lockRate: 2.8, bandLo: 20, bandHi: 75, window: 12, margin: 0.25,
+    },
+    {
+        id: 9, tag: "L9", name: "Relay Station",
+        blurb: "A calls, B repeats, C repeats B. Each link has its own shadow.",
+        build: level9,
+        beacons: [
+            { name: "A", domain: "root", pos: [33, 51], period: 4.2, phase: 0.4, hue: 190 },
+            { name: "B", domain: "root", pos: [64, 49], period: 4, phase: 0, hue: 40, relay: { from: 0, delay: 1.2 } },
+            { name: "C", domain: "root", pos: [53, 15], period: 4, phase: 0, hue: 300, relay: { from: 1, delay: 0.8 } },
+            { name: "D", domain: "fast", pos: [0, 0], period: 9, phase: 2, hue: 130 },
+            { name: "E", domain: "root", pos: [90, 88], period: 5, phase: 1.1, hue: 0 },
+        ],
+        start: [84, 22],
+        gain: 22, decay: 6, spreadCap: 11, lockRate: 2.8, bandLo: 20, bandHi: 75, window: 12, margin: 0.25,
     },
 ];

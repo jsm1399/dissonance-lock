@@ -11,6 +11,7 @@ export const BRIEFS: Record<number, Brief> = {
   5: { title: "SECTOR 5 · EVENT HORIZON", lines: ["A well deep enough that nothing arrives on time, and a fast pocket inside it.", "Few operators have held a lock here."] },
   6: { title: "SECTOR 6 · HIDDEN AXIS", lines: ["The lattice has a depth the map cannot show. Some beacons hover off your plane.", "Their echoes come late for reasons the nearest beacon will not explain."] },
   8: { title: "SECTOR 8 · CAUSAL CHAIN", lines: ["Beacon B repeats whatever A sends. Behind the well, A's call crawls and B's repeat takes the open road.", "You will hear the answer before the question. Find where the lattice puts them back in order."] },
+  9: { title: "SECTOR 9 · RELAY STATION", lines: ["A calls. B repeats the call, and C repeats B. Every link crosses the lattice by its own road.", "In the north-east B outruns A. In the north-west C outruns B. The quiet is in the south."] },
   7: { title: "SECTOR 7 · SECOND AXIS", lines: ["One hidden axis was a rumour. There are two. Beacons marked z or w sit off your plane in different directions.", "Late is late: the echo cannot tell you which way the beacon hides."] },
 };
 

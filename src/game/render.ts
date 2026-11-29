@@ -473,7 +473,7 @@ function drawTitle(c: CanvasRenderingContext2D, ui: Ui, v: View, now: number): v
       text(c, m.right, r.x + r.w - 12, r.y + rowH / 2 + 1, 11, "#7fdbca", "right");
     } else {
       text(c, `${m.key}  ${m.title}`, r.x + 12, r.y + rowH * 0.36, 13, "#e8f1ff", "left", "700");
-      text(c, m.blurb, r.x + 12, r.y + rowH * 0.72, 10, "rgba(180,200,220,0.7)");
+      text(c, m.blurb, r.x + 12, r.y + rowH * 0.72, 10, "rgba(180,200,220,0.7)", "left", "400", r.w - 24);
       text(c, m.right, r.x + r.w - 12, r.y + rowH * 0.36, 11, "#7fdbca", "right");
     }
     y += rowH + gap;
