@@ -2,7 +2,7 @@ import { TMAX, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, n
 import type { Lab } from "./lab.js";
 import { lawsOf, packJson, parseWorld, roundWorld, unpackJson } from "./world.js";
 import type { WorldSpec } from "./world.js";
-import { CAUSE_PAIRS, ORDER_HEARD } from "./trials.js";
+import { CAUSE_PAIRS, ORDER_HEARD, courtCheck } from "./trials.js";
 import type { Trial, TrialState } from "./trials.js";
 
 /**
@@ -12,8 +12,8 @@ import type { Trial, TrialState } from "./trials.js";
  * making the world actually satisfy that audit, and it can only be published if its author has shown a world
  * that passes while the start state fails (a solvability witness checked at seal time).
  */
-export type GoalKind = "damped" | "marginal" | "passive" | "conserved" | "baseline" | "flat" | "ordered" | "causal";
-export const GOAL_KINDS: GoalKind[] = ["damped", "marginal", "passive", "conserved", "baseline", "flat", "ordered", "causal"];
+export type GoalKind = "damped" | "marginal" | "passive" | "conserved" | "baseline" | "flat" | "ordered" | "causal" | "court";
+export const GOAL_KINDS: GoalKind[] = ["damped", "marginal", "passive", "conserved", "baseline", "flat", "ordered", "causal", "court"];
 
 /** Goals about WHERE the probe stands: the sky is locked, only the probe may move, and the start probe travels in the link. */
 export const isProbeGoal = (g: Goal): boolean => g.kind === "flat" || g.kind === "ordered" || g.kind === "causal";
@@ -61,7 +61,7 @@ export const DAMPED_RATE = -0.01;
 const NAME_MAX = 28;
 
 const GOAL_TITLE: Record<GoalKind, string> = {
-  damped: "Damp the loop", marginal: "Ring forever", passive: "Make it passive", conserved: "Conserve energy", baseline: "Quiet the clock", flat: "Clear the sightline", ordered: "Restore the order", causal: "Cause before effect",
+  damped: "Damp the loop", marginal: "Ring forever", passive: "Make it passive", conserved: "Conserve energy", baseline: "Quiet the clock", flat: "Clear the sightline", ordered: "Restore the order", causal: "Cause before effect", court: "Pass the court",
 };
 export const goalTitle = (k: GoalKind): string => GOAL_TITLE[k];
 
@@ -86,6 +86,7 @@ export function goalProblems(spec: WorldSpec, g: Goal): string[] {
     case "causal":
       if (!spec.emitters.some((e) => e.relay)) return ["needs a relay (RELAY tool): a cause and its effect"];
       return lawsOf(spec).path === "bent" ? ["causal order is judged on straight chords: set PATH to straight"] : [];
+    case "court": return [];
     default: return ["unknown goal"];
   }
 }
@@ -139,6 +140,7 @@ export function checkGoal(lab: Lab, goal: Goal, keep: Keep): TrialState {
       const c = causalOrder(lab);
       return { ok: c.pairs >= CAUSE_PAIRS && c.reversed === 0, status: `${c.reversed} of ${c.pairs} effects heard before their cause${c.reversed ? ` · worst lead ${c.worst.toFixed(1)}s` : ""} · need 0 among ≥ ${CAUSE_PAIRS}` };
     }
+    case "court": return courtCheck(lab, keep.taps);
     default: return { ok: false, status: "unknown goal" };
   }
 }
@@ -169,6 +171,7 @@ export function briefOf(goal: Goal, keep: Keep): string {
     case "flat": return `The sky bends the echoes of ${goal.target}, so the probe array misreads it. Move the probe until TRI reads FLAT. Leave the sky alone.`;
     case "causal": return `The probe hears some relayed effects before the pulse that caused them. Move it to where every cause arrives first: 0 reversals among at least ${CAUSE_PAIRS} cause-effect pairs. Leave the sky alone.`;
     case "ordered": return `The probe hears these emitters out of order. Move it until every pulse arrives in the order it was sent: 0 inversions among at least ${ORDER_MIN_HEARD} pulses. Leave the sky alone.`;
+    case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}`;
     default: return "";
   }
 }

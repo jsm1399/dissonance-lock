@@ -1,7 +1,7 @@
 import { TMAX, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, newLab, triangulate, zetaFix } from "./lab.js";
 import { lawsOf, packJson, parseWorld, roundWorld, unpackJson } from "./world.js";
-import { CAUSE_PAIRS, ORDER_HEARD } from "./trials.js";
-export const GOAL_KINDS = ["damped", "marginal", "passive", "conserved", "baseline", "flat", "ordered", "causal"];
+import { CAUSE_PAIRS, ORDER_HEARD, courtCheck } from "./trials.js";
+export const GOAL_KINDS = ["damped", "marginal", "passive", "conserved", "baseline", "flat", "ordered", "causal", "court"];
 /** Goals about WHERE the probe stands: the sky is locked, only the probe may move, and the start probe travels in the link. */
 export const isProbeGoal = (g) => g.kind === "flat" || g.kind === "ordered" || g.kind === "causal";
 /** "ordered": the probe must hear at least this many pulses, with no inversions among them (a silent probe is not in order). */
@@ -29,7 +29,7 @@ export const MIN_TAP_GAIN = 0.25;
 export const DAMPED_RATE = -0.01;
 const NAME_MAX = 28;
 const GOAL_TITLE = {
-    damped: "Damp the loop", marginal: "Ring forever", passive: "Make it passive", conserved: "Conserve energy", baseline: "Quiet the clock", flat: "Clear the sightline", ordered: "Restore the order", causal: "Cause before effect",
+    damped: "Damp the loop", marginal: "Ring forever", passive: "Make it passive", conserved: "Conserve energy", baseline: "Quiet the clock", flat: "Clear the sightline", ordered: "Restore the order", causal: "Cause before effect", court: "Pass the court",
 };
 export const goalTitle = (k) => GOAL_TITLE[k];
 export const keepOf = (spec, goal) => ({
@@ -55,6 +55,7 @@ export function goalProblems(spec, g) {
             if (!spec.emitters.some((e) => e.relay))
                 return ["needs a relay (RELAY tool): a cause and its effect"];
             return lawsOf(spec).path === "bent" ? ["causal order is judged on straight chords: set PATH to straight"] : [];
+        case "court": return [];
         default: return ["unknown goal"];
     }
 }
@@ -116,6 +117,7 @@ export function checkGoal(lab, goal, keep) {
             const c = causalOrder(lab);
             return { ok: c.pairs >= CAUSE_PAIRS && c.reversed === 0, status: `${c.reversed} of ${c.pairs} effects heard before their cause${c.reversed ? ` · worst lead ${c.worst.toFixed(1)}s` : ""} · need 0 among ≥ ${CAUSE_PAIRS}` };
         }
+        case "court": return courtCheck(lab, keep.taps);
         default: return { ok: false, status: "unknown goal" };
     }
 }
@@ -154,6 +156,7 @@ export function briefOf(goal, keep) {
         case "flat": return `The sky bends the echoes of ${goal.target}, so the probe array misreads it. Move the probe until TRI reads FLAT. Leave the sky alone.`;
         case "causal": return `The probe hears some relayed effects before the pulse that caused them. Move it to where every cause arrives first: 0 reversals among at least ${CAUSE_PAIRS} cause-effect pairs. Leave the sky alone.`;
         case "ordered": return `The probe hears these emitters out of order. Move it until every pulse arrives in the order it was sent: 0 inversions among at least ${ORDER_MIN_HEARD} pulses. Leave the sky alone.`;
+        case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}`;
         default: return "";
     }
 }

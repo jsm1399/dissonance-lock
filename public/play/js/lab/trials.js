@@ -1,6 +1,7 @@
 import { auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, triangulate, zetaFix } from "./lab.js";
 import { LAWFUL, LOSS_STEPS, NOISE_STEPS } from "../core/laws/index.js";
 import { rng } from "../game/rng.js";
+import { court } from "./court.js";
 import { lawsOf, packJson, roundWorld } from "./world.js";
 const em = (o) => ({ domain: "root", period: 40, phase: 0, hue: 190, ...o });
 const rate = (r) => `${r >= 0 ? "+" : ""}${r.toFixed(3)}/s`;
@@ -212,6 +213,21 @@ export const TRIALS = [
             return { ok: c.pairs >= CAUSE_PAIRS && c.reversed === 0, status: `${c.reversed} of ${c.pairs} effects heard before their cause${c.reversed ? ` · worst lead ${c.worst.toFixed(1)}s` : ""} · need 0 among ≥ ${CAUSE_PAIRS}` };
         },
     },
+    {
+        id: "court", name: "Hung Court",
+        brief: "Three things are wrong here: the flux law runs away, A and B amplify each other in no time (a Zeno loop), and A sends out more energy than it takes in. Open the COURT (A) and bring the verdict to no principle broken. Keep all three taps, each at gain 0.25 or more.",
+        t: 40,
+        world: () => ({
+            v: 1, rootSpeed: 6, domains: [],
+            emitters: [
+                em({ id: "A", pos: [60, 30], period: 5, hue: 190, fb: { from: "B", delay: 0, gain: 1.1 } }),
+                em({ id: "B", pos: [60, 30], hue: 40, fb: { from: "A", delay: 0, gain: 1.1 } }),
+                em({ id: "C", pos: [25, 75], hue: 300, fb: { from: "A", delay: 1, gain: 0.9 } }),
+            ],
+            laws: { ...LAWFUL, dim: 3, gauss: "runaway" },
+        }),
+        check: (lab) => courtCheck(lab, 3),
+    },
 ];
 /** Cause-effect pairs the probe must have heard (12 s window) for "causal order holds" to mean something. */
 export const CAUSE_PAIRS = 3;
@@ -291,4 +307,16 @@ export function hiddenLaws(seed) {
             return L;
     }
     return { ...LAWFUL, dim: 4, gauss: "leaky" };
+}
+/** The Court's verdict as a trial/goal state: no principle broken, no tap removed or silenced. */
+export const COURT_MIN_GAIN = 0.25;
+export function courtCheck(lab, taps) {
+    const t = lab.spec.emitters.filter((e) => e.fb);
+    if (t.length < taps)
+        return { ok: false, status: "a tap was removed: keep them all" };
+    if (t.some((e) => (e.fb?.gain ?? 0) < COURT_MIN_GAIN))
+        return { ok: false, status: `no tap may be silenced: gain ≥ ${COURT_MIN_GAIN.toFixed(2)}` };
+    const j = court(lab);
+    const bad = j.findings.filter((f) => f.verdict === "violated").map((f) => f.id.toUpperCase());
+    return { ok: j.clean, status: j.clean ? `✓ court: no principle broken · ${j.permits} permitted` : `✗ ${bad.join(" + ")} broken · need none` };
 }

@@ -118,9 +118,9 @@ test("flat goals carry their witness too (the sightline trial)", () => {
   assert.equal(checkGoal(l, goal, keepOf(l.spec, goal)).ok, false);
 });
 
-test("trial list: Out of Order and Shadow of the Well are trials 10 and 11, ids stay unique", () => {
-  assert.equal(TRIALS.length, 11);
-  assert.equal(new Set(TRIALS.map((x) => x.id)).size, 11);
+test("trial list: Out of Order and Shadow of the Well are trials 10 and 11, ids stay unique, Hung Court is 12", () => {
+  assert.equal(TRIALS.length, 12);
+  assert.equal(new Set(TRIALS.map((x) => x.id)).size, 12);
   assert.equal(TRIALS[9].id, "order");
   assert.equal(TRIALS[10].id, "shadow");
 });

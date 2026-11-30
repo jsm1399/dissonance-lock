@@ -1,4 +1,5 @@
 import { wrapLines } from "./wrap.js";
+import { court, courtHeader, PRINCIPLES } from "./court.js";
 import { auditLine, echoLine, lawsLine, sci } from "./lines.js";
 import { contour, sliceWavefront, wavefront } from "../core/strata/index.js";
 import type { Vec } from "../core/strata/index.js";
@@ -85,6 +86,8 @@ export function createObservatory(hooks: Hooks): Observatory {
   let toast: { text: string; until: number } | null = null;
   let lastRev = -1;
   let view: "map" | "st" | "sl" = "map";
+  /** the Court overlay replaces the instrument rows (never in a hidden-law trial: it would read out the laws) */
+  let courtOpen = false;
   /** slice view: which pair of axes is shown, and whether the probe is being dragged in it */
   let planeIdx = 0;
   let sliceDrag = false;
@@ -121,6 +124,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       R("speed", `×${SPEEDS[l.speedIdx]}`),
       R("heat", l.heat ? "HEAT ✓" : "HEAT"),
       R("zeta", "ZETA"), B("cut", "CUT"), B("uncut", l.spec.cuts?.length ? `UNCUT·${l.spec.cuts.length}` : "UNCUT"),
+      ...(trial?.hidden ? [] : [R("court", courtOpen ? "COURT ✓" : "COURT")]),
       R("link", "LINK"), R("reset", "RESET"), R("menu", "MENU"),
       R("view", view === "st" ? "VIEW·SPACETIME" : view === "sl" ? "VIEW·SLICE" : "VIEW·MAP"),
       ...(view === "sl" ? [R("plane", `PLANE·${planeOf(l).join("").toUpperCase()}`)] : []),
@@ -201,6 +205,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       lab.tool = keepTool;
       wf.clear();
       say("world reset");
+    } else if (id === "court") { if (trial?.hidden) say("the court would read out the hidden laws"); else courtOpen = !courtOpen;
     } else if (id === "goal") cycleGoal(l);
     else if (id === "seal") seal(l);
     else if (id === "bulk") {
@@ -868,7 +873,20 @@ export function createObservatory(hooks: Hooks): Observatory {
       text(c, "FIX", 14, botTop + 128, 10, "rgba(180,200,220,0.6)");
       text(c, msg, 64, botTop + 128, 11, col, "left", "400", w - 72);
     }
-    let info = "Click the world to move the probe · keys 1-8 tools · Space play · ←/→ time · H heat · V view · K cut · B bulk · Z/I depth · L link · T M D X N G P laws · select an emitter for TRI";
+    if (courtOpen && !trial?.hidden) {
+      const j = court(l);
+      c.fillStyle = "#0a0d13"; c.fillRect(0, botTop + 56, w, 148);
+      text(c, "COURT", 14, botTop + 66, 10, "rgba(180,200,220,0.6)");
+      text(c, `${courtHeader(j)} · t ${j.t}s`, 64, botTop + 66, 11, j.clean ? "rgba(127,219,202,0.95)" : "#ff4d6d", "left", "700", w - 72);
+      PRINCIPLES.forEach((id, i) => {
+        const f = j.findings.find((q) => q.id === id);
+        if (!f) return;
+        const y = botTop + 88 + i * 22;
+        text(c, id.toUpperCase(), 14, y, 10, "rgba(180,200,220,0.6)");
+        text(c, f.line, 64, y, 11, f.verdict === "violated" ? "#ff4d6d" : f.verdict === "permits" ? "#ffb454" : "rgba(127,219,202,0.95)", "left", "400", w - 72);
+      });
+    }
+    let info = "Click the world to move the probe · keys 1-8 tools · Space play · ←/→ time · H heat · V view · K cut · B bulk · Z/I depth · L link · T M D X N G P laws · A court · select an emitter for TRI";
     if (l.sel?.kind === "domain") {
       const d = l.spec.domains.find((q) => q.id === l.sel?.id);
       if (d) info = `${d.id} · ${d.shearMin !== null ? "shear well" : "clock domain"} · size ${d.extent.toFixed(1)} · rate ${d.rate.toFixed(2)} · drifts ${d.changes.length}   [ ] size · - = rate · , . drift at t · C flatten clock · Del`;
@@ -972,6 +990,7 @@ export function createObservatory(hooks: Hooks): Observatory {
           return true;
         }
         case "tab": if (trial) { startTrial(custom ? (shift ? -1 : 0) : trial.idx + (shift ? -1 : 1)); return true; } return false;
+        case "a": activate("court"); return true;
         case "f": activate("goal"); return true;
         case "o": activate("seal"); return true;
         case "c": {

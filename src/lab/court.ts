@@ -1,0 +1,152 @@
+import { march } from "../core/strata/index.js";
+import { auditRay } from "../core/laws/index.js";
+import { arrivalAt, emissionsUpTo, emitterPos, feedbackAudit, launchOf, moveSel, newLab, probeHidden } from "./lab.js";
+import type { Emission, Lab } from "./lab.js";
+import { lawsOf, wellIds } from "./world.js";
+import type { WorldSpec } from "./world.js";
+
+/**
+ * The Court: does this world's own law set keep its own principles? Five principles, each judged by sweeping the
+ * world rather than reading one probe, each verdict backed by a witness that the player can reproduce:
+ *  - ENERGY  the Gauss law balances at every radius, and no tap or fan-out adds energy
+ *  - LOOPS   feedback stays bounded (no Zeno loop that closes in ~0 s, no runaway)
+ *  - ORDER   can any sampled position hear a relayed effect BEFORE its cause? (observer-relative scramble, not a paradox)
+ *  - MEDIUM  how far signal speeds differ; a uniform medium can never reverse a cause and its effect (triangle inequality)
+ *  - INFO    no channel gains fidelity (a guard plus the worst channel measured)
+ * This audits the model's own invariants. It says nothing about real physics.
+ */
+export type PrincipleId = "energy" | "loops" | "order" | "medium" | "info";
+export type Verdict = "holds" | "permits" | "violated";
+export interface Finding { id: PrincipleId; verdict: Verdict; line: string }
+export interface Judgement { findings: Finding[]; violated: number; permits: number; clean: boolean; t: number }
+
+export const PRINCIPLES: PrincipleId[] = ["energy", "loops", "order", "medium", "info"];
+export const GRID = [10, 26, 42, 58, 74, 90];
+export const REVERSE_MARGIN = 0.25;
+
+const MARCH = { maxStep: 1 };
+const pct = (x: number): string => `${(x * 100).toFixed(x >= 0.995 || x === 0 ? 0 : 1)}%`;
+const cache = new WeakMap<Lab, { key: string; value: Judgement }>();
+
+/** judged at a snapshot time (clocks drift): at least 40 s, in 20 s steps, so pulses exist and play does not recompute every frame */
+export const courtTime = (t: number): number => Math.max(40, Math.round(t / 20) * 20);
+
+function energy(lab: Lab): Finding {
+  const laws = lawsOf(lab.spec);
+  const bad = [3, 10, 30, 70].map((r) => auditRay(laws, [], new Set(), 100, r)).find((a) => a.verdict !== "conserved");
+  if (bad) {
+    const rel = bad.relResidual * 100;
+    return { id: "energy", verdict: "violated", line: `✗ D${laws.dim}·${laws.gauss}: flux ${rel > 0 ? "CREATES +" : "DESTROYS "}${Math.abs(rel).toFixed(0)}% at r ${bad.r}` };
+  }
+  const fa = feedbackAudit(lab);
+  if (fa.amplifier) {
+    const fan = new Map<string, number>();
+    let hot = "";
+    for (const e of lab.spec.emitters) if (e.fb) {
+      fan.set(e.fb.from, (fan.get(e.fb.from) ?? 0) + e.fb.gain);
+      if (e.fb.gain > 1 && !hot) hot = `${e.id} gain ${e.fb.gain.toFixed(2)} > 1`;
+    }
+    if (!hot) for (const [id, g] of fan) if (g > 1 && !hot) hot = `${id} fans out ×${g.toFixed(2)}`;
+    return { id: "energy", verdict: "violated", line: `✗ energy created: ${hot || "a tap multiplies energy"}` };
+  }
+  return { id: "energy", verdict: "holds", line: `✓ Gauss holds at D${laws.dim} · ${lab.spec.emitters.some((e) => e.fb) ? "no tap adds energy" : "no loops"}` };
+}
+
+function loops(lab: Lab): Finding {
+  const w = feedbackAudit(lab).worst;
+  if (!w) return { id: "loops", verdict: "holds", line: "✓ no feedback loops" };
+  const path = w.path.join("→");
+  if (w.verdict === "zeno") return { id: "loops", verdict: "violated", line: `✗ ZENO ${path}: closes in ${w.minDelay.toFixed(3)}s` };
+  if (w.verdict === "runaway") return { id: "loops", verdict: "violated", line: `✗ RUNAWAY ${path} +${w.rate.toFixed(3)}/s` };
+  return { id: "loops", verdict: "holds", line: `✓ bounded: ${path} ${w.verdict}` };
+}
+
+/** Effect lead over cause at a probe position: > 0 means the effect arrived first. */
+function lead(s: Lab, eff: Emission, srcId: string): number | null {
+  const e = s.spec.emitters.find((x) => x.id === srcId);
+  if (!e) return null;
+  const L = launchOf(s, srcId, eff.k);
+  if (!L) return null;
+  const cause: Emission = { emitter: srcId, hue: e.hue, k: eff.k, domain: e.domain, pos: emitterPos(s, e), launchLocal: L.launchLocal, launchRoot: L.launchRoot };
+  return arrivalAt(s, cause) - arrivalAt(s, eff);
+}
+
+function order(lab: Lab, t: number): Finding {
+  const relays = lab.spec.emitters.filter((e) => e.relay);
+  if (relays.length === 0) return { id: "order", verdict: "holds", line: "✓ no relays: nothing to reverse" };
+  // a scratch lab (straight chords: a bent world is judged on its chords) keeps the live probe untouched
+  const laws = lawsOf(lab.spec);
+  const spec: WorldSpec = laws.path === "bent" ? { ...lab.spec, laws: { ...laws, path: "straight" } } : lab.spec;
+  const s = newLab(spec);
+  s.t = t; s.probeZ = lab.probeZ; s.probeW = lab.probeW;
+  let cells = 0, hit = 0, worst = 0, at = "", who = "";
+  for (const y of GRID) for (const x of GRID) {
+    moveSel(s, { kind: "probe", id: "probe" }, [x, y]);
+    cells++;
+    let reversed = false;
+    for (const em of emissionsUpTo(s, t, 3)) {
+      const r = relays.find((q) => q.id === em.emitter);
+      if (!r || !r.relay) continue;
+      const d = lead(s, em, r.relay.from);
+      if (d !== null && d > REVERSE_MARGIN) {
+        reversed = true;
+        if (d > worst) { worst = d; at = `(${x},${y})`; who = `${r.id} before ${r.relay.from}`; }
+      }
+    }
+    if (reversed) hit++;
+  }
+  if (hit === 0) return { id: "order", verdict: "holds", line: `✓ every cause first at all ${cells} positions` };
+  return { id: "order", verdict: "permits", line: `△ ${hit}/${cells} positions hear effects first · ${at} hears ${who} by ${worst.toFixed(1)}s` };
+}
+
+/** Lowest and highest signal speed (root length per root time) anywhere in the medium at time t. */
+export function speedRange(lab: Lab, t: number): { lo: number; hi: number; root: number } {
+  const root = lab.spec.rootSpeed;
+  let lo = root, hi = root;
+  for (const d of lab.tree.domains()) {
+    const v = d.echoSpeed * d.rootPerLocal * lab.tree.rateToRoot(d, t);
+    const sh = d.shear ? d.shear(Array.from({ length: lab.tree.dim }, () => 0)) : 1;
+    hi = Math.max(hi, v); lo = Math.min(lo, v * Math.min(1, sh));
+  }
+  return { lo, hi, root };
+}
+
+function medium(lab: Lab, t: number): Finding {
+  const { lo, hi, root } = speedRange(lab, t);
+  if (hi - lo <= 1e-9 * root) return { id: "medium", verdict: "holds", line: "✓ one signal speed: order cannot scramble" };
+  return { id: "medium", verdict: "permits", line: `△ signals ×${(lo / root).toFixed(2)}–×${(hi / root).toFixed(2)} of root: order can scramble` };
+}
+
+const PROBES: [number, number][] = [[12, 12], [88, 12], [50, 50], [12, 88], [88, 88]];
+
+function info(lab: Lab): Finding {
+  const laws = lawsOf(lab.spec), wells = wellIds(lab.spec), hid = probeHidden(lab);
+  let worst = 1, where = "";
+  for (const e of lab.spec.emitters.slice(0, 6)) {
+    const from = emitterPos(lab, e), a = lab.tree.toRootPos(e.domain, from);
+    for (const [x, y] of PROBES) {
+      const to = [x, y, ...hid], r = Math.hypot(...a.map((v, i) => v - (to[i] ?? 0)));
+      const segs = march(lab.tree, { domain: e.domain, pos: from }, e.phase + e.period, { domain: "root", pos: to }, MARCH).segments;
+      const f = auditRay(laws, segs, wells, 100, r).fidelity;
+      if (!(f > 0) || f > 1 + 1e-12) return { id: "info", verdict: "violated", line: `✗ ${e.id}→(${x},${y}) fidelity ${f}: a channel created information` };
+      if (f < worst) { worst = f; where = `${e.id}→(${x},${y})`; }
+    }
+  }
+  return { id: "info", verdict: "holds", line: laws.noise === 0 || !where ? "✓ no noise law: every channel keeps 100%" : `✓ none gains · worst ${where} keeps ${pct(worst)}` };
+}
+
+/** Judge a lab's world (cached per revision and snapshot time). Reads the lab, never changes it. */
+export function court(lab: Lab): Judgement {
+  const t = courtTime(lab.t);
+  const key = `${lab.rev}|${t}`;
+  const hit = cache.get(lab);
+  if (hit && hit.key === key) return hit.value;
+  const findings = [energy(lab), loops(lab), order(lab, t), medium(lab, t), info(lab)];
+  const violated = findings.filter((f) => f.verdict === "violated").length;
+  const value: Judgement = { findings, violated, permits: findings.filter((f) => f.verdict === "permits").length, clean: violated === 0, t };
+  cache.set(lab, { key, value });
+  return value;
+}
+
+export const courtHeader = (j: Judgement): string =>
+  `${j.clean ? "✓ NO PRINCIPLE BROKEN" : `✗ ${j.violated} PRINCIPLE${j.violated === 1 ? "" : "S"} BROKEN`}${j.permits ? ` · ${j.permits} permitted` : ""}`;
