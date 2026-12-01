@@ -23,6 +23,11 @@ export interface Laws {
   gauss: GaussLaw;
   /** How signals travel through the strata (absent in older links = straight). */
   path: PathLaw;
+  /**
+   * User-defined flux exponent: flux ∝ r^-spread, whatever the dimension. Absent = derived from dim and gauss.
+   * Gauss's law only balances when spread = dim - 1, so a free exponent is a claim the Court can test.
+   */
+  spread?: number;
 }
 
 export const DIM_MIN = 2;
@@ -30,13 +35,16 @@ export const DIM_MAX = 6;
 
 export const LAWFUL: Laws = { time: "local", medium: "strata", dim: 2, loss: 0, noise: 0, gauss: "holds", path: "straight" };
 
+export const SPREAD_MAX = 8;
+/** One click of the SPREAD knob walks these, then returns to AUTO (absent). */
+export const SPREAD_STEPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
 export const LOSS_STEPS = [0, 0.01, 0.03, 0.1];
 export const NOISE_STEPS = [0, 0.02, 0.06];
 
 export const cloneLaws = (l: Laws): Laws => ({ ...l });
 export const isLawful = (l: Laws): boolean =>
   l.time === LAWFUL.time && l.medium === LAWFUL.medium && l.dim === LAWFUL.dim &&
-  l.loss === LAWFUL.loss && l.noise === LAWFUL.noise && l.gauss === LAWFUL.gauss && l.path === LAWFUL.path;
+  l.loss === LAWFUL.loss && l.noise === LAWFUL.noise && l.gauss === LAWFUL.gauss && l.path === LAWFUL.path && l.spread === undefined;
 
 const fin = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 
@@ -50,6 +58,7 @@ export function validateLaws(l: Laws): string[] {
   if (!fin(l.noise) || l.noise < 0 || l.noise > 1) e.push("noise must be in [0,1]");
   if (l.gauss !== "holds" && l.gauss !== "leaky" && l.gauss !== "runaway") e.push("gauss must be holds|leaky|runaway");
   if (l.path !== "straight" && l.path !== "bent") e.push("path law must be straight|bent");
+  if (l.spread !== undefined && (!fin(l.spread) || l.spread < 0 || l.spread > SPREAD_MAX)) e.push(`spread must be in [0,${SPREAD_MAX}]`);
   return e;
 }
 
@@ -62,6 +71,7 @@ export function parseLaws(raw: unknown): Laws | null {
     time: j.time as TimeLaw, medium: j.medium as MediumLaw, dim: j.dim as number,
     loss: j.loss as number, noise: j.noise as number, gauss: j.gauss as GaussLaw,
     path: (j.path === undefined ? "straight" : j.path) as PathLaw, // links made before v1.1 have no path law
+    ...(j.spread === undefined ? {} : { spread: j.spread as number }),
   };
   return validateLaws(l).length === 0 ? l : null;
 }
@@ -81,6 +91,7 @@ export const CORE = 1;
 
 /** Exponent n in flux ∝ r^-n for these laws. */
 export function spreadExponent(l: Laws): number {
+  if (l.spread !== undefined) return l.spread;
   return l.gauss === "holds" ? l.dim - 1 : l.gauss === "leaky" ? l.dim : Math.max(0, l.dim - 2);
 }
 
@@ -94,4 +105,11 @@ export function fluxDensity(l: Laws, e: number, r: number): number {
 export function shellEnergy(l: Laws, flux: number, r: number): number {
   const rr = Math.max(CORE, r);
   return flux * sphereArea(l.dim) * Math.pow(rr, l.dim - 1);
+}
+
+/** Dimensions (2..DIM_MAX) whose Gauss law balances a flux of r^-n: only dim - 1 = n. Empty for a fractional exponent. */
+export function balancingDims(n: number, tol = 1e-9): number[] {
+  const out: number[] = [];
+  for (let d = DIM_MIN; d <= DIM_MAX; d++) if (Math.abs(d - 1 - n) <= tol) out.push(d);
+  return out;
 }

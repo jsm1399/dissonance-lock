@@ -47,9 +47,9 @@ const TOOLS: { id: Tool; label: string }[] = [
 ];
 const BOT_H = 240;
 
-const LAW_HOTKEY: Record<string, LawKey> = { t: "time", m: "medium", d: "dim", x: "loss", n: "noise", g: "gauss", p: "path" };
-const LAW_TITLE: Record<LawKey, string> = { time: "TIME", medium: "MEDIUM", dim: "DIM", loss: "LOSS", noise: "NOISE", gauss: "GAUSS", path: "PATH" };
-const lawValue = (k: LawKey, L: Laws): string => (k === "dim" ? String(L.dim) : String(L[k]).toUpperCase());
+const LAW_HOTKEY: Record<string, LawKey> = { t: "time", m: "medium", d: "dim", x: "loss", n: "noise", g: "gauss", "/": "spread", p: "path" };
+const LAW_TITLE: Record<LawKey, string> = { time: "TIME", medium: "MEDIUM", dim: "DIM", loss: "LOSS", noise: "NOISE", gauss: "GAUSS", spread: "SPREAD", path: "PATH" };
+const lawValue = (k: LawKey, L: Laws): string => (k === "dim" ? String(L.dim) : k === "spread" ? (L.spread === undefined ? "AUTO" : String(L.spread)) : String(L[k]).toUpperCase());
 const lawLabel = (k: LawKey, L: Laws): string => `${LAW_TITLE[k]}·${lawValue(k, L)}`;
 const lawIsDefault = (k: LawKey, L: Laws): boolean => L[k] === LAWFUL[k];
 const probeSiteOf = (l: Lab): number[] => [...probeSite(l)];
@@ -295,7 +295,7 @@ export function createObservatory(hooks: Hooks): Observatory {
   function lawStep(k: LawKey): void {
     const l = lab as Lab;
     if (trial?.guess) {
-      if (k === "path") { say(`${LAW_TITLE[k]} is fixed in this trial`); return; }
+      if (k === "path" || k === "spread") { say(`${LAW_TITLE[k]} is fixed in this trial`); return; }
       trial.guess = nextLaw(trial.guess, k);
       say(`guess: ${LAW_TITLE[k]} → ${lawValue(k, trial.guess).toLowerCase()}`);
       return;
@@ -886,7 +886,7 @@ export function createObservatory(hooks: Hooks): Observatory {
         text(c, f.line, 64, y, 11, f.verdict === "violated" ? "#ff4d6d" : f.verdict === "permits" ? "#ffb454" : "rgba(127,219,202,0.95)", "left", "400", w - 72);
       });
     }
-    let info = "Click the world to move the probe · keys 1-8 tools · Space play · ←/→ time · H heat · V view · K cut · B bulk · Z/I depth · L link · T M D X N G P laws · A court · select an emitter for TRI";
+    let info = "Click the world to move the probe · keys 1-8 tools · Space play · ←/→ time · H heat · V view · K cut · B bulk · Z/I depth · L link · T M D X N G / P laws · A court · select an emitter for TRI";
     if (l.sel?.kind === "domain") {
       const d = l.spec.domains.find((q) => q.id === l.sel?.id);
       if (d) info = `${d.id} · ${d.shearMin !== null ? "shear well" : "clock domain"} · size ${d.extent.toFixed(1)} · rate ${d.rate.toFixed(2)} · drifts ${d.changes.length}   [ ] size · - = rate · , . drift at t · C flatten clock · Del`;

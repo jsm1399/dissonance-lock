@@ -1,6 +1,6 @@
 import { FB_BASE, analyzeFeedback, arrivalField, countInversions, calibrateBeacon, fermatField, lagSpread, locateND, locateSource, march, runFeedback, sampleField, zeroCountUpTo, zetaZero } from "../core/strata/index.js";
 import type { Arrival, ArrivalField, BeaconFix, LocateFix, FbAudit, FbEdge, FbNode, FbPulse, FbResult, FbSeed, StrataTree, Vec } from "../core/strata/index.js";
-import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, auditRay, consistentLaws, fitDelay, fitNoise, fitSpreading } from "../core/laws/index.js";
+import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, auditRay, consistentLaws, fitDelay, fitNoise, fitSpreading } from "../core/laws/index.js";
 import type { DelayFit, LawGuess, Laws, RayAudit, SpreadFit } from "../core/laws/index.js";
 import { LIMITS, buildTree, defaultWorld, hiddenAxes, lawsOf, wellIds } from "./world.js";
 import { isLawful } from "../core/laws/index.js";
@@ -727,8 +727,8 @@ export function computeHeat(lab: Lab, emitterId: string, n = 40): boolean {
 }
 
 // ---------- Lawbook ----------
-export type LawKey = "time" | "medium" | "dim" | "loss" | "noise" | "gauss" | "path";
-export const LAW_KEYS: LawKey[] = ["time", "medium", "dim", "loss", "noise", "gauss", "path"];
+export type LawKey = "time" | "medium" | "dim" | "loss" | "noise" | "gauss" | "spread" | "path";
+export const LAW_KEYS: LawKey[] = ["time", "medium", "dim", "loss", "noise", "gauss", "spread", "path"];
 
 const nextIn = (steps: number[], v: number): number => {
   const i = steps.indexOf(v);
@@ -751,6 +751,11 @@ export function nextLaw(cur: Laws, key: LawKey): Laws {
   else if (key === "dim") next.dim = cur.dim >= DIM_MAX ? DIM_MIN : cur.dim + 1;
   else if (key === "loss") next.loss = nextIn(LOSS_STEPS, cur.loss);
   else if (key === "noise") next.noise = nextIn(NOISE_STEPS, cur.noise);
+  else if (key === "spread") {
+    const i = cur.spread === undefined ? -1 : SPREAD_STEPS.indexOf(cur.spread);
+    if (cur.spread !== undefined && i === SPREAD_STEPS.length - 1) delete next.spread;
+    else next.spread = SPREAD_STEPS[i + 1];
+  }
   else if (key === "path") next.path = cur.path === "straight" ? "bent" : "straight";
   else next.gauss = cur.gauss === "holds" ? "leaky" : cur.gauss === "leaky" ? "runaway" : "holds";
   return next;
@@ -825,9 +830,10 @@ export function lawFit(lab: Lab, emitterId?: string): LawFitResult | null {
   const fit = fitSpreading(samples);
   const value: LawFitResult | null = fit ? {
     emitter: e.id, fit, guesses: consistentLaws(fit.n, 0.08),
-    declared: { dim: laws.dim, gauss: laws.gauss, loss: laws.loss },
+    declared: { dim: laws.dim, gauss: laws.spread !== undefined ? `r^-${laws.spread}` : laws.gauss, loss: laws.loss },
     noise: fitNoise(noiseS), delay: fitDelay(delayS),
-    consistent: consistentLaws(fit.n, 0.08).some((g) => g.dim === laws.dim && g.gauss === laws.gauss),
+    consistent: laws.spread !== undefined ? Math.abs(fit.n - laws.spread) <= 0.08
+      : consistentLaws(fit.n, 0.08).some((g) => g.dim === laws.dim && g.gauss === laws.gauss),
   } : null;
   lab.lawFit = { key, value };
   return value;

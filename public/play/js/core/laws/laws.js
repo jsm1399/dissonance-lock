@@ -1,11 +1,14 @@
 export const DIM_MIN = 2;
 export const DIM_MAX = 6;
 export const LAWFUL = { time: "local", medium: "strata", dim: 2, loss: 0, noise: 0, gauss: "holds", path: "straight" };
+export const SPREAD_MAX = 8;
+/** One click of the SPREAD knob walks these, then returns to AUTO (absent). */
+export const SPREAD_STEPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
 export const LOSS_STEPS = [0, 0.01, 0.03, 0.1];
 export const NOISE_STEPS = [0, 0.02, 0.06];
 export const cloneLaws = (l) => ({ ...l });
 export const isLawful = (l) => l.time === LAWFUL.time && l.medium === LAWFUL.medium && l.dim === LAWFUL.dim &&
-    l.loss === LAWFUL.loss && l.noise === LAWFUL.noise && l.gauss === LAWFUL.gauss && l.path === LAWFUL.path;
+    l.loss === LAWFUL.loss && l.noise === LAWFUL.noise && l.gauss === LAWFUL.gauss && l.path === LAWFUL.path && l.spread === undefined;
 const fin = (x) => typeof x === "number" && Number.isFinite(x);
 /** Human-readable problems; empty array = valid. */
 export function validateLaws(l) {
@@ -24,6 +27,8 @@ export function validateLaws(l) {
         e.push("gauss must be holds|leaky|runaway");
     if (l.path !== "straight" && l.path !== "bent")
         e.push("path law must be straight|bent");
+    if (l.spread !== undefined && (!fin(l.spread) || l.spread < 0 || l.spread > SPREAD_MAX))
+        e.push(`spread must be in [0,${SPREAD_MAX}]`);
     return e;
 }
 /** Strict parse of untrusted data: undefined -> LAWFUL, anything malformed -> null. */
@@ -37,6 +42,7 @@ export function parseLaws(raw) {
         time: j.time, medium: j.medium, dim: j.dim,
         loss: j.loss, noise: j.noise, gauss: j.gauss,
         path: (j.path === undefined ? "straight" : j.path), // links made before v1.1 have no path law
+        ...(j.spread === undefined ? {} : { spread: j.spread }),
     };
     return validateLaws(l).length === 0 ? l : null;
 }
@@ -53,6 +59,8 @@ export const sphereArea = (D) => (2 * Math.pow(Math.PI, D / 2)) / gammaHalf(D);
 export const CORE = 1;
 /** Exponent n in flux ∝ r^-n for these laws. */
 export function spreadExponent(l) {
+    if (l.spread !== undefined)
+        return l.spread;
     return l.gauss === "holds" ? l.dim - 1 : l.gauss === "leaky" ? l.dim : Math.max(0, l.dim - 2);
 }
 /** Flux density at distance r from an emission of total energy `e` (before absorption). */
@@ -64,4 +72,12 @@ export function fluxDensity(l, e, r) {
 export function shellEnergy(l, flux, r) {
     const rr = Math.max(CORE, r);
     return flux * sphereArea(l.dim) * Math.pow(rr, l.dim - 1);
+}
+/** Dimensions (2..DIM_MAX) whose Gauss law balances a flux of r^-n: only dim - 1 = n. Empty for a fractional exponent. */
+export function balancingDims(n, tol = 1e-9) {
+    const out = [];
+    for (let d = DIM_MIN; d <= DIM_MAX; d++)
+        if (Math.abs(d - 1 - n) <= tol)
+            out.push(d);
+    return out;
 }

@@ -1,5 +1,5 @@
 import { FB_BASE, analyzeFeedback, arrivalField, countInversions, calibrateBeacon, fermatField, lagSpread, locateND, locateSource, march, runFeedback, sampleField, zeroCountUpTo, zetaZero } from "../core/strata/index.js";
-import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, auditRay, consistentLaws, fitDelay, fitNoise, fitSpreading } from "../core/laws/index.js";
+import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, auditRay, consistentLaws, fitDelay, fitNoise, fitSpreading } from "../core/laws/index.js";
 import { LIMITS, buildTree, defaultWorld, hiddenAxes, lawsOf, wellIds } from "./world.js";
 import { isLawful } from "../core/laws/index.js";
 export const SIZE = 100;
@@ -714,7 +714,7 @@ export function computeHeat(lab, emitterId, n = 40) {
     lab.heat = { emitter: emitterId, k, launchLocal: tEmit, field };
     return true;
 }
-export const LAW_KEYS = ["time", "medium", "dim", "loss", "noise", "gauss", "path"];
+export const LAW_KEYS = ["time", "medium", "dim", "loss", "noise", "gauss", "spread", "path"];
 const nextIn = (steps, v) => {
     const i = steps.indexOf(v);
     return steps[(i + 1) % steps.length];
@@ -739,6 +739,13 @@ export function nextLaw(cur, key) {
         next.loss = nextIn(LOSS_STEPS, cur.loss);
     else if (key === "noise")
         next.noise = nextIn(NOISE_STEPS, cur.noise);
+    else if (key === "spread") {
+        const i = cur.spread === undefined ? -1 : SPREAD_STEPS.indexOf(cur.spread);
+        if (cur.spread !== undefined && i === SPREAD_STEPS.length - 1)
+            delete next.spread;
+        else
+            next.spread = SPREAD_STEPS[i + 1];
+    }
     else if (key === "path")
         next.path = cur.path === "straight" ? "bent" : "straight";
     else
@@ -808,9 +815,10 @@ export function lawFit(lab, emitterId) {
     const fit = fitSpreading(samples);
     const value = fit ? {
         emitter: e.id, fit, guesses: consistentLaws(fit.n, 0.08),
-        declared: { dim: laws.dim, gauss: laws.gauss, loss: laws.loss },
+        declared: { dim: laws.dim, gauss: laws.spread !== undefined ? `r^-${laws.spread}` : laws.gauss, loss: laws.loss },
         noise: fitNoise(noiseS), delay: fitDelay(delayS),
-        consistent: consistentLaws(fit.n, 0.08).some((g) => g.dim === laws.dim && g.gauss === laws.gauss),
+        consistent: laws.spread !== undefined ? Math.abs(fit.n - laws.spread) <= 0.08
+            : consistentLaws(fit.n, 0.08).some((g) => g.dim === laws.dim && g.gauss === laws.gauss),
     } : null;
     lab.lawFit = { key, value };
     return value;

@@ -1,5 +1,5 @@
 import { march } from "../core/strata/index.js";
-import { auditRay } from "../core/laws/index.js";
+import { auditRay, balancingDims, spreadExponent } from "../core/laws/index.js";
 import { arrivalAt, emissionsUpTo, emitterPos, feedbackAudit, launchOf, moveSel, newLab, probeHidden } from "./lab.js";
 import { lawsOf, wellIds } from "./world.js";
 export const PRINCIPLES = ["energy", "loops", "order", "medium", "info"];
@@ -15,7 +15,11 @@ function energy(lab) {
     const bad = [3, 10, 30, 70].map((r) => auditRay(laws, [], new Set(), 100, r)).find((a) => a.verdict !== "conserved");
     if (bad) {
         const rel = bad.relResidual * 100;
-        return { id: "energy", verdict: "violated", line: `✗ D${laws.dim}·${laws.gauss}: flux ${rel > 0 ? "CREATES +" : "DESTROYS "}${Math.abs(rel).toFixed(0)}% at r ${bad.r}` };
+        const free = laws.spread !== undefined;
+        const n = spreadExponent(laws), fix = balancingDims(n);
+        const tag = free ? `D${laws.dim}·r^-${n}` : `D${laws.dim}·${laws.gauss}`;
+        const hint = !free ? "" : fix.length ? ` · D${fix.join("/D")} balances r^-${n}` : ` · no whole dimension balances r^-${n}`;
+        return { id: "energy", verdict: "violated", line: `✗ ${tag}: flux ${rel > 0 ? "CREATES +" : "DESTROYS "}${Math.abs(rel).toFixed(0)}% at r ${bad.r}${hint}` };
     }
     const fa = feedbackAudit(lab);
     if (fa.amplifier) {
@@ -33,7 +37,7 @@ function energy(lab) {
                     hot = `${id} fans out ×${g.toFixed(2)}`;
         return { id: "energy", verdict: "violated", line: `✗ energy created: ${hot || "a tap multiplies energy"}` };
     }
-    return { id: "energy", verdict: "holds", line: `✓ Gauss holds at D${laws.dim} · ${lab.spec.emitters.some((e) => e.fb) ? "no tap adds energy" : "no loops"}` };
+    return { id: "energy", verdict: "holds", line: `✓ Gauss holds at D${laws.dim}${laws.spread !== undefined ? ` (r^-${laws.spread})` : ""} · ${lab.spec.emitters.some((e) => e.fb) ? "no tap adds energy" : "no loops"}` };
 }
 function loops(lab) {
     const w = feedbackAudit(lab).worst;

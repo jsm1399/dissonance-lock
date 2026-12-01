@@ -1,5 +1,5 @@
 import { auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, triangulate, zetaFix } from "./lab.js";
-import { LAWFUL, LOSS_STEPS, NOISE_STEPS } from "../core/laws/index.js";
+import { LAWFUL, LOSS_STEPS, NOISE_STEPS, spreadExponent } from "../core/laws/index.js";
 import type { Laws } from "../core/laws/index.js";
 import { rng } from "../game/rng.js";
 import { court } from "./court.js";
@@ -246,7 +246,45 @@ export const TRIALS: Trial[] = [
     }),
     check: (lab) => courtCheck(lab, 3),
   },
+  {
+    id: "measured", name: "Measured Flux",
+    brief: "The instruments measured this source's flux and it falls as r^-3: that is data, not a knob. The declared DIM is wrong for it. Open the COURT (A) and make the universe consistent without touching SPREAD.",
+    t: 40,
+    world: () => ({
+      v: 1, rootSpeed: 6, domains: [],
+      emitters: [em({ id: "A", pos: [30, 50], period: 4, hue: 190 })],
+      laws: { ...LAWFUL, dim: 2, spread: MEASURED_N },
+    }),
+    check: (lab) => fluxCheck(lab, MEASURED_N, 0),
+  },
+  {
+    id: "nearest", name: "Nearest Universe",
+    brief: "The measured flux is r^-2.4, which no whole dimension balances. The Court will not pass it as it stands. Move to the closest consistent universe: change SPREAD and DIM until the Court is clean with a flux exponent within 0.45 of 2.4.",
+    t: 40,
+    world: () => ({
+      v: 1, rootSpeed: 6, domains: [],
+      emitters: [em({ id: "A", pos: [30, 50], period: 4, hue: 190 })],
+      laws: { ...LAWFUL, dim: 4, spread: NEAREST_N },
+    }),
+    check: (lab) => fluxCheck(lab, NEAREST_N, NEAREST_TOL),
+  },
 ];
+
+/** Measured flux exponents of the two Free-Law trials; Measured Flux locks it, Nearest Universe allows a tolerance. */
+export const MEASURED_N = 3;
+export const NEAREST_N = 2.4;
+export const NEAREST_TOL = 0.45;
+
+/** Court clean AND the world's effective flux exponent within `tol` of the measurement (tol 0 = the law itself is locked). */
+export function fluxCheck(lab: Lab, measured: number, tol: number): TrialState {
+  const laws = lawsOf(lab.spec);
+  const n = spreadExponent(laws);
+  if (tol === 0 && laws.spread !== measured) return { ok: false, status: `the measured flux law was changed: SPREAD must stay r^-${measured}` };
+  if (Math.abs(n - measured) > tol + 1e-9) return { ok: false, status: `flux r^-${n} is ${Math.abs(n - measured).toFixed(2)} from the measurement r^-${measured} · allowed ${tol.toFixed(2)}` };
+  const j = court(lab);
+  const bad = j.findings.filter((x) => x.verdict === "violated").map((x) => x.id.toUpperCase());
+  return { ok: j.clean, status: j.clean ? `✓ court: consistent universe D${laws.dim}·r^-${n}` : `✗ ${bad.join(" + ")} broken · need none` };
+}
 
 /** Cause-effect pairs the probe must have heard (12 s window) for "causal order holds" to mean something. */
 export const CAUSE_PAIRS = 3;
