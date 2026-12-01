@@ -1,5 +1,5 @@
 import { march } from "../core/strata/index.js";
-import { auditRay, balancingDims, spreadExponent, transmit } from "../core/laws/index.js";
+import { auditRay, balancingDims, retain, spreadExponent, transmit } from "../core/laws/index.js";
 import { arrivalAt, emissionsUpTo, emitterPos, feedbackAudit, launchOf, moveSel, newLab, probeHidden } from "./lab.js";
 import { lawsOf, wellIds } from "./world.js";
 export const PRINCIPLES = ["energy", "loops", "order", "medium", "info"];
@@ -156,6 +156,15 @@ function info(lab) {
                 where = `${e.id}→(${x},${y})`;
             }
         }
+    }
+    if (laws.noise > 0 && wells.size > 0 && laws.noisePow !== undefined && laws.noisePow !== 1) {
+        // data processing: cutting a channel in two must not beat leaving it whole. Cascade of two 4-unit stretches vs one 8-unit stretch.
+        const two = retain(laws, 4) ** 2, one = retain(laws, 8);
+        const w = `two 4-unit well stretches keep ${pct(two)}, one 8-unit stretch keeps ${pct(one)}`;
+        if (two > one * (1 + 1e-9))
+            return { id: "info", verdict: "violated", line: `✗ FADE ${laws.noisePow} creates information: ${w} (cutting a channel improves it)` };
+        if (two < one * (1 - 1e-9))
+            return { id: "info", verdict: "permits", line: `△ FADE ${laws.noisePow}: ${w} (a boundary tax: cutting costs fidelity)` };
     }
     return { id: "info", verdict: "holds", line: laws.noise === 0 || !where ? "✓ no noise law: every channel keeps 100%" : `✓ none gains · worst ${where} keeps ${pct(worst)}` };
 }

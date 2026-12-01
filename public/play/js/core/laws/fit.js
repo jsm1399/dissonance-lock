@@ -96,3 +96,59 @@ export function fitNoise(samples) {
     }
     return den > 1e-9 ? -num / den : null;
 }
+// ---------------------------------------------------------------- measured exponents of the absorption and information laws
+/** Exponents tried when measuring how a law depends on stretch length (1 is the additive law). */
+export const POW_GRID = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+/** Distinct total path lengths needed before a length exponent can be told from a different loss rate. */
+const identifiable = (totals) => Math.max(...totals) - Math.min(...totals) > 1e-3 * Math.max(1, ...totals);
+/**
+ * Spreading + absorption with a MEASURED length exponent: ln I = a - n ln r - loss x sum(stretch^p). Tries every p on
+ * POW_GRID and keeps the one with the smallest misfit; p = 1 wins every tie, and when the lengths do not vary enough to
+ * tell exponents apart the answer stays p = 1. Unlike fitSpreading, the loss estimate is not biased by a non-additive law.
+ */
+export function fitAbsorption(samples) {
+    const at = (p) => fitSpreading(samples.map((s) => ({ r: s.r, intensity: s.intensity, inside: s.parts.reduce((a, x) => a + Math.pow(x, p), 0) })));
+    const lin = at(1);
+    if (!lin || lin.loss === null)
+        return lin ? { ...lin, pow: 1 } : null;
+    if (lin.rms < 1e-9 || !identifiable(samples.map((s) => s.parts.reduce((a, x) => a + x, 0))))
+        return { ...lin, pow: 1 };
+    let best = lin, bp = 1;
+    for (const p of POW_GRID) {
+        const f = p === 1 ? lin : at(p);
+        if (f && f.rms < best.rms - 1e-9) {
+            best = f;
+            bp = p;
+        }
+    }
+    return { ...best, pow: bp };
+}
+/** Information fidelity law, measured: fidelity = exp(-noise x sum(stretch^q)) over stretches inside wells. null: no well crossed. */
+export function fitNoisePow(samples) {
+    const s = samples.filter((x) => x.fidelity > 0 && x.parts.length > 0);
+    if (s.length < 2)
+        return null;
+    const at = (q) => {
+        const S = s.map((x) => x.parts.reduce((a, v) => a + Math.pow(v, q), 0)), y = s.map((x) => Math.log(x.fidelity));
+        const den = S.reduce((a, v) => a + v * v, 0);
+        if (den < 1e-9)
+            return null;
+        const noise = -S.reduce((a, v, i) => a + v * y[i], 0) / den;
+        const rms = Math.sqrt(S.reduce((a, v, i) => a + (y[i] + noise * v) ** 2, 0) / s.length);
+        return { noise, rms };
+    };
+    const lin = at(1);
+    if (!lin)
+        return null;
+    if (lin.rms < 1e-9 || !identifiable(s.map((x) => x.parts.reduce((a, v) => a + v, 0))))
+        return { noise: lin.noise, pow: 1 };
+    let best = lin, bq = 1;
+    for (const q of POW_GRID) {
+        const f = q === 1 ? lin : at(q);
+        if (f && f.rms < best.rms - 1e-9) {
+            best = f;
+            bq = q;
+        }
+    }
+    return { noise: best.noise, pow: bq };
+}

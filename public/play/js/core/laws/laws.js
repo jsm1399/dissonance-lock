@@ -6,13 +6,15 @@ export const LOSSPOW_STEPS = [0.5, 1.5, 2];
 export const LOSSPOW_MAX = 4;
 export const LIMIT_STEPS = [1, 1.5, 2, 4, 8];
 export const LIMIT_MAX = 64;
+export const NOISEPOW_STEPS = [0.5, 1.5, 2];
+export const NOISEPOW_MAX = 4;
 /** One click of the SPREAD knob walks these, then returns to AUTO (absent). */
 export const SPREAD_STEPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
 export const LOSS_STEPS = [0, 0.01, 0.03, 0.1];
 export const NOISE_STEPS = [0, 0.02, 0.06];
 export const cloneLaws = (l) => ({ ...l });
 export const isLawful = (l) => l.time === LAWFUL.time && l.medium === LAWFUL.medium && l.dim === LAWFUL.dim &&
-    l.loss === LAWFUL.loss && l.noise === LAWFUL.noise && l.gauss === LAWFUL.gauss && l.path === LAWFUL.path && l.spread === undefined && l.lossPow === undefined && l.limit === undefined;
+    l.loss === LAWFUL.loss && l.noise === LAWFUL.noise && l.gauss === LAWFUL.gauss && l.path === LAWFUL.path && l.spread === undefined && l.lossPow === undefined && l.limit === undefined && l.noisePow === undefined;
 const fin = (x) => typeof x === "number" && Number.isFinite(x);
 /** Human-readable problems; empty array = valid. */
 export function validateLaws(l) {
@@ -37,6 +39,8 @@ export function validateLaws(l) {
         e.push(`lossPow must be in (0,${LOSSPOW_MAX}]`);
     if (l.limit !== undefined && (!fin(l.limit) || l.limit <= 0 || l.limit > LIMIT_MAX))
         e.push(`limit must be in (0,${LIMIT_MAX}]`);
+    if (l.noisePow !== undefined && (!fin(l.noisePow) || l.noisePow <= 0 || l.noisePow > NOISEPOW_MAX))
+        e.push(`noisePow must be in (0,${NOISEPOW_MAX}]`);
     return e;
 }
 /** Strict parse of untrusted data: undefined -> LAWFUL, anything malformed -> null. */
@@ -53,6 +57,7 @@ export function parseLaws(raw) {
         ...(j.spread === undefined ? {} : { spread: j.spread }),
         ...(j.lossPow === undefined ? {} : { lossPow: j.lossPow }),
         ...(j.limit === undefined ? {} : { limit: j.limit }),
+        ...(j.noisePow === undefined ? {} : { noisePow: j.noisePow }),
     };
     return validateLaws(l).length === 0 ? l : null;
 }
@@ -93,3 +98,5 @@ export function balancingDims(n, tol = 1e-9) {
 }
 /** Fraction of energy that survives a stretch of length x inside a domain. Exactly exp(-loss x) unless the absorption law is user-defined. */
 export const transmit = (l, x) => Math.exp(-l.loss * Math.pow(x, l.lossPow ?? 1));
+/** Fraction of information fidelity kept over a stretch of length x inside a shear well. Exactly exp(-noise x) unless the information law is user-defined. */
+export const retain = (l, x) => Math.exp(-l.noise * Math.pow(x, l.noisePow ?? 1));

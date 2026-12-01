@@ -35,6 +35,12 @@ export interface Laws {
   lossPow?: number;
   /** User-defined signal speed limit, as a multiple of the root echo speed. Absent = no limit. The Court checks that the world honours it. */
   limit?: number;
+  /**
+   * User-defined information law: a stretch of length x inside a shear well keeps fidelity exp(-noise * x^noisePow).
+   * Absent = 1. Above 1 a channel gains fidelity merely by being cut in two (the Court calls that information created);
+   * below 1 cutting costs fidelity (a boundary tax: permitted).
+   */
+  noisePow?: number;
 }
 
 export const DIM_MIN = 2;
@@ -47,6 +53,8 @@ export const LOSSPOW_STEPS = [0.5, 1.5, 2];
 export const LOSSPOW_MAX = 4;
 export const LIMIT_STEPS = [1, 1.5, 2, 4, 8];
 export const LIMIT_MAX = 64;
+export const NOISEPOW_STEPS = [0.5, 1.5, 2];
+export const NOISEPOW_MAX = 4;
 /** One click of the SPREAD knob walks these, then returns to AUTO (absent). */
 export const SPREAD_STEPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
 export const LOSS_STEPS = [0, 0.01, 0.03, 0.1];
@@ -55,7 +63,7 @@ export const NOISE_STEPS = [0, 0.02, 0.06];
 export const cloneLaws = (l: Laws): Laws => ({ ...l });
 export const isLawful = (l: Laws): boolean =>
   l.time === LAWFUL.time && l.medium === LAWFUL.medium && l.dim === LAWFUL.dim &&
-  l.loss === LAWFUL.loss && l.noise === LAWFUL.noise && l.gauss === LAWFUL.gauss && l.path === LAWFUL.path && l.spread === undefined && l.lossPow === undefined && l.limit === undefined;
+  l.loss === LAWFUL.loss && l.noise === LAWFUL.noise && l.gauss === LAWFUL.gauss && l.path === LAWFUL.path && l.spread === undefined && l.lossPow === undefined && l.limit === undefined && l.noisePow === undefined;
 
 const fin = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 
@@ -72,6 +80,7 @@ export function validateLaws(l: Laws): string[] {
   if (l.spread !== undefined && (!fin(l.spread) || l.spread < 0 || l.spread > SPREAD_MAX)) e.push(`spread must be in [0,${SPREAD_MAX}]`);
   if (l.lossPow !== undefined && (!fin(l.lossPow) || l.lossPow <= 0 || l.lossPow > LOSSPOW_MAX)) e.push(`lossPow must be in (0,${LOSSPOW_MAX}]`);
   if (l.limit !== undefined && (!fin(l.limit) || l.limit <= 0 || l.limit > LIMIT_MAX)) e.push(`limit must be in (0,${LIMIT_MAX}]`);
+  if (l.noisePow !== undefined && (!fin(l.noisePow) || l.noisePow <= 0 || l.noisePow > NOISEPOW_MAX)) e.push(`noisePow must be in (0,${NOISEPOW_MAX}]`);
   return e;
 }
 
@@ -87,6 +96,7 @@ export function parseLaws(raw: unknown): Laws | null {
     ...(j.spread === undefined ? {} : { spread: j.spread as number }),
     ...(j.lossPow === undefined ? {} : { lossPow: j.lossPow as number }),
     ...(j.limit === undefined ? {} : { limit: j.limit as number }),
+    ...(j.noisePow === undefined ? {} : { noisePow: j.noisePow as number }),
   };
   return validateLaws(l).length === 0 ? l : null;
 }
@@ -131,3 +141,6 @@ export function balancingDims(n: number, tol = 1e-9): number[] {
 
 /** Fraction of energy that survives a stretch of length x inside a domain. Exactly exp(-loss x) unless the absorption law is user-defined. */
 export const transmit = (l: Laws, x: number): number => Math.exp(-l.loss * Math.pow(x, l.lossPow ?? 1));
+
+/** Fraction of information fidelity kept over a stretch of length x inside a shear well. Exactly exp(-noise x) unless the information law is user-defined. */
+export const retain = (l: Laws, x: number): number => Math.exp(-l.noise * Math.pow(x, l.noisePow ?? 1));

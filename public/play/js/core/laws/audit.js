@@ -1,4 +1,4 @@
-import { fluxDensity, shellEnergy, transmit } from "./laws.js";
+import { fluxDensity, retain, shellEnergy, transmit } from "./laws.js";
 export const TOL = 1e-9;
 /**
  * Audit one emission along one path. Two independent accounts must agree:
@@ -18,7 +18,7 @@ export function auditRay(laws, segments, wells, emitted, r) {
             e = after;
         }
         if (wells.has(seg.domain)) {
-            const keep = Math.exp(-laws.noise * seg.length);
+            const keep = retain(laws, seg.length);
             noiseBy[seg.domain] = (noiseBy[seg.domain] ?? 0) + fid * (1 - keep);
             fid *= keep;
         }

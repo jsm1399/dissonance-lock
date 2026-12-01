@@ -274,7 +274,36 @@ export const TRIALS = [
         }),
         check: (lab) => limitCheck(lab, LIMIT_LAW),
     },
+    {
+        id: "fidelity", name: "No Free Fidelity",
+        brief: "Fidelity loss in the well is measured at 0.02 per unit and that must stay, as must the well. But the FADE law lets a channel gain fidelity just by being cut in two: information from nothing. Open the COURT (A) and make the information law additive without switching noise off.",
+        t: 40,
+        world: () => ({
+            v: 1, rootSpeed: 6,
+            domains: [{ id: "w", parent: "root", origin: [55, 50], scale: 1, extent: 18, echoSpeed: 6, rate: 1, shearMin: 0.3, changes: [] }],
+            emitters: [em({ id: "A", pos: [15, 50], period: 4, hue: 190 })],
+            laws: { ...LAWFUL, noise: FADE_NOISE, noisePow: 1.5 },
+        }),
+        check: (lab) => fadeCheck(lab, FADE_NOISE),
+    },
 ];
+export const FADE_NOISE = 0.02;
+/** Court clean with the INFO principle plainly holding (additive fidelity); the well and the measured noise stay (the shortcuts the trial refuses). */
+export function fadeCheck(lab, minNoise) {
+    const laws = lawsOf(lab.spec);
+    if (laws.noise < minNoise)
+        return { ok: false, status: `NOISE is measured at ${minNoise}: keep it, fix the law instead` };
+    if (!lab.spec.domains.some((d) => d.shearMin !== null))
+        return { ok: false, status: "keep the well: the noise lives in it" };
+    const j = court(lab);
+    const info = j.findings.find((x) => x.id === "info");
+    const bad = j.findings.filter((x) => x.verdict === "violated").map((x) => x.id.toUpperCase());
+    if (!j.clean)
+        return { ok: false, status: `✗ ${bad.join(" + ")} broken · need none` };
+    if (info && info.verdict !== "holds")
+        return { ok: false, status: "△ cutting a channel still changes its fidelity: make FADE additive" };
+    return { ok: true, status: `✓ court: additive information (${laws.noisePow === undefined ? "linear" : `FADE ${laws.noisePow}`}) at noise ${laws.noise}` };
+}
 export const MEMORY_LOSS = 0.03;
 export const LIMIT_LAW = 2;
 export const LANE_MIN = 1.2;

@@ -5,26 +5,28 @@ export const sci = (x) => (x === 0 ? "0" : Math.abs(x) >= 0.01 && Math.abs(x) < 
  * reading fits at a legible size instead of shrinking to 8 px and losing its tail. Same numbers either way.
  */
 const z = (x, eps = 5e-4) => (Math.abs(x) < eps ? 0 : x);
+/** a measured length exponent other than 1 is shown ("^1.5"): the law is not additive */
+const powTag = (p) => (p === null || p === 1 ? "" : `^${p}`);
 export function lawsLine(lf, hidden, narrow) {
     const g = lf.guesses.map((q) => `D${q.dim}·${q.gauss}`).join(" | ") || "none of D2–D6";
     const ambiguous = lf.guesses.length > 1;
     if (narrow) {
-        const ab = lf.fit.loss === null ? "no abs" : `abs ${z(lf.fit.loss).toFixed(3)}`;
+        const ab = lf.fit.loss === null ? "no abs" : `abs ${z(lf.fit.loss).toFixed(3)}${powTag(lf.absorbPow)}`;
         // the declared pair is shown only when it disagrees with the fit (the line turns red then); otherwise it is among the guesses
         const gn = lf.guesses.map((q) => `D${q.dim}·${q.gauss}`).join("|") || "none of D2–D6";
         return `${lf.emitter} r^-${lf.fit.n.toFixed(2)} · ${ab} · ${gn}${ambiguous ? " ?" : ""}${hidden || lf.consistent ? "" : ` ✗ set D${lf.declared.dim}·${lf.declared.gauss}`}`;
     }
-    const ab = lf.fit.loss === null ? "absorption: no path crossed a domain" : `absorbs ${z(lf.fit.loss).toFixed(3)}/len`;
+    const ab = lf.fit.loss === null ? "absorption: no path crossed a domain" : `absorbs ${z(lf.fit.loss).toFixed(3)}/len${powTag(lf.absorbPow)}`;
     return `${lf.emitter} spreads r^-${lf.fit.n.toFixed(2)} · ${ab} · fits ${g} ${hidden ? "" : ` · declared D${lf.declared.dim}·${lf.declared.gauss}`}${ambiguous ? " · intensity alone cannot choose" : ""}`;
 }
 export function echoLine(lf, narrow) {
     const c = lf.delay ? lf.delay.c.toFixed(2) : "?";
     if (narrow) {
         const sp = (lf.delay ? lf.delay.speeds.map((q) => `${q.domain}×${q.factor.toFixed(2)}`).join(" ") : "") || "no domain";
-        return `${lf.emitter} c ${c} · ${sp} · noise ${lf.noise === null ? "—" : z(lf.noise).toFixed(3)}`;
+        return `${lf.emitter} c ${c} · ${sp} · noise ${lf.noise === null ? "—" : z(lf.noise).toFixed(3) + powTag(lf.noisePow)}`;
     }
     const sp = lf.delay ? lf.delay.speeds.map((q) => `${q.domain} ×${q.factor.toFixed(2)}`).join(" · ") : "no domain crossed";
-    return `${lf.emitter} echo c ${c} · speed by domain: ${sp} · fidelity loss ${lf.noise === null ? "no well crossed" : `${z(lf.noise).toFixed(3)}/len`}`;
+    return `${lf.emitter} echo c ${c} · speed by domain: ${sp} · fidelity loss ${lf.noise === null ? "no well crossed" : `${z(lf.noise).toFixed(3)}/len${powTag(lf.noisePow)}`}`;
 }
 /** The energy-audit line: what the emitter's latest pulse delivers along the chord to the probe, and whether the laws balance. */
 export function auditLine(emitter, a, narrow) {
