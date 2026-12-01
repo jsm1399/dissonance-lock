@@ -1,5 +1,5 @@
 import { march } from "../core/strata/index.js";
-import { auditRay, balancingDims, spreadExponent } from "../core/laws/index.js";
+import { auditRay, balancingDims, spreadExponent, transmit } from "../core/laws/index.js";
 import { arrivalAt, emissionsUpTo, emitterPos, feedbackAudit, launchOf, moveSel, newLab, probeHidden } from "./lab.js";
 import type { Emission, Lab } from "./lab.js";
 import { lawsOf, wellIds } from "./world.js";
@@ -41,6 +41,10 @@ function energy(lab: Lab): Finding {
     const tag = free ? `D${laws.dim}·r^-${n}` : `D${laws.dim}·${laws.gauss}`;
     const hint = !free ? "" : fix.length ? ` · D${fix.join("/D")} balances r^-${n}` : ` · no whole dimension balances r^-${n}`;
     return { id: "energy", verdict: "violated", line: `✗ ${tag}: flux ${rel > 0 ? "CREATES +" : "DESTROYS "}${Math.abs(rel).toFixed(0)}% at r ${bad.r}${hint}` };
+  }
+  if (laws.loss > 0 && laws.lossPow !== undefined && laws.lossPow !== 1) {
+    const two = transmit(laws, 4) ** 2, one = transmit(laws, 8);
+    return { id: "energy", verdict: "violated", line: `✗ absorption is not additive (ABSORB ${laws.lossPow}): two 4-unit stretches pass ${pct(two)}, one 8-unit stretch passes ${pct(one)}` };
   }
   const fa = feedbackAudit(lab);
   if (fa.amplifier) {
@@ -115,10 +119,26 @@ export function speedRange(lab: Lab, t: number): { lo: number; hi: number; root:
   return { lo, hi, root };
 }
 
+/** Fastest signal speed any domain ever reaches (root units) on a 20 s grid over the Observatory's 240 s timeline. */
+export function fastestEver(lab: Lab): { id: string; v: number } {
+  let best = { id: "root", v: lab.spec.rootSpeed };
+  for (let t = 0; t <= 240; t += 20) for (const d of lab.tree.domains()) {
+    const v = d.echoSpeed * d.rootPerLocal * lab.tree.rateToRoot(d, t);
+    if (v > best.v) best = { id: d.id, v };
+  }
+  return best;
+}
 function medium(lab: Lab, t: number): Finding {
   const { lo, hi, root } = speedRange(lab, t);
+  const limit = lawsOf(lab.spec).limit;
+  if (limit !== undefined) {
+    const fast = fastestEver(lab);
+    if (fast.v > limit * root * (1 + 1e-9)) {
+      return { id: "medium", verdict: "violated", line: `✗ ${fast.id} carries signals ×${(fast.v / root).toFixed(2)} of root: over the limit ×${limit}` };
+    }
+  }
   if (hi - lo <= 1e-9 * root) return { id: "medium", verdict: "holds", line: "✓ one signal speed: order cannot scramble" };
-  return { id: "medium", verdict: "permits", line: `△ signals ×${(lo / root).toFixed(2)}–×${(hi / root).toFixed(2)} of root: order can scramble` };
+  return { id: "medium", verdict: "permits", line: `△ signals ×${(lo / root).toFixed(2)}–×${(hi / root).toFixed(2)} of root: order can scramble${limit !== undefined ? ` · limit ×${limit} respected` : ""}` };
 }
 
 const PROBES: [number, number][] = [[12, 12], [88, 12], [50, 50], [12, 88], [88, 88]];

@@ -28,6 +28,13 @@ export interface Laws {
    * Gauss's law only balances when spread = dim - 1, so a free exponent is a claim the Court can test.
    */
   spread?: number;
+  /**
+   * User-defined absorption law: a stretch of length x inside a domain passes exp(-loss * x^lossPow).
+   * Absent = 1 (the only exponent where two stretches compose into one: T(a)T(b) = T(a+b)).
+   */
+  lossPow?: number;
+  /** User-defined signal speed limit, as a multiple of the root echo speed. Absent = no limit. The Court checks that the world honours it. */
+  limit?: number;
 }
 
 export const DIM_MIN = 2;
@@ -36,6 +43,10 @@ export const DIM_MAX = 6;
 export const LAWFUL: Laws = { time: "local", medium: "strata", dim: 2, loss: 0, noise: 0, gauss: "holds", path: "straight" };
 
 export const SPREAD_MAX = 8;
+export const LOSSPOW_STEPS = [0.5, 1.5, 2];
+export const LOSSPOW_MAX = 4;
+export const LIMIT_STEPS = [1, 1.5, 2, 4, 8];
+export const LIMIT_MAX = 64;
 /** One click of the SPREAD knob walks these, then returns to AUTO (absent). */
 export const SPREAD_STEPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
 export const LOSS_STEPS = [0, 0.01, 0.03, 0.1];
@@ -44,7 +55,7 @@ export const NOISE_STEPS = [0, 0.02, 0.06];
 export const cloneLaws = (l: Laws): Laws => ({ ...l });
 export const isLawful = (l: Laws): boolean =>
   l.time === LAWFUL.time && l.medium === LAWFUL.medium && l.dim === LAWFUL.dim &&
-  l.loss === LAWFUL.loss && l.noise === LAWFUL.noise && l.gauss === LAWFUL.gauss && l.path === LAWFUL.path && l.spread === undefined;
+  l.loss === LAWFUL.loss && l.noise === LAWFUL.noise && l.gauss === LAWFUL.gauss && l.path === LAWFUL.path && l.spread === undefined && l.lossPow === undefined && l.limit === undefined;
 
 const fin = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 
@@ -59,6 +70,8 @@ export function validateLaws(l: Laws): string[] {
   if (l.gauss !== "holds" && l.gauss !== "leaky" && l.gauss !== "runaway") e.push("gauss must be holds|leaky|runaway");
   if (l.path !== "straight" && l.path !== "bent") e.push("path law must be straight|bent");
   if (l.spread !== undefined && (!fin(l.spread) || l.spread < 0 || l.spread > SPREAD_MAX)) e.push(`spread must be in [0,${SPREAD_MAX}]`);
+  if (l.lossPow !== undefined && (!fin(l.lossPow) || l.lossPow <= 0 || l.lossPow > LOSSPOW_MAX)) e.push(`lossPow must be in (0,${LOSSPOW_MAX}]`);
+  if (l.limit !== undefined && (!fin(l.limit) || l.limit <= 0 || l.limit > LIMIT_MAX)) e.push(`limit must be in (0,${LIMIT_MAX}]`);
   return e;
 }
 
@@ -72,6 +85,8 @@ export function parseLaws(raw: unknown): Laws | null {
     loss: j.loss as number, noise: j.noise as number, gauss: j.gauss as GaussLaw,
     path: (j.path === undefined ? "straight" : j.path) as PathLaw, // links made before v1.1 have no path law
     ...(j.spread === undefined ? {} : { spread: j.spread as number }),
+    ...(j.lossPow === undefined ? {} : { lossPow: j.lossPow as number }),
+    ...(j.limit === undefined ? {} : { limit: j.limit as number }),
   };
   return validateLaws(l).length === 0 ? l : null;
 }
@@ -113,3 +128,6 @@ export function balancingDims(n: number, tol = 1e-9): number[] {
   for (let d = DIM_MIN; d <= DIM_MAX; d++) if (Math.abs(d - 1 - n) <= tol) out.push(d);
   return out;
 }
+
+/** Fraction of energy that survives a stretch of length x inside a domain. Exactly exp(-loss x) unless the absorption law is user-defined. */
+export const transmit = (l: Laws, x: number): number => Math.exp(-l.loss * Math.pow(x, l.lossPow ?? 1));

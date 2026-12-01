@@ -1,5 +1,5 @@
 import type { Segment } from "../strata/index.js";
-import { fluxDensity, shellEnergy } from "./laws.js";
+import { fluxDensity, shellEnergy, transmit } from "./laws.js";
 import type { Laws } from "./laws.js";
 
 export type Verdict = "conserved" | "created" | "destroyed";
@@ -40,7 +40,7 @@ export function auditRay(laws: Laws, segments: readonly Segment[], wells: Readon
   const noiseBy: Record<string, number> = {};
   for (const seg of segments) {
     if (seg.domain !== "root") {
-      const after = e * Math.exp(-laws.loss * seg.length);
+      const after = e * transmit(laws, seg.length);
       absorbed[seg.domain] = (absorbed[seg.domain] ?? 0) + (e - after);
       e = after;
     }

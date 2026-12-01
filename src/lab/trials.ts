@@ -2,7 +2,7 @@ import { auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, triangu
 import { LAWFUL, LOSS_STEPS, NOISE_STEPS, spreadExponent } from "../core/laws/index.js";
 import type { Laws } from "../core/laws/index.js";
 import { rng } from "../game/rng.js";
-import { court } from "./court.js";
+import { court, fastestEver } from "./court.js";
 import type { Lab } from "./lab.js";
 import { lawsOf, packJson, roundWorld } from "./world.js";
 import type { WorldSpec } from "./world.js";
@@ -268,7 +268,56 @@ export const TRIALS: Trial[] = [
     }),
     check: (lab) => fluxCheck(lab, NEAREST_N, NEAREST_TOL),
   },
+  {
+    id: "memoryless", name: "Memoryless",
+    brief: "Absorption here is measured at 0.03 per unit and that must stay. But the ABSORB law makes two short stretches absorb differently from one long one: the energy account depends on how the path is cut. Open the COURT (A) and make absorption additive without switching it off.",
+    t: 40,
+    world: () => ({
+      v: 1, rootSpeed: 6,
+      domains: [{ id: "m", parent: "root", origin: [55, 50], scale: 1, extent: 18, echoSpeed: 6, rate: 1, shearMin: null, changes: [] }],
+      emitters: [em({ id: "A", pos: [15, 50], period: 4, hue: 190 })],
+      laws: { ...LAWFUL, loss: MEMORY_LOSS, lossPow: 0.5 },
+    }),
+    check: (lab) => memoryCheck(lab, MEMORY_LOSS),
+  },
+  {
+    id: "limit", name: "Speed Limit",
+    brief: "The law of this universe: no signal outruns ×2 the root speed. The fast lane f does. Open the COURT (A) and bring it inside the limit. The limit is the law and stays; keep the lane (rate 1.2 or more) and keep local clocks.",
+    t: 40,
+    world: () => ({
+      v: 1, rootSpeed: 6,
+      domains: [{ id: "f", parent: "root", origin: [50, 50], scale: 1, extent: 18, echoSpeed: 6, rate: 3, shearMin: null, changes: [] }],
+      emitters: [em({ id: "A", pos: [15, 50], period: 4, hue: 190 }), em({ id: "B", pos: [85, 50], period: 5, hue: 40 })],
+      laws: { ...LAWFUL, limit: LIMIT_LAW },
+    }),
+    check: (lab) => limitCheck(lab, LIMIT_LAW),
+  },
 ];
+
+export const MEMORY_LOSS = 0.03;
+export const LIMIT_LAW = 2;
+export const LANE_MIN = 1.2;
+
+/** Court clean, absorption still measured (switching LOSS off is the shortcut the trial refuses). */
+export function memoryCheck(lab: Lab, minLoss: number): TrialState {
+  const laws = lawsOf(lab.spec);
+  if (laws.loss < minLoss) return { ok: false, status: `LOSS is measured at ${minLoss}: keep it, fix the law instead` };
+  const j = court(lab);
+  const bad = j.findings.filter((x) => x.verdict === "violated").map((x) => x.id.toUpperCase());
+  return { ok: j.clean, status: j.clean ? `✓ court: additive absorption (${laws.lossPow === undefined ? "linear" : `ABSORB ${laws.lossPow}`}) at loss ${laws.loss}` : `✗ ${bad.join(" + ")} broken · need none` };
+}
+
+/** Court clean, the limit unchanged, the lane kept and clocks local (lowering the lane's rate is the repair). */
+export function limitCheck(lab: Lab, limit: number): TrialState {
+  const laws = lawsOf(lab.spec);
+  if (laws.limit !== limit) return { ok: false, status: `the speed limit is the law: ×${limit} stays` };
+  if (laws.time !== "local") return { ok: false, status: "keep the lane's own clock: TIME must stay LOCAL" };
+  const f = lab.spec.domains.find((d) => d.id === "f");
+  if (!f || f.rate < LANE_MIN) return { ok: false, status: `keep the fast lane: rate ${LANE_MIN} or more` };
+  const j = court(lab);
+  const bad = j.findings.filter((x) => x.verdict === "violated").map((x) => x.id.toUpperCase());
+  return { ok: j.clean, status: j.clean ? `✓ court: fastest ×${(fastestEver(lab).v / lab.spec.rootSpeed).toFixed(2)} within ×${limit}` : `✗ ${bad.join(" + ")} broken · need none` };
+}
 
 /** Measured flux exponents of the two Free-Law trials; Measured Flux locks it, Nearest Universe allows a tolerance. */
 export const MEASURED_N = 3;

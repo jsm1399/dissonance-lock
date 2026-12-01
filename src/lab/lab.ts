@@ -1,6 +1,6 @@
 import { FB_BASE, analyzeFeedback, arrivalField, countInversions, calibrateBeacon, fermatField, lagSpread, locateND, locateSource, march, runFeedback, sampleField, zeroCountUpTo, zetaZero } from "../core/strata/index.js";
 import type { Arrival, ArrivalField, BeaconFix, LocateFix, FbAudit, FbEdge, FbNode, FbPulse, FbResult, FbSeed, StrataTree, Vec } from "../core/strata/index.js";
-import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, auditRay, consistentLaws, fitDelay, fitNoise, fitSpreading } from "../core/laws/index.js";
+import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, LOSSPOW_STEPS, LIMIT_STEPS, auditRay, consistentLaws, fitDelay, fitNoise, fitSpreading } from "../core/laws/index.js";
 import type { DelayFit, LawGuess, Laws, RayAudit, SpreadFit } from "../core/laws/index.js";
 import { LIMITS, buildTree, defaultWorld, hiddenAxes, lawsOf, wellIds } from "./world.js";
 import { isLawful } from "../core/laws/index.js";
@@ -727,12 +727,19 @@ export function computeHeat(lab: Lab, emitterId: string, n = 40): boolean {
 }
 
 // ---------- Lawbook ----------
-export type LawKey = "time" | "medium" | "dim" | "loss" | "noise" | "gauss" | "spread" | "path";
-export const LAW_KEYS: LawKey[] = ["time", "medium", "dim", "loss", "noise", "gauss", "spread", "path"];
+export type LawKey = "time" | "medium" | "dim" | "loss" | "noise" | "gauss" | "spread" | "lossPow" | "limit" | "path";
+export const LAW_KEYS: LawKey[] = ["time", "medium", "dim", "loss", "noise", "gauss", "spread", "lossPow", "limit", "path"];
 
 const nextIn = (steps: number[], v: number): number => {
   const i = steps.indexOf(v);
   return steps[(i + 1) % steps.length];
+};
+
+/** AUTO (absent) -> each step -> AUTO. A value off the grid joins the cycle at its first step. */
+const optCycle = (cur: number | undefined, steps: number[]): number | undefined => {
+  if (cur === undefined) return steps[0];
+  const i = steps.indexOf(cur);
+  return i === steps.length - 1 ? undefined : steps[i + 1];
 };
 
 /** Cycle one law to its next value and rebuild the world under it. */
@@ -755,6 +762,10 @@ export function nextLaw(cur: Laws, key: LawKey): Laws {
     const i = cur.spread === undefined ? -1 : SPREAD_STEPS.indexOf(cur.spread);
     if (cur.spread !== undefined && i === SPREAD_STEPS.length - 1) delete next.spread;
     else next.spread = SPREAD_STEPS[i + 1];
+  }
+  else if (key === "lossPow" || key === "limit") {
+    const v = optCycle(cur[key], key === "lossPow" ? LOSSPOW_STEPS : LIMIT_STEPS);
+    if (v === undefined) delete next[key]; else next[key] = v;
   }
   else if (key === "path") next.path = cur.path === "straight" ? "bent" : "straight";
   else next.gauss = cur.gauss === "holds" ? "leaky" : cur.gauss === "leaky" ? "runaway" : "holds";

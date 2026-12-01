@@ -1,5 +1,5 @@
 import { FB_BASE, analyzeFeedback, arrivalField, countInversions, calibrateBeacon, fermatField, lagSpread, locateND, locateSource, march, runFeedback, sampleField, zeroCountUpTo, zetaZero } from "../core/strata/index.js";
-import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, auditRay, consistentLaws, fitDelay, fitNoise, fitSpreading } from "../core/laws/index.js";
+import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, LOSSPOW_STEPS, LIMIT_STEPS, auditRay, consistentLaws, fitDelay, fitNoise, fitSpreading } from "../core/laws/index.js";
 import { LIMITS, buildTree, defaultWorld, hiddenAxes, lawsOf, wellIds } from "./world.js";
 import { isLawful } from "../core/laws/index.js";
 export const SIZE = 100;
@@ -714,10 +714,17 @@ export function computeHeat(lab, emitterId, n = 40) {
     lab.heat = { emitter: emitterId, k, launchLocal: tEmit, field };
     return true;
 }
-export const LAW_KEYS = ["time", "medium", "dim", "loss", "noise", "gauss", "spread", "path"];
+export const LAW_KEYS = ["time", "medium", "dim", "loss", "noise", "gauss", "spread", "lossPow", "limit", "path"];
 const nextIn = (steps, v) => {
     const i = steps.indexOf(v);
     return steps[(i + 1) % steps.length];
+};
+/** AUTO (absent) -> each step -> AUTO. A value off the grid joins the cycle at its first step. */
+const optCycle = (cur, steps) => {
+    if (cur === undefined)
+        return steps[0];
+    const i = steps.indexOf(cur);
+    return i === steps.length - 1 ? undefined : steps[i + 1];
 };
 /** Cycle one law to its next value and rebuild the world under it. */
 export function cycleLaw(lab, key) {
@@ -745,6 +752,13 @@ export function nextLaw(cur, key) {
             delete next.spread;
         else
             next.spread = SPREAD_STEPS[i + 1];
+    }
+    else if (key === "lossPow" || key === "limit") {
+        const v = optCycle(cur[key], key === "lossPow" ? LOSSPOW_STEPS : LIMIT_STEPS);
+        if (v === undefined)
+            delete next[key];
+        else
+            next[key] = v;
     }
     else if (key === "path")
         next.path = cur.path === "straight" ? "bent" : "straight";

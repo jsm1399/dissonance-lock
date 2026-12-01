@@ -2,13 +2,17 @@ export const DIM_MIN = 2;
 export const DIM_MAX = 6;
 export const LAWFUL = { time: "local", medium: "strata", dim: 2, loss: 0, noise: 0, gauss: "holds", path: "straight" };
 export const SPREAD_MAX = 8;
+export const LOSSPOW_STEPS = [0.5, 1.5, 2];
+export const LOSSPOW_MAX = 4;
+export const LIMIT_STEPS = [1, 1.5, 2, 4, 8];
+export const LIMIT_MAX = 64;
 /** One click of the SPREAD knob walks these, then returns to AUTO (absent). */
 export const SPREAD_STEPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
 export const LOSS_STEPS = [0, 0.01, 0.03, 0.1];
 export const NOISE_STEPS = [0, 0.02, 0.06];
 export const cloneLaws = (l) => ({ ...l });
 export const isLawful = (l) => l.time === LAWFUL.time && l.medium === LAWFUL.medium && l.dim === LAWFUL.dim &&
-    l.loss === LAWFUL.loss && l.noise === LAWFUL.noise && l.gauss === LAWFUL.gauss && l.path === LAWFUL.path && l.spread === undefined;
+    l.loss === LAWFUL.loss && l.noise === LAWFUL.noise && l.gauss === LAWFUL.gauss && l.path === LAWFUL.path && l.spread === undefined && l.lossPow === undefined && l.limit === undefined;
 const fin = (x) => typeof x === "number" && Number.isFinite(x);
 /** Human-readable problems; empty array = valid. */
 export function validateLaws(l) {
@@ -29,6 +33,10 @@ export function validateLaws(l) {
         e.push("path law must be straight|bent");
     if (l.spread !== undefined && (!fin(l.spread) || l.spread < 0 || l.spread > SPREAD_MAX))
         e.push(`spread must be in [0,${SPREAD_MAX}]`);
+    if (l.lossPow !== undefined && (!fin(l.lossPow) || l.lossPow <= 0 || l.lossPow > LOSSPOW_MAX))
+        e.push(`lossPow must be in (0,${LOSSPOW_MAX}]`);
+    if (l.limit !== undefined && (!fin(l.limit) || l.limit <= 0 || l.limit > LIMIT_MAX))
+        e.push(`limit must be in (0,${LIMIT_MAX}]`);
     return e;
 }
 /** Strict parse of untrusted data: undefined -> LAWFUL, anything malformed -> null. */
@@ -43,6 +51,8 @@ export function parseLaws(raw) {
         loss: j.loss, noise: j.noise, gauss: j.gauss,
         path: (j.path === undefined ? "straight" : j.path), // links made before v1.1 have no path law
         ...(j.spread === undefined ? {} : { spread: j.spread }),
+        ...(j.lossPow === undefined ? {} : { lossPow: j.lossPow }),
+        ...(j.limit === undefined ? {} : { limit: j.limit }),
     };
     return validateLaws(l).length === 0 ? l : null;
 }
@@ -81,3 +91,5 @@ export function balancingDims(n, tol = 1e-9) {
             out.push(d);
     return out;
 }
+/** Fraction of energy that survives a stretch of length x inside a domain. Exactly exp(-loss x) unless the absorption law is user-defined. */
+export const transmit = (l, x) => Math.exp(-l.loss * Math.pow(x, l.lossPow ?? 1));

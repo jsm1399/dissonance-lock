@@ -17,9 +17,9 @@ const TOOLS = [
     { id: "micro", label: "MICRO" }, { id: "emit", label: "EMIT" }, { id: "relay", label: "RELAY" }, { id: "loop", label: "LOOP" }, { id: "erase", label: "ERASE" },
 ];
 const BOT_H = 240;
-const LAW_HOTKEY = { t: "time", m: "medium", d: "dim", x: "loss", n: "noise", g: "gauss", "/": "spread", p: "path" };
-const LAW_TITLE = { time: "TIME", medium: "MEDIUM", dim: "DIM", loss: "LOSS", noise: "NOISE", gauss: "GAUSS", spread: "SPREAD", path: "PATH" };
-const lawValue = (k, L) => (k === "dim" ? String(L.dim) : k === "spread" ? (L.spread === undefined ? "AUTO" : String(L.spread)) : String(L[k]).toUpperCase());
+const LAW_HOTKEY = { t: "time", m: "medium", d: "dim", x: "loss", n: "noise", g: "gauss", "/": "spread", "'": "lossPow", ";": "limit", p: "path" };
+const LAW_TITLE = { time: "TIME", medium: "MEDIUM", dim: "DIM", loss: "LOSS", noise: "NOISE", gauss: "GAUSS", spread: "SPREAD", lossPow: "ABSORB", limit: "LIMIT", path: "PATH" };
+const lawValue = (k, L) => (k === "dim" ? String(L.dim) : k === "spread" ? (L.spread === undefined ? "AUTO" : String(L.spread)) : k === "lossPow" ? (L.lossPow === undefined ? "LINEAR" : String(L.lossPow)) : k === "limit" ? (L.limit === undefined ? "OFF" : `×${L.limit}`) : String(L[k]).toUpperCase());
 const lawLabel = (k, L) => `${LAW_TITLE[k]}·${lawValue(k, L)}`;
 const lawIsDefault = (k, L) => L[k] === LAWFUL[k];
 const probeSiteOf = (l) => [...probeSite(l)];
@@ -337,7 +337,7 @@ export function createObservatory(hooks) {
     function lawStep(k) {
         const l = lab;
         if (trial?.guess) {
-            if (k === "path" || k === "spread") {
+            if (k === "path" || k === "spread" || k === "lossPow" || k === "limit") {
                 say(`${LAW_TITLE[k]} is fixed in this trial`);
                 return;
             }
@@ -1225,7 +1225,7 @@ export function createObservatory(hooks) {
                 text(c, f.line, 64, y, 11, f.verdict === "violated" ? "#ff4d6d" : f.verdict === "permits" ? "#ffb454" : "rgba(127,219,202,0.95)", "left", "400", w - 72);
             });
         }
-        let info = "Click the world to move the probe · keys 1-8 tools · Space play · ←/→ time · H heat · V view · K cut · B bulk · Z/I depth · L link · T M D X N G / P laws · A court · select an emitter for TRI";
+        let info = "Click the world to move the probe · keys 1-8 tools · Space play · ←/→ time · H heat · V view · K cut · B bulk · Z/I depth · L link · T M D X N G / ' ; P laws · A court · select an emitter for TRI";
         if (l.sel?.kind === "domain") {
             const d = l.spec.domains.find((q) => q.id === l.sel?.id);
             if (d)
