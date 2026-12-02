@@ -651,7 +651,7 @@ export function createObservatory(hooks: Hooks): Observatory {
     const wv = Math.min(SIZE * s - 12, 560), x = x0 + 6;
     c.font = `400 10px ${FONT}`;
     // the brief wraps to at most 3 lines inside the panel and ends in an ellipsis rather than overflowing it
-    const lines = wrapLines((q) => c.measureText(q).width, t.brief, wv - 20, 3);
+    const lines = wrapLines((q) => c.measureText(q).width, t.briefFor ? t.briefFor(trial.seed) : t.brief, wv - 20, 3);
     const hh = 38 + 12 * lines.length, y = y0 + SIZE * s - hh - 6;
     const cleared = trial.done || (!custom && (hooks.cleared?.().includes(t.id) ?? false));
     c.fillStyle = "rgba(3,5,9,0.88)"; c.fillRect(x, y, wv, hh);
@@ -938,7 +938,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       }
       if (lab.rev !== lastRev) { lastRev = lab.rev; if (!trial) hooks.onChange(lab.spec); }
       if (trial) {
-        trial.res = cur().check(lab, { guess: trial.guess });
+        trial.res = cur().check(lab, { guess: trial.guess, seed: trial.seed });
         trial.held = trial.res.ok ? trial.held + dt : 0;
         if (!trial.done && trial.held >= HOLD) {
           trial.done = true;

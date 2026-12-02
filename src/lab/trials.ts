@@ -1,7 +1,7 @@
 import { auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, triangulate, zetaFix } from "./lab.js";
 import { LAWFUL, LOSS_STEPS, NOISE_STEPS, spreadExponent } from "../core/laws/index.js";
 import type { Laws } from "../core/laws/index.js";
-import { rng } from "../game/rng.js";
+import { hashSeed, rng } from "../game/rng.js";
 import { court, fastestEver } from "./court.js";
 import type { Lab } from "./lab.js";
 import { lawsOf, packJson, roundWorld } from "./world.js";
@@ -15,13 +15,15 @@ import type { WorldSpec } from "./world.js";
 export interface TrialState { ok: boolean; status: string }
 
 /** Per-attempt context from the Observatory: the player's current guess when the world's laws are hidden. */
-export interface TrialCtx { guess: Laws | null }
+export interface TrialCtx { guess: Laws | null; /** attempt seed, for seeded trials */ seed?: number }
 
 export interface Trial {
   id: string;
   name: string;
   /** one line, what is wrong and what to achieve */
   brief: string;
+  /** seeded trials: the brief for one attempt (data differs per seed) */
+  briefFor?(seed: number): string;
   /** the broken world (`seed` varies hidden-law trials between attempts) */
   world(seed?: number): WorldSpec;
   /** hidden-law trial: the true laws for a seed. The knobs then turn the player's guess, not the world. */
@@ -304,7 +306,90 @@ export const TRIALS: Trial[] = [
     }),
     check: (lab) => fadeCheck(lab, FADE_NOISE),
   },
+  {
+    id: "designer", name: "Design a Universe",
+    brief: "Measurements are given and they are data, not knobs. Make the universe consistent without changing them. RESET draws a new universe.",
+    briefFor: (seed) => designBrief(designOf(seed)),
+    t: 40,
+    world: (seed = 1) => designWorld(designOf(seed)),
+    check: (lab, ctx) => designCheck(lab, designOf(ctx?.seed ?? 1)),
+  },
 ];
+
+/**
+ * Seeded "design a consistent universe" family. A seed fixes a measured flux exponent (always) and 1-3 further
+ * measurements, each paired with a broken law: ABSORB (loss measured), FADE (noise measured, in a well), LIMIT (a lane
+ * too fast). The repair is always: DIM n+1 for the measured flux, additive laws, the lane slowed inside the limit.
+ */
+export interface Design {
+  n: number; startDim: number;
+  loss: number; lossPow?: number;
+  noise: number; noisePow?: number;
+  limit?: number; laneRate: number;
+}
+export const DESIGN_LOSS = [0.01, 0.03, 0.1];
+export const DESIGN_NOISE = [0.02, 0.06];
+export const DESIGN_LIMITS = [1.5, 2, 4];
+export const DESIGN_POWS = [0.5, 1.5, 2];
+
+export function designOf(seed: number): Design {
+  const r = rng(hashSeed("design", seed));
+  const pick = <T,>(a: readonly T[]): T => a[Math.floor(r() * a.length)];
+  const n = 1 + Math.floor(r() * 5);
+  const dims = [2, 3, 4, 5, 6].filter((d) => d !== n + 1);
+  const d: Design = { n, startDim: pick(dims), loss: 0, noise: 0, laneRate: 1 };
+  const faults = ["absorb", "fade", "limit"].sort(() => r() - 0.5).slice(0, 1 + Math.floor(r() * 3));
+  if (faults.includes("absorb")) { d.loss = pick(DESIGN_LOSS); d.lossPow = pick(DESIGN_POWS); }
+  if (faults.includes("fade")) { d.noise = pick(DESIGN_NOISE); d.noisePow = pick(DESIGN_POWS); }
+  if (faults.includes("limit")) { d.limit = pick(DESIGN_LIMITS); d.laneRate = Math.round(d.limit * 1.6 * 100) / 100; }
+  return d;
+}
+
+export function designWorld(d: Design): WorldSpec {
+  const domains: WorldSpec["domains"] = [];
+  if (d.lossPow !== undefined) domains.push({ id: "m", parent: "root", origin: [30, 28], scale: 1, extent: 12, echoSpeed: 6, rate: 1, shearMin: null, changes: [] });
+  if (d.noisePow !== undefined) domains.push({ id: "w", parent: "root", origin: [70, 28], scale: 1, extent: 12, echoSpeed: 6, rate: 1, shearMin: 0.3, changes: [] });
+  if (d.limit !== undefined) domains.push({ id: "f", parent: "root", origin: [50, 74], scale: 1, extent: 14, echoSpeed: 6, rate: d.laneRate, shearMin: null, changes: [] });
+  const laws: Laws = { ...LAWFUL, dim: d.startDim, spread: d.n };
+  if (d.loss > 0) { laws.loss = d.loss; if (d.lossPow !== undefined) laws.lossPow = d.lossPow; }
+  if (d.noise > 0) { laws.noise = d.noise; if (d.noisePow !== undefined) laws.noisePow = d.noisePow; }
+  if (d.limit !== undefined) laws.limit = d.limit;
+  return {
+    v: 1, rootSpeed: 6, domains,
+    emitters: [em({ id: "A", pos: [15, 50], period: 4, hue: 190 }), em({ id: "B", pos: [85, 50], period: 5, hue: 40 })],
+    laws,
+  };
+}
+
+export function designBrief(d: Design): string {
+  const m = [`flux r^-${d.n}`];
+  if (d.lossPow !== undefined) m.push(`absorption ${d.loss}`);
+  if (d.noisePow !== undefined) m.push(`noise ${d.noise} in the well`);
+  if (d.limit !== undefined) m.push(`speed limit ×${d.limit}`);
+  return `Measured (fixed): ${m.join(" · ")}. Open the COURT (A) and make the universe consistent.${d.limit !== undefined ? ` Keep lane f at rate ${LANE_MIN}+.` : ""}`;
+}
+
+/** Court clean with every measurement kept; the information principle must plainly hold when a fidelity law is measured. */
+export function designCheck(lab: Lab, d: Design): TrialState {
+  const laws = lawsOf(lab.spec);
+  if (laws.spread !== d.n) return { ok: false, status: `the measured flux law was changed: SPREAD must stay r^-${d.n}` };
+  if (d.lossPow !== undefined && laws.loss < d.loss) return { ok: false, status: `LOSS is measured at ${d.loss}: keep it, fix the law instead` };
+  if (d.noisePow !== undefined) {
+    if (laws.noise < d.noise) return { ok: false, status: `NOISE is measured at ${d.noise}: keep it, fix the law instead` };
+    if (!lab.spec.domains.some((x) => x.id === "w" && x.shearMin !== null)) return { ok: false, status: "keep the well: the noise lives in it" };
+  }
+  if (d.limit !== undefined) {
+    if (laws.limit !== d.limit) return { ok: false, status: `the speed limit is the law: ×${d.limit} stays` };
+    if (laws.time !== "local") return { ok: false, status: "keep the lane's own clock: TIME must stay LOCAL" };
+    const f = lab.spec.domains.find((x) => x.id === "f");
+    if (!f || f.rate < LANE_MIN) return { ok: false, status: `keep the fast lane: rate ${LANE_MIN} or more` };
+  }
+  const j = court(lab);
+  const bad = j.findings.filter((x) => x.verdict === "violated").map((x) => x.id.toUpperCase());
+  if (!j.clean) return { ok: false, status: `✗ ${bad.join(" + ")} broken · need none` };
+  if (d.noisePow !== undefined && j.findings.find((x) => x.id === "info")?.verdict !== "holds") return { ok: false, status: "△ cutting a channel still changes its fidelity: make FADE additive" };
+  return { ok: true, status: `✓ court: consistent universe D${laws.dim}·r^-${d.n}` };
+}
 
 export const FADE_NOISE = 0.02;
 
