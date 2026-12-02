@@ -45,7 +45,17 @@ const starStr = (n: number) => "★".repeat(n) + "☆".repeat(3 - n);
 // ---------- observatory ----------
 const LAB_KEY = "dissonance-lock.lab.v1";
 const labLink = (spec: WorldSpec) => `${location.origin}${location.pathname}#w=${encodeWorld(spec)}`;
+/** seeded trials draw a different universe each session; `?seed=N` pins the sequence for bug reports and tests */
+const SESSION_SEED = (() => {
+  try {
+    const raw = new URLSearchParams(location.search).get("seed");
+    const q = raw !== null && /^\d{1,6}$/.test(raw) ? Number(raw) : -1;
+    if (q >= 0) return q;
+  } catch { /* no location */ }
+  return Math.floor(Math.random() * 1e6);
+})();
 const obs = createObservatory({
+  seedBase: () => SESSION_SEED,
   onChange(spec) {
     try { localStorage.setItem(LAB_KEY, JSON.stringify(spec)); } catch { /* storage unavailable */ }
     try { history.replaceState(null, "", `#w=${encodeWorld(spec)}`); } catch { /* ignore */ }
@@ -468,6 +478,7 @@ resize();
   openTrials,
   openCustom: (enc: string) => { const ct = decodeTrial(enc); if (ct) openCustom(ct); return ct !== null; },
   forge: () => obs.forge(),
+  sessionSeed: SESSION_SEED,
   trial: () => obs.trialIdx(),
   trialState: () => obs.trialState(),
   /** inspection: start a seeded Drift level at a given depth */

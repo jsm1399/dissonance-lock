@@ -36,6 +36,8 @@ export interface Hooks {
   cleared?(): readonly string[];
   /** the shareable URL for a forged trial */
   trialLink?(ct: CustomTrial): string;
+  /** base added to every attempt seed of seeded trials, so each session meets different universes (default 0 = the fixed sequence 1, 2, 3 ...) */
+  seedBase?(): number;
 }
 
 interface Btn { id: string; label: string; x: number; y: number; w: number; h: number }
@@ -176,7 +178,7 @@ export function createObservatory(hooks: Hooks): Observatory {
   }
 
   function begin(t: Trial, i: number): void {
-    const seed = ++attempt;
+    const seed = (hooks.seedBase?.() ?? 0) + ++attempt;
     lab = newLab(t.world(seed));
     lab.t = t.t;
     if (t.probe) placeProbe(lab, t.probe);

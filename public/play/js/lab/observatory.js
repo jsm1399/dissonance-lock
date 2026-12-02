@@ -129,7 +129,7 @@ export function createObservatory(hooks) {
         begin(TRIALS[i], i);
     }
     function begin(t, i) {
-        const seed = ++attempt;
+        const seed = (hooks.seedBase?.() ?? 0) + ++attempt;
         lab = newLab(t.world(seed));
         lab.t = t.t;
         if (t.probe)
