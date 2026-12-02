@@ -1,4 +1,4 @@
-const CACHE = "dissonance-lock-v1.38";
+const CACHE = "dissonance-lock-v1.39";
 const ASSETS = [
   "./",
   "./icon-192.png",

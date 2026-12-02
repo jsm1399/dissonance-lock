@@ -294,6 +294,13 @@ export const TRIALS = [
         world: (seed = 1) => designWorld(designOf(seed)),
         check: (lab, ctx) => designCheck(lab, designOf(ctx?.seed ?? 1)),
     },
+    {
+        id: "flatland", name: "Flatland Law",
+        brief: "E hides off the plane, so this world has four axes. Its laws still claim DIM 2. Open the COURT (A) and make the laws honest; keep the hidden axes.",
+        t: 40,
+        world: flatlandWorld,
+        check: (lab) => flatlandCheck(lab),
+    },
 ];
 export const DESIGN_LOSS = [0.01, 0.03, 0.1];
 export const DESIGN_NOISE = [0.02, 0.06];
@@ -482,7 +489,7 @@ function orderWorld() {
 /** 4D, empty sky: E and F sit at the same hidden address (z 12, w -8); decoy G has the same hidden norm (z -8, w 12). */
 function commonWorld() {
     return {
-        v: 1, rootSpeed: 6, bulk: true, bulk2: true, domains: [],
+        v: 1, rootSpeed: 6, bulk: true, bulk2: true, domains: [], laws: { ...LAWFUL, dim: 4 },
         emitters: [
             em({ id: "E", pos: [25, 30], period: 4, z: 12, w: -8, hue: 190 }),
             em({ id: "F", pos: [75, 35], period: 5, z: 12, w: -8, hue: 40 }),
@@ -495,20 +502,42 @@ export const HEADING_TOL = 1.5;
 /** 4D, empty sky: E hides at z=12, w=-8 (norm 14.4). A plane array reads only the norm; the lifted arrays give the signed heading. */
 function headingWorld() {
     return {
-        v: 1, rootSpeed: 6, bulk: true, bulk2: true, domains: [],
+        v: 1, rootSpeed: 6, bulk: true, bulk2: true, domains: [], laws: { ...LAWFUL, dim: 4 },
         emitters: [em({ id: "E", pos: [30, 30], period: 4, z: 12, w: -8 })],
     };
 }
 /** Bulk world: E hides 9 above the plane; a shear well sits between it and the default probe, plus a fast lane. */
 function sightlineWorld() {
     return {
-        v: 1, rootSpeed: 6, bulk: true,
+        v: 1, rootSpeed: 6, bulk: true, laws: { ...LAWFUL, dim: 3 },
         domains: [
             { id: "w", parent: "root", origin: [46, 44], scale: 1, extent: 15, echoSpeed: 6, rate: 1, shearMin: 0.2, changes: [] },
             { id: "f", parent: "root", origin: [76, 74], scale: 1, extent: 12, echoSpeed: 6, rate: 3, shearMin: null, changes: [] },
         ],
         emitters: [em({ id: "E", pos: [20, 25], period: 4, z: 9 })],
     };
+}
+/** 4D world whose laws declare a 2D space: Gauss balances at D2 on its own, so only the geometry can condemn it. */
+function flatlandWorld() {
+    return {
+        v: 1, rootSpeed: 6, bulk: true, bulk2: true, domains: [],
+        emitters: [
+            em({ id: "E", pos: [30, 35], period: 4, z: 10, w: -6, hue: 190 }),
+            em({ id: "F", pos: [75, 60], period: 5, hue: 40 }),
+        ],
+    };
+}
+/** The hidden axes and E's hidden address stay; the Court must be clean (DIM 4 to 6 pass). */
+export function flatlandCheck(lab) {
+    const e = lab.spec.emitters.find((x) => x.id === "E");
+    if (!lab.spec.bulk || !lab.spec.bulk2)
+        return { ok: false, status: "keep the hidden axes: the world has four" };
+    if (!e || e.z !== 10 || e.w !== -6)
+        return { ok: false, status: "E must keep its hidden address (z 10, w -6)" };
+    const j = court(lab);
+    if (!j.clean)
+        return { ok: false, status: `✗ ${j.findings.filter((x) => x.verdict === "violated").map((x) => x.id.toUpperCase()).join(" + ")} broken · need none` };
+    return { ok: true, status: `✓ court: D${lawsOf(lab.spec).dim} holds a four-axis world` };
 }
 /** Seeded hidden laws: all six vary (only the path law stays straight). Always at least 3 deviations from lawful. */
 export function hiddenLaws(seed) {

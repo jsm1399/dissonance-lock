@@ -1,7 +1,7 @@
 import { march } from "../core/strata/index.js";
 import { auditRay, balancingDims, retain, spreadExponent, transmit } from "../core/laws/index.js";
 import { arrivalAt, emissionsUpTo, emitterPos, feedbackAudit, launchOf, moveSel, newLab, probeHidden } from "./lab.js";
-import { lawsOf, wellIds } from "./world.js";
+import { hiddenAxes, lawsOf, wellIds } from "./world.js";
 export const PRINCIPLES = ["energy", "loops", "order", "medium", "info"];
 export const GRID = [10, 26, 42, 58, 74, 90];
 export const REVERSE_MARGIN = 0.25;
@@ -12,6 +12,10 @@ const cache = new WeakMap();
 export const courtTime = (t) => Math.max(40, Math.round(t / 20) * 20);
 function energy(lab) {
     const laws = lawsOf(lab.spec);
+    // geometry before flux: hidden coordinates are real distances, so a law space smaller than the world cannot hold it
+    const axes = 2 + hiddenAxes(lab.spec);
+    if (laws.dim < axes)
+        return { id: "energy", verdict: "violated", line: `✗ DIM ${laws.dim} holds only ${laws.dim} axes; this world has ${axes} · D${axes}+ needed` };
     const bad = [3, 10, 30, 70].map((r) => auditRay(laws, [], new Set(), 100, r)).find((a) => a.verdict !== "conserved");
     if (bad) {
         const rel = bad.relResidual * 100;

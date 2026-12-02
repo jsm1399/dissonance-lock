@@ -2,7 +2,7 @@ import { march } from "../core/strata/index.js";
 import { auditRay, balancingDims, retain, spreadExponent, transmit } from "../core/laws/index.js";
 import { arrivalAt, emissionsUpTo, emitterPos, feedbackAudit, launchOf, moveSel, newLab, probeHidden } from "./lab.js";
 import type { Emission, Lab } from "./lab.js";
-import { lawsOf, wellIds } from "./world.js";
+import { hiddenAxes, lawsOf, wellIds } from "./world.js";
 import type { WorldSpec } from "./world.js";
 
 /**
@@ -33,6 +33,9 @@ export const courtTime = (t: number): number => Math.max(40, Math.round(t / 20) 
 
 function energy(lab: Lab): Finding {
   const laws = lawsOf(lab.spec);
+  // geometry before flux: hidden coordinates are real distances, so a law space smaller than the world cannot hold it
+  const axes = 2 + hiddenAxes(lab.spec);
+  if (laws.dim < axes) return { id: "energy", verdict: "violated", line: `✗ DIM ${laws.dim} holds only ${laws.dim} axes; this world has ${axes} · D${axes}+ needed` };
   const bad = [3, 10, 30, 70].map((r) => auditRay(laws, [], new Set(), 100, r)).find((a) => a.verdict !== "conserved");
   if (bad) {
     const rel = bad.relResidual * 100;
