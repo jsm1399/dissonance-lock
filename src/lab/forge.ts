@@ -2,7 +2,8 @@ import { TMAX, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, n
 import type { Lab } from "./lab.js";
 import { lawsOf, packJson, parseWorld, roundWorld, unpackJson } from "./world.js";
 import type { WorldSpec } from "./world.js";
-import { CAUSE_PAIRS, LANE_MIN, ORDER_HEARD, courtCheck } from "./trials.js";
+import { balancingDims, spreadExponent } from "../core/laws/index.js";
+import { CAUSE_PAIRS, LANE_MIN, NEAREST_TOL, ORDER_HEARD, courtCheck } from "./trials.js";
 import type { Trial, TrialState } from "./trials.js";
 
 /**
@@ -33,11 +34,11 @@ export interface Keep { taps: number; dim: number; sky?: string; /** court goal:
  * a flux exponent stays, measured absorption/noise stay (the well too), a speed limit stays with local clocks and the
  * lanes that broke it (they must remain lanes, not be deleted or flattened).
  */
-export interface LawKeep { spread?: number; loss?: number; noise?: number; wells?: number; limit?: number; local?: boolean; lanes?: string[] }
+export interface LawKeep { spread?: number; /** how far the effective flux exponent may move: 0 = SPREAD itself is locked, else the measured exponent is only approximate (no whole dimension balances it) */ spreadTol?: number; loss?: number; noise?: number; wells?: number; limit?: number; local?: boolean; lanes?: string[] }
 
 function lawKeepOf(spec: WorldSpec): LawKeep | undefined {
   const L = lawsOf(spec), k: LawKeep = {};
-  if (L.spread !== undefined) k.spread = L.spread;
+  if (L.spread !== undefined) { k.spread = L.spread; k.spreadTol = balancingDims(L.spread).length > 0 ? 0 : NEAREST_TOL; }
   if (L.loss > 0 && L.lossPow !== undefined && L.lossPow !== 1) k.loss = L.loss;
   if (L.noise > 0 && L.noisePow !== undefined && L.noisePow !== 1) { k.noise = L.noise; k.wells = spec.domains.filter((d) => d.shearMin !== null).length; }
   if (L.limit !== undefined) {
@@ -63,7 +64,8 @@ function laneSpeed(tree: Lab["tree"], id: string): number {
 export function lawKeepBroken(lab: Lab, k: LawKeep | undefined): string | null {
   if (!k) return null;
   const L = lawsOf(lab.spec);
-  if (k.spread !== undefined && L.spread !== k.spread) return `the measured flux law was changed: SPREAD must stay r^-${k.spread}`;
+  if (k.spread !== undefined && (k.spreadTol ?? 0) === 0 && L.spread !== k.spread) return `the measured flux law was changed: SPREAD must stay r^-${k.spread}`;
+  if (k.spread !== undefined && (k.spreadTol ?? 0) > 0 && Math.abs(spreadExponent(L) - k.spread) > (k.spreadTol as number) + 1e-9) return `flux r^-${spreadExponent(L)} is too far from the measurement r^-${k.spread} (allowed ±${k.spreadTol})`;
   if (k.loss !== undefined && L.loss < k.loss) return `LOSS is measured at ${k.loss}: keep it, fix the law instead`;
   if (k.noise !== undefined) {
     if (L.noise < k.noise) return `NOISE is measured at ${k.noise}: keep it, fix the law instead`;

@@ -1,6 +1,7 @@
 import { TMAX, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, newLab, triangulate, zetaFix } from "./lab.js";
 import { lawsOf, packJson, parseWorld, roundWorld, unpackJson } from "./world.js";
-import { CAUSE_PAIRS, LANE_MIN, ORDER_HEARD, courtCheck } from "./trials.js";
+import { balancingDims, spreadExponent } from "../core/laws/index.js";
+import { CAUSE_PAIRS, LANE_MIN, NEAREST_TOL, ORDER_HEARD, courtCheck } from "./trials.js";
 export const GOAL_KINDS = ["damped", "marginal", "passive", "conserved", "baseline", "flat", "ordered", "causal", "court"];
 /** Goals about WHERE the probe stands: the sky is locked, only the probe may move, and the start probe travels in the link. */
 export const isProbeGoal = (g) => g.kind === "flat" || g.kind === "ordered" || g.kind === "causal";
@@ -8,8 +9,10 @@ export const isProbeGoal = (g) => g.kind === "flat" || g.kind === "ordered" || g
 export const ORDER_MIN_HEARD = ORDER_HEARD;
 function lawKeepOf(spec) {
     const L = lawsOf(spec), k = {};
-    if (L.spread !== undefined)
+    if (L.spread !== undefined) {
         k.spread = L.spread;
+        k.spreadTol = balancingDims(L.spread).length > 0 ? 0 : NEAREST_TOL;
+    }
     if (L.loss > 0 && L.lossPow !== undefined && L.lossPow !== 1)
         k.loss = L.loss;
     if (L.noise > 0 && L.noisePow !== undefined && L.noisePow !== 1) {
@@ -42,8 +45,10 @@ export function lawKeepBroken(lab, k) {
     if (!k)
         return null;
     const L = lawsOf(lab.spec);
-    if (k.spread !== undefined && L.spread !== k.spread)
+    if (k.spread !== undefined && (k.spreadTol ?? 0) === 0 && L.spread !== k.spread)
         return `the measured flux law was changed: SPREAD must stay r^-${k.spread}`;
+    if (k.spread !== undefined && (k.spreadTol ?? 0) > 0 && Math.abs(spreadExponent(L) - k.spread) > k.spreadTol + 1e-9)
+        return `flux r^-${spreadExponent(L)} is too far from the measurement r^-${k.spread} (allowed ±${k.spreadTol})`;
     if (k.loss !== undefined && L.loss < k.loss)
         return `LOSS is measured at ${k.loss}: keep it, fix the law instead`;
     if (k.noise !== undefined) {

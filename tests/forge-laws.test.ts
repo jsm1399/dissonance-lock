@@ -17,7 +17,8 @@ const set = (l: Lab, o: Partial<Laws>) => { l.spec.laws = { ...lawsOf(l.spec), .
 
 function repaired(d: Design): WorldSpec {
   const l = labOf(designWorld(d));
-  while (lawsOf(l.spec).dim !== d.n + 1) cycleLaw(l, "dim");
+  while (lawsOf(l.spec).dim !== d.goalDim) cycleLaw(l, "dim");
+  if (d.nearest) set(l, { spread: d.goalDim - 1 });
   if (d.lossPow !== undefined) drop(l, "lossPow");
   if (d.noisePow !== undefined) drop(l, "noisePow");
   if (d.limit !== undefined) for (let i = 0; i < 12 && (l.spec.domains.find((x) => x.id === "f")?.rate ?? 0) > d.limit; i++) adjust(l, { kind: "domain", id: "f" }, "rate", -1);
@@ -29,6 +30,7 @@ test("court goal: the measured laws of the start world become the keep rules", (
   const k = keepOf(designWorld(withAll), goal).laws;
   assert.ok(k);
   assert.equal(k?.spread, withAll.n);
+  assert.equal(k?.spreadTol, withAll.nearest ? 0.45 : 0);
   assert.equal(k?.loss, withAll.loss);
   assert.equal(k?.noise, withAll.noise);
   assert.equal(k?.wells, 1);
@@ -55,7 +57,7 @@ test("forge court on designed universes: the honest repair seals and round-trips
       assert.equal(t.check(l).ok, false, `seed ${s}: ${why}`);
       assert.equal(forge("x", goal, 40, start, l.spec).ok, false, `seed ${s}: forge accepted ${why}`);
     };
-    shortcut((l) => set(l, { spread: d.n === 5 ? 4 : d.n + 1 }), "SPREAD moved");
+    shortcut((l) => set(l, { spread: d.goalDim === 6 ? 4 : d.goalDim, dim: d.goalDim === 6 ? 5 : d.goalDim + 1 }), "SPREAD moved");
     if (d.lossPow !== undefined) shortcut((l) => set(l, { loss: 0 }), "loss off");
     if (d.noisePow !== undefined) {
       shortcut((l) => set(l, { noise: 0 }), "noise off");

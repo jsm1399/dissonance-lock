@@ -319,10 +319,12 @@ export const TRIALS: Trial[] = [
 /**
  * Seeded "design a consistent universe" family. A seed fixes a measured flux exponent (always) and 1-3 further
  * measurements, each paired with a broken law: ABSORB (loss measured), FADE (noise measured, in a well), LIMIT (a lane
- * too fast). The repair is always: DIM n+1 for the measured flux, additive laws, the lane slowed inside the limit.
+ * too fast). About one seed in three measures a fractional flux that no whole dimension balances (nearest consistent
+ * universe, as Trial 14). The repair is always: the whole DIM the flux points to, SPREAD AUTO or on its balancing value, additive laws, the lane slowed inside the limit.
  */
 export interface Design {
-  n: number; startDim: number;
+  /** measured flux exponent; with `nearest` it is fractional (m + 0.4) and no whole dimension balances it */
+  n: number; /** the one dimension the repair must reach (floor(n) + 1) */ goalDim: number; nearest?: boolean; startDim: number;
   loss: number; lossPow?: number;
   noise: number; noisePow?: number;
   limit?: number; laneRate: number;
@@ -335,9 +337,11 @@ export const DESIGN_POWS = [0.5, 1.5, 2];
 export function designOf(seed: number): Design {
   const r = rng(hashSeed("design", seed));
   const pick = <T,>(a: readonly T[]): T => a[Math.floor(r() * a.length)];
-  const n = 1 + Math.floor(r() * 5);
-  const dims = [2, 3, 4, 5, 6].filter((d) => d !== n + 1);
-  const d: Design = { n, startDim: pick(dims), loss: 0, noise: 0, laneRate: 1 };
+  const nearest = r() < 0.3;
+  const m = 1 + Math.floor(r() * (nearest ? 4 : 5));
+  const n = nearest ? m + 0.4 : m;
+  const dims = [2, 3, 4, 5, 6].filter((d) => d !== m + 1);
+  const d: Design = { n, goalDim: m + 1, startDim: pick(dims), loss: 0, noise: 0, laneRate: 1, ...(nearest ? { nearest } : {}) };
   const faults = ["absorb", "fade", "limit"].sort(() => r() - 0.5).slice(0, 1 + Math.floor(r() * 3));
   if (faults.includes("absorb")) { d.loss = pick(DESIGN_LOSS); d.lossPow = pick(DESIGN_POWS); }
   if (faults.includes("fade")) { d.noise = pick(DESIGN_NOISE); d.noisePow = pick(DESIGN_POWS); }
@@ -362,17 +366,19 @@ export function designWorld(d: Design): WorldSpec {
 }
 
 export function designBrief(d: Design): string {
-  const m = [`flux r^-${d.n}`];
+  const m = [d.nearest ? `flux r^-${d.n} (nearest whole D)` : `flux r^-${d.n}`];
   if (d.lossPow !== undefined) m.push(`absorption ${d.loss}`);
   if (d.noisePow !== undefined) m.push(`noise ${d.noise} in the well`);
   if (d.limit !== undefined) m.push(`speed limit ×${d.limit}`);
-  return `Measured (fixed): ${m.join(" · ")}. Open the COURT (A) and make the universe consistent.${d.limit !== undefined ? ` Keep lane f at rate ${LANE_MIN}+.` : ""}`;
+  return `Measured (fixed): ${m.join(" · ")}. Open the COURT (A): make it consistent.${d.limit !== undefined ? ` Keep lane f at ${LANE_MIN}+.` : ""}`;
 }
 
 /** Court clean with every measurement kept; the information principle must plainly hold when a fidelity law is measured. */
 export function designCheck(lab: Lab, d: Design): TrialState {
   const laws = lawsOf(lab.spec);
-  if (laws.spread !== d.n) return { ok: false, status: `the measured flux law was changed: SPREAD must stay r^-${d.n}` };
+  if (!d.nearest && laws.spread !== d.n) return { ok: false, status: `the measured flux law was changed: SPREAD must stay r^-${d.n}` };
+  const eff = spreadExponent(laws);
+  if (d.nearest && Math.abs(eff - d.n) > NEAREST_TOL + 1e-9) return { ok: false, status: `flux r^-${eff} is ${Math.abs(eff - d.n).toFixed(2)} from the measurement r^-${d.n} · allowed ${NEAREST_TOL.toFixed(2)}` };
   if (d.lossPow !== undefined && laws.loss < d.loss) return { ok: false, status: `LOSS is measured at ${d.loss}: keep it, fix the law instead` };
   if (d.noisePow !== undefined) {
     if (laws.noise < d.noise) return { ok: false, status: `NOISE is measured at ${d.noise}: keep it, fix the law instead` };
@@ -388,7 +394,7 @@ export function designCheck(lab: Lab, d: Design): TrialState {
   const bad = j.findings.filter((x) => x.verdict === "violated").map((x) => x.id.toUpperCase());
   if (!j.clean) return { ok: false, status: `✗ ${bad.join(" + ")} broken · need none` };
   if (d.noisePow !== undefined && j.findings.find((x) => x.id === "info")?.verdict !== "holds") return { ok: false, status: "△ cutting a channel still changes its fidelity: make FADE additive" };
-  return { ok: true, status: `✓ court: consistent universe D${laws.dim}·r^-${d.n}` };
+  return { ok: true, status: `✓ court: consistent universe D${laws.dim}·r^-${eff}` };
 }
 
 export const FADE_NOISE = 0.02;
