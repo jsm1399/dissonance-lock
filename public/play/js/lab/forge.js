@@ -1,11 +1,68 @@
 import { TMAX, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, newLab, triangulate, zetaFix } from "./lab.js";
 import { lawsOf, packJson, parseWorld, roundWorld, unpackJson } from "./world.js";
-import { CAUSE_PAIRS, ORDER_HEARD, courtCheck } from "./trials.js";
+import { CAUSE_PAIRS, LANE_MIN, ORDER_HEARD, courtCheck } from "./trials.js";
 export const GOAL_KINDS = ["damped", "marginal", "passive", "conserved", "baseline", "flat", "ordered", "causal", "court"];
 /** Goals about WHERE the probe stands: the sky is locked, only the probe may move, and the start probe travels in the link. */
 export const isProbeGoal = (g) => g.kind === "flat" || g.kind === "ordered" || g.kind === "causal";
 /** "ordered": the probe must hear at least this many pulses, with no inversions among them (a silent probe is not in order). */
 export const ORDER_MIN_HEARD = ORDER_HEARD;
+function lawKeepOf(spec) {
+    const L = lawsOf(spec), k = {};
+    if (L.spread !== undefined)
+        k.spread = L.spread;
+    if (L.loss > 0 && L.lossPow !== undefined && L.lossPow !== 1)
+        k.loss = L.loss;
+    if (L.noise > 0 && L.noisePow !== undefined && L.noisePow !== 1) {
+        k.noise = L.noise;
+        k.wells = spec.domains.filter((d) => d.shearMin !== null).length;
+    }
+    if (L.limit !== undefined) {
+        const lim = L.limit;
+        k.limit = lim;
+        k.local = L.time === "local";
+        const t = newLab(spec).tree;
+        const lanes = t.domains().filter((d) => laneSpeed(t, d.id) > lim * spec.rootSpeed * (1 + 1e-9)).map((d) => d.id);
+        if (lanes.length > 0)
+            k.lanes = lanes;
+    }
+    return Object.keys(k).length > 0 ? k : undefined;
+}
+/** Fastest root-frame speed a domain ever carries on the 20 s grid of the timeline. */
+function laneSpeed(tree, id) {
+    const d = tree.domains().find((x) => x.id === id);
+    if (!d)
+        return 0;
+    let v = 0;
+    for (let t = 0; t <= 240; t += 20)
+        v = Math.max(v, d.echoSpeed * d.rootPerLocal * tree.rateToRoot(d, t));
+    return v;
+}
+/** Which kept measurement did the player give up? Null = all kept. */
+export function lawKeepBroken(lab, k) {
+    if (!k)
+        return null;
+    const L = lawsOf(lab.spec);
+    if (k.spread !== undefined && L.spread !== k.spread)
+        return `the measured flux law was changed: SPREAD must stay r^-${k.spread}`;
+    if (k.loss !== undefined && L.loss < k.loss)
+        return `LOSS is measured at ${k.loss}: keep it, fix the law instead`;
+    if (k.noise !== undefined) {
+        if (L.noise < k.noise)
+            return `NOISE is measured at ${k.noise}: keep it, fix the law instead`;
+        if (lab.spec.domains.filter((d) => d.shearMin !== null).length < (k.wells ?? 0))
+            return "keep the well: the noise lives in it";
+    }
+    if (k.limit !== undefined) {
+        if (L.limit !== k.limit)
+            return `the speed limit is the law: ×${k.limit} stays`;
+        if (k.local && L.time !== "local")
+            return "keep the lanes' own clocks: TIME must stay LOCAL";
+        for (const id of k.lanes ?? [])
+            if (laneSpeed(lab.tree, id) < LANE_MIN * lab.spec.rootSpeed)
+                return `keep lane ${id}: speed ×${LANE_MIN} or more`;
+    }
+    return null;
+}
 export const DEFAULT_PROBE = { x: 50, y: 50 };
 const r3 = (x) => Math.round(x * 1000) / 1000;
 /** The lab's probe as a link-safe position (rounded; hidden coordinates only when non-zero). */
@@ -35,6 +92,7 @@ export const goalTitle = (k) => GOAL_TITLE[k];
 export const keepOf = (spec, goal) => ({
     taps: spec.emitters.filter((e) => e.fb).length, dim: lawsOf(spec).dim,
     ...(goal && isProbeGoal(goal) ? { sky: packJson(roundWorld(spec)) } : {}),
+    ...(goal?.kind === "court" ? (() => { const laws = lawKeepOf(spec); return laws ? { laws } : {}; })() : {}),
 });
 /** Why a goal cannot be set on this world (empty = it can). */
 export function goalProblems(spec, g) {
@@ -117,7 +175,7 @@ export function checkGoal(lab, goal, keep) {
             const c = causalOrder(lab);
             return { ok: c.pairs >= CAUSE_PAIRS && c.reversed === 0, status: `${c.reversed} of ${c.pairs} effects heard before their cause${c.reversed ? ` · worst lead ${c.worst.toFixed(1)}s` : ""} · need 0 among ≥ ${CAUSE_PAIRS}` };
         }
-        case "court": return courtCheck(lab, keep.taps);
+        case "court": return lawKeepBroken(lab, keep.laws) !== null ? { ok: false, status: lawKeepBroken(lab, keep.laws) } : courtCheck(lab, keep.taps);
         default: return { ok: false, status: "unknown goal" };
     }
 }
@@ -156,7 +214,7 @@ export function briefOf(goal, keep) {
         case "flat": return `The sky bends the echoes of ${goal.target}, so the probe array misreads it. Move the probe until TRI reads FLAT. Leave the sky alone.`;
         case "causal": return `The probe hears some relayed effects before the pulse that caused them. Move it to where every cause arrives first: 0 reversals among at least ${CAUSE_PAIRS} cause-effect pairs. Leave the sky alone.`;
         case "ordered": return `The probe hears these emitters out of order. Move it until every pulse arrives in the order it was sent: 0 inversions among at least ${ORDER_MIN_HEARD} pulses. Leave the sky alone.`;
-        case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}`;
+        case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}${keep.laws ? " The measured laws are data and stay: repair the laws that break the principles." : ""}`;
         default: return "";
     }
 }

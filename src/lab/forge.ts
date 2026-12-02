@@ -2,7 +2,7 @@ import { TMAX, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, n
 import type { Lab } from "./lab.js";
 import { lawsOf, packJson, parseWorld, roundWorld, unpackJson } from "./world.js";
 import type { WorldSpec } from "./world.js";
-import { CAUSE_PAIRS, ORDER_HEARD, courtCheck } from "./trials.js";
+import { CAUSE_PAIRS, LANE_MIN, ORDER_HEARD, courtCheck } from "./trials.js";
 import type { Trial, TrialState } from "./trials.js";
 
 /**
@@ -26,7 +26,56 @@ export interface Goal { kind: GoalKind; /** emitter the audit reads (conserved, 
  * Structure the solver must not simply delete: derived from the start world, never typed by the author.
  * `sky` (probe goals only) is the whole start world: the player may move the probe, not rewrite the universe.
  */
-export interface Keep { taps: number; dim: number; sky?: string }
+export interface Keep { taps: number; dim: number; sky?: string; /** court goal: the start world's measured laws stay */ laws?: LawKeep }
+
+/**
+ * Measurements a court trial may not repair away, derived from the start world (never typed by the author):
+ * a flux exponent stays, measured absorption/noise stay (the well too), a speed limit stays with local clocks and the
+ * lanes that broke it (they must remain lanes, not be deleted or flattened).
+ */
+export interface LawKeep { spread?: number; loss?: number; noise?: number; wells?: number; limit?: number; local?: boolean; lanes?: string[] }
+
+function lawKeepOf(spec: WorldSpec): LawKeep | undefined {
+  const L = lawsOf(spec), k: LawKeep = {};
+  if (L.spread !== undefined) k.spread = L.spread;
+  if (L.loss > 0 && L.lossPow !== undefined && L.lossPow !== 1) k.loss = L.loss;
+  if (L.noise > 0 && L.noisePow !== undefined && L.noisePow !== 1) { k.noise = L.noise; k.wells = spec.domains.filter((d) => d.shearMin !== null).length; }
+  if (L.limit !== undefined) {
+    const lim = L.limit;
+    k.limit = lim; k.local = L.time === "local";
+    const t = newLab(spec).tree;
+    const lanes = t.domains().filter((d) => laneSpeed(t, d.id) > lim * spec.rootSpeed * (1 + 1e-9)).map((d) => d.id);
+    if (lanes.length > 0) k.lanes = lanes;
+  }
+  return Object.keys(k).length > 0 ? k : undefined;
+}
+
+/** Fastest root-frame speed a domain ever carries on the 20 s grid of the timeline. */
+function laneSpeed(tree: Lab["tree"], id: string): number {
+  const d = tree.domains().find((x) => x.id === id);
+  if (!d) return 0;
+  let v = 0;
+  for (let t = 0; t <= 240; t += 20) v = Math.max(v, d.echoSpeed * d.rootPerLocal * tree.rateToRoot(d, t));
+  return v;
+}
+
+/** Which kept measurement did the player give up? Null = all kept. */
+export function lawKeepBroken(lab: Lab, k: LawKeep | undefined): string | null {
+  if (!k) return null;
+  const L = lawsOf(lab.spec);
+  if (k.spread !== undefined && L.spread !== k.spread) return `the measured flux law was changed: SPREAD must stay r^-${k.spread}`;
+  if (k.loss !== undefined && L.loss < k.loss) return `LOSS is measured at ${k.loss}: keep it, fix the law instead`;
+  if (k.noise !== undefined) {
+    if (L.noise < k.noise) return `NOISE is measured at ${k.noise}: keep it, fix the law instead`;
+    if (lab.spec.domains.filter((d) => d.shearMin !== null).length < (k.wells ?? 0)) return "keep the well: the noise lives in it";
+  }
+  if (k.limit !== undefined) {
+    if (L.limit !== k.limit) return `the speed limit is the law: ×${k.limit} stays`;
+    if (k.local && L.time !== "local") return "keep the lanes' own clocks: TIME must stay LOCAL";
+    for (const id of k.lanes ?? []) if (laneSpeed(lab.tree, id) < LANE_MIN * lab.spec.rootSpeed) return `keep lane ${id}: speed ×${LANE_MIN} or more`;
+  }
+  return null;
+}
 
 /** Where the probe sits (root plane coordinates, plus hidden coordinates in bulk worlds). */
 export interface ProbePos { x: number; y: number; z?: number; w?: number }
@@ -68,6 +117,7 @@ export const goalTitle = (k: GoalKind): string => GOAL_TITLE[k];
 export const keepOf = (spec: WorldSpec, goal?: Goal): Keep => ({
   taps: spec.emitters.filter((e) => e.fb).length, dim: lawsOf(spec).dim,
   ...(goal && isProbeGoal(goal) ? { sky: packJson(roundWorld(spec)) } : {}),
+  ...(goal?.kind === "court" ? (() => { const laws = lawKeepOf(spec); return laws ? { laws } : {}; })() : {}),
 });
 
 /** Why a goal cannot be set on this world (empty = it can). */
@@ -140,7 +190,7 @@ export function checkGoal(lab: Lab, goal: Goal, keep: Keep): TrialState {
       const c = causalOrder(lab);
       return { ok: c.pairs >= CAUSE_PAIRS && c.reversed === 0, status: `${c.reversed} of ${c.pairs} effects heard before their cause${c.reversed ? ` · worst lead ${c.worst.toFixed(1)}s` : ""} · need 0 among ≥ ${CAUSE_PAIRS}` };
     }
-    case "court": return courtCheck(lab, keep.taps);
+    case "court": return lawKeepBroken(lab, keep.laws) !== null ? { ok: false, status: lawKeepBroken(lab, keep.laws) as string } : courtCheck(lab, keep.taps);
     default: return { ok: false, status: "unknown goal" };
   }
 }
@@ -171,7 +221,7 @@ export function briefOf(goal: Goal, keep: Keep): string {
     case "flat": return `The sky bends the echoes of ${goal.target}, so the probe array misreads it. Move the probe until TRI reads FLAT. Leave the sky alone.`;
     case "causal": return `The probe hears some relayed effects before the pulse that caused them. Move it to where every cause arrives first: 0 reversals among at least ${CAUSE_PAIRS} cause-effect pairs. Leave the sky alone.`;
     case "ordered": return `The probe hears these emitters out of order. Move it until every pulse arrives in the order it was sent: 0 inversions among at least ${ORDER_MIN_HEARD} pulses. Leave the sky alone.`;
-    case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}`;
+    case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}${keep.laws ? " The measured laws are data and stay: repair the laws that break the principles." : ""}`;
     default: return "";
   }
 }
