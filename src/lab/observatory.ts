@@ -140,7 +140,10 @@ export function createObservatory(hooks: Hooks): Observatory {
       ...(trial ? [] : [{ id: "goal", label: `GOAL·${(fg.goal?.kind ?? "off").toUpperCase()}`, g: "forge" }, { id: "seal", label: fg.start ? "SEAL·REPAIR" : "SEAL", g: "forge" }]),
       ...LAW_KEYS.map((k, i) => ({ id: `law:${k}`, label: lawLabel(k, laws), brk: i === 0, g: "laws" })),
       { id: "lawful", label: "LAWFUL", g: "laws" },
-      ...(trial ? [] : [
+      ...(trial && inSeam() && l.spec.epoch ? [
+        { id: "epoch:gauss", label: `THEN·${l.spec.epoch.post.gauss.toUpperCase()}`, brk: true, g: "laws" },
+        { id: "epoch:join", label: `JOIN·${l.spec.epoch.join.toUpperCase()}`, g: "laws" },
+      ] : trial ? [] : [
         { id: "epoch", label: l.spec.epoch ? `EPOCH·t${Math.round(l.spec.epoch.t)}` : "EPOCH", brk: true, g: "laws" },
         ...(l.spec.epoch ? [
           { id: "epoch:dim", label: `THEN·DIM·${l.spec.epoch.post.dim}`, g: "laws" },
@@ -255,6 +258,7 @@ export function createObservatory(hooks: Hooks): Observatory {
     else if (id === "menu") hooks.onExit();
     else if (id === "lawful") {
       if (trial?.guess) { trial.guess = { ...LAWFUL }; say("guess reset to lawful"); return; }
+      if (inSeam()) { say("the seam is data: LAWFUL would erase it"); return; }
       resetLaws(l); wf.clear(); say("laws restored: lawful");
     }
     else if (id.startsWith("law:")) lawStep(id.slice(4) as LawKey);
@@ -310,8 +314,13 @@ export function createObservatory(hooks: Hooks): Observatory {
     return res;
   }
 
+  const inSeam = (): boolean => !custom && !!trial && TRIALS[trial.idx]?.id === "seam";
+
   function epochStep(l: Lab, id: string): void {
-    if (trial) { say("epochs are not part of a trial"); return; }
+    if (trial && !(inSeam() && l.spec.epoch && (id === "epoch:gauss" || id === "epoch:join"))) {
+      say(inSeam() ? "the seam is measured: only THEN·GAUSS and JOIN are knobs" : "epochs are not part of a trial");
+      return;
+    }
     if (id === "epoch") {
       const had = !!l.spec.epoch;
       if (had) clearEpoch(l); else setEpoch(l);

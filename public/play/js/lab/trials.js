@@ -1,5 +1,5 @@
 import { auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, triangulate, zetaFix } from "./lab.js";
-import { LAWFUL, LOSS_STEPS, NOISE_STEPS, spreadExponent } from "../core/laws/index.js";
+import { LAWFUL, LOSS_STEPS, NOISE_STEPS, fluxPart, spreadExponent } from "../core/laws/index.js";
 import { hashSeed, rng } from "../game/rng.js";
 import { court, fastestEver } from "./court.js";
 import { lawsOf, packJson, roundWorld } from "./world.js";
@@ -301,6 +301,14 @@ export const TRIALS = [
         world: flatlandWorld,
         check: (lab) => flatlandCheck(lab),
     },
+    {
+        id: "seam", name: "The Seam",
+        brief: "A law change is measured: the dimension steps at a set time. Make the seam honest without changing the measurement.",
+        briefFor: (seed) => seamBrief(seamOf(seed)),
+        t: 40,
+        world: (seed = 1) => seamWorld(seamOf(seed)),
+        check: (lab, ctx) => seamCheck(lab, seamOf(ctx?.seed ?? 1)),
+    },
 ];
 export const DESIGN_LOSS = [0.01, 0.03, 0.1];
 export const DESIGN_NOISE = [0.02, 0.06];
@@ -570,4 +578,34 @@ export function courtCheck(lab, taps) {
     const j = court(lab);
     const bad = j.findings.filter((f) => f.verdict === "violated").map((f) => f.id.toUpperCase());
     return { ok: j.clean, status: j.clean ? `✓ court: no principle broken · ${j.permits} permitted` : `✗ ${bad.join(" + ")} broken · need none` };
+}
+export function seamOf(seed) {
+    const r = rng(hashSeed("seam", seed));
+    const a = 2 + Math.floor(r() * 3);
+    const others = [2, 3, 4, 5].filter((d) => d !== a);
+    const b = others[Math.floor(r() * others.length)];
+    const t = 30 + 10 * Math.floor(r() * 8);
+    const g = r();
+    return { a, b, t, gauss: g < 0.4 ? "holds" : g < 0.7 ? "leaky" : "runaway" };
+}
+export function seamWorld(s) {
+    return {
+        v: 1, rootSpeed: 6, domains: [],
+        emitters: [em({ id: "E", pos: [20, 50], period: 4, hue: 190 }), em({ id: "F", pos: [78, 30], period: 5.5, phase: 1.2, hue: 40 })],
+        laws: { ...LAWFUL, dim: s.a },
+        epoch: { t: s.t, join: "flux", post: fluxPart({ ...LAWFUL, dim: s.b, gauss: s.gauss }) },
+    };
+}
+export const seamBrief = (s) => `Measured: D${s.a} until t ${s.t}, D${s.b} after. Dimensions and time are data. In the COURT (A) make the join and the new regime break no principle.`;
+/** The seam stays exactly as measured (time, both dimensions) and the Court must be clean. */
+export function seamCheck(lab, s) {
+    const ep = lab.spec.epoch;
+    if (!ep)
+        return { ok: false, status: "the seam is gone: it was measured, keep it" };
+    const base = lawsOf(lab.spec);
+    if (base.dim !== s.a || ep.post.dim !== s.b || Math.round(ep.t) !== s.t)
+        return { ok: false, status: `the measurement changed: D${s.a} → D${s.b} at t ${s.t} must stay` };
+    const j = court(lab);
+    const bad = j.findings.filter((x) => x.verdict === "violated").map((x) => x.id.toUpperCase());
+    return { ok: j.clean, status: j.clean ? `✓ court: D${s.a}→D${s.b} at t ${s.t} is a consistent seam` : `✗ ${bad.join(" + ")} broken · need none` };
 }

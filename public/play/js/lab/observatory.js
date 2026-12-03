@@ -77,7 +77,10 @@ export function createObservatory(hooks) {
             ...(trial ? [] : [{ id: "goal", label: `GOAL·${(fg.goal?.kind ?? "off").toUpperCase()}`, g: "forge" }, { id: "seal", label: fg.start ? "SEAL·REPAIR" : "SEAL", g: "forge" }]),
             ...LAW_KEYS.map((k, i) => ({ id: `law:${k}`, label: lawLabel(k, laws), brk: i === 0, g: "laws" })),
             { id: "lawful", label: "LAWFUL", g: "laws" },
-            ...(trial ? [] : [
+            ...(trial && inSeam() && l.spec.epoch ? [
+                { id: "epoch:gauss", label: `THEN·${l.spec.epoch.post.gauss.toUpperCase()}`, brk: true, g: "laws" },
+                { id: "epoch:join", label: `JOIN·${l.spec.epoch.join.toUpperCase()}`, g: "laws" },
+            ] : trial ? [] : [
                 { id: "epoch", label: l.spec.epoch ? `EPOCH·t${Math.round(l.spec.epoch.t)}` : "EPOCH", brk: true, g: "laws" },
                 ...(l.spec.epoch ? [
                     { id: "epoch:dim", label: `THEN·DIM·${l.spec.epoch.post.dim}`, g: "laws" },
@@ -264,6 +267,10 @@ export function createObservatory(hooks) {
                 say("guess reset to lawful");
                 return;
             }
+            if (inSeam()) {
+                say("the seam is data: LAWFUL would erase it");
+                return;
+            }
             resetLaws(l);
             wf.clear();
             say("laws restored: lawful");
@@ -347,9 +354,10 @@ export function createObservatory(hooks) {
         fg.judged = { key, res };
         return res;
     }
+    const inSeam = () => !custom && !!trial && TRIALS[trial.idx]?.id === "seam";
     function epochStep(l, id) {
-        if (trial) {
-            say("epochs are not part of a trial");
+        if (trial && !(inSeam() && l.spec.epoch && (id === "epoch:gauss" || id === "epoch:join"))) {
+            say(inSeam() ? "the seam is measured: only THEN·GAUSS and JOIN are knobs" : "epochs are not part of a trial");
             return;
         }
         if (id === "epoch") {
