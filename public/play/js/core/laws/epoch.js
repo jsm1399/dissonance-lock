@@ -1,0 +1,124 @@
+import { fluxDensity, retain, shellEnergy, transmit } from "./laws.js";
+import { TOL } from "./audit.js";
+export const EPOCH_TMIN = 5;
+export const EPOCH_TMAX = 240;
+/** The flux-side part of a lawbook. */
+export const fluxPart = (l) => ({
+    dim: l.dim, loss: l.loss, noise: l.noise, gauss: l.gauss,
+    ...(l.spread === undefined ? {} : { spread: l.spread }),
+    ...(l.lossPow === undefined ? {} : { lossPow: l.lossPow }),
+    ...(l.noisePow === undefined ? {} : { noisePow: l.noisePow }),
+});
+/** The laws after the change: the base's arrival-side laws (time, medium, path, limit) with the epoch's flux side. */
+export function postLaws(base, ep) {
+    const { spread: _s, lossPow: _a, noisePow: _n, ...keep } = base;
+    void _s;
+    void _a;
+    void _n;
+    return { ...keep, ...ep.post };
+}
+/** Split a chord's segments at distance s: [0, s) and [s, end). */
+export function splitSegments(segs, s) {
+    const a = [], b = [];
+    let at = 0;
+    for (const g of segs) {
+        const end = at + g.length;
+        if (end <= s)
+            a.push(g);
+        else if (at >= s)
+            b.push(g);
+        else {
+            a.push({ domain: g.domain, length: s - at });
+            b.push({ domain: g.domain, length: end - s });
+        }
+        at = end;
+    }
+    return [a, b];
+}
+const walk = (laws, segs, wells, e0, fid0, absorbed, noiseBy) => {
+    let e = e0, fid = fid0;
+    for (const seg of segs) {
+        if (seg.domain !== "root") {
+            const after = e * transmit(laws, seg.length);
+            absorbed[seg.domain] = (absorbed[seg.domain] ?? 0) + (e - after);
+            e = after;
+        }
+        if (wells.has(seg.domain)) {
+            const keep = retain(laws, seg.length);
+            noiseBy[seg.domain] = (noiseBy[seg.domain] ?? 0) + fid * (1 - keep);
+            fid *= keep;
+        }
+    }
+    return { e, fid };
+};
+/**
+ * Audit one pulse that crosses a law change: `rc` is how far its shell had travelled when the epoch struck.
+ * rc >= r means it arrived before the change; rc <= 0 means it was launched after it (no join happens).
+ */
+export function auditEpoch(before, after, join, segments, wells, emitted, r, rc) {
+    const single = (laws) => {
+        const absorbed = {}, noiseBy = {};
+        const { e, fid } = walk(laws, segments, wells, emitted, 1, absorbed, noiseBy);
+        const absorbedTotal = emitted - e;
+        const flux = fluxDensity(laws, emitted, r) * (emitted > 0 ? e / emitted : 0);
+        const delivered = shellEnergy(laws, flux, r);
+        const residual = delivered + absorbedTotal - emitted;
+        const rel = emitted > 0 ? residual / emitted : 0;
+        return {
+            r, emitted, delivered, absorbed, absorbedTotal, residual, relResidual: rel,
+            verdict: Math.abs(rel) <= TOL ? "conserved" : rel > 0 ? "created" : "destroyed",
+            intensity: flux, fidelity: fid, noiseBy,
+        };
+    };
+    if (!(rc > 0))
+        return single(after);
+    if (rc >= r)
+        return single(before);
+    const [segA, segB] = splitSegments(segments, rc);
+    const absorbed = {}, noiseBy = {};
+    const a = walk(before, segA, wells, emitted, 1, absorbed, noiseBy);
+    // shell energy booked by the old regime at rc
+    const fluxA = fluxDensity(before, emitted, rc) * (emitted > 0 ? a.e / emitted : 0);
+    const shellA = shellEnergy(before, fluxA, rc);
+    // the join
+    const fluxB0 = join === "flux" ? fluxA : shellA / shellEnergy(after, 1, rc);
+    const shellB0 = shellEnergy(after, fluxB0, rc);
+    const b = walk(after, segB, wells, a.e, a.fid, absorbed, noiseBy);
+    const survive = a.e > 0 ? b.e / a.e : 0;
+    const flux = fluxB0 * (fluxDensity(after, 1, r) / fluxDensity(after, 1, rc)) * survive;
+    const delivered = shellEnergy(after, flux, r);
+    const absorbedTotal = emitted - b.e;
+    const residual = delivered + absorbedTotal - emitted;
+    const rel = emitted > 0 ? residual / emitted : 0;
+    const jump = emitted > 0 ? (shellB0 - shellA) / emitted : 0;
+    return {
+        r, emitted, delivered, absorbed, absorbedTotal, residual, relResidual: rel,
+        verdict: Math.abs(rel) <= TOL ? "conserved" : rel > 0 ? "created" : "destroyed",
+        intensity: flux, fidelity: b.fid, noiseBy,
+        epoch: { rc, join, before: shellA, after: shellB0, jump },
+    };
+}
+/**
+ * The join alone, with no path or absorption: a shell of radius rc carrying `emitted` energy under the old laws,
+ * handed to the new ones. jump = relative energy created (+) or destroyed (-) at that instant. This is what the
+ * Court sweeps: it depends only on the two lawbooks, the join rule and the radius.
+ */
+export function joinJump(before, after, join, rc, emitted = 100) {
+    const fluxA = fluxDensity(before, emitted, rc);
+    const shellA = shellEnergy(before, fluxA, rc);
+    const fluxB0 = join === "flux" ? fluxA : shellA / shellEnergy(after, 1, rc);
+    return (shellEnergy(after, fluxB0, rc) - shellA) / emitted;
+}
+export function validateEpoch(ep) {
+    const e = [];
+    const fin = (x) => typeof x === "number" && Number.isFinite(x);
+    if (!ep || typeof ep !== "object")
+        return ["bad epoch"];
+    if (!fin(ep.t) || ep.t < EPOCH_TMIN || ep.t > EPOCH_TMAX)
+        e.push(`epoch time must be in [${EPOCH_TMIN},${EPOCH_TMAX}]`);
+    if (ep.join !== "flux" && ep.join !== "energy")
+        e.push("epoch join must be flux|energy");
+    if (!ep.post || typeof ep.post !== "object")
+        return [...e, "epoch needs a post-change lawbook"];
+    return e;
+}

@@ -1,8 +1,8 @@
-import { FB_BASE, analyzeFeedback, arrivalField, countInversions, calibrateBeacon, fermatField, lagSpread, locateND, locateSource, march, runFeedback, sampleField, zeroCountUpTo, zetaZero } from "../core/strata/index.js";
+import { reach, FB_BASE, analyzeFeedback, arrivalField, countInversions, calibrateBeacon, fermatField, lagSpread, locateND, locateSource, march, runFeedback, sampleField, zeroCountUpTo, zetaZero } from "../core/strata/index.js";
 import type { Arrival, ArrivalField, BeaconFix, LocateFix, FbAudit, FbEdge, FbNode, FbPulse, FbResult, FbSeed, StrataTree, Vec } from "../core/strata/index.js";
-import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, NOISEPOW_STEPS, SPREAD_STEPS, LOSSPOW_STEPS, LIMIT_STEPS, auditRay, consistentLaws, fitAbsorption, fitDelay, fitNoisePow } from "../core/laws/index.js";
-import type { DelayFit, LawGuess, Laws, RayAudit, SpreadFit } from "../core/laws/index.js";
-import { LIMITS, buildTree, defaultWorld, hiddenAxes, lawsOf, wellIds } from "./world.js";
+import { DIM_MAX, DIM_MIN, EPOCH_TMIN, LAWFUL, auditEpoch, fluxPart, LOSS_STEPS, NOISE_STEPS, NOISEPOW_STEPS, SPREAD_STEPS, LOSSPOW_STEPS, LIMIT_STEPS, auditRay, consistentLaws, fitAbsorption, fitDelay, fitNoisePow } from "../core/laws/index.js";
+import type { DelayFit, EpochAudit, LawGuess, Laws, SpreadFit } from "../core/laws/index.js";
+import { LIMITS, buildTree, defaultWorld, hiddenAxes, lawsAfter, lawsOf, wellIds } from "./world.js";
 import { isLawful } from "../core/laws/index.js";
 import type { DomainDef, EmitterDef, WorldSpec } from "./world.js";
 
@@ -772,13 +772,35 @@ export function nextLaw(cur: Laws, key: LawKey): Laws {
   return next;
 }
 
+/** Strike an epoch at the scrub time (>= EPOCH_TMIN): the dimension steps up by one (wrapping 6 -> 2), joined flux-continuously. */
+export function setEpoch(lab: Lab): void {
+  const base = lawsOf(lab.spec);
+  const post = fluxPart({ ...base, dim: base.dim >= DIM_MAX ? DIM_MIN : base.dim + 1 });
+  lab.spec.epoch = { t: Math.max(EPOCH_TMIN, Math.min(TMAX, Math.round(lab.t))), join: "flux", post };
+  rebuild(lab);
+}
+export function clearEpoch(lab: Lab): void {
+  delete lab.spec.epoch;
+  rebuild(lab);
+}
+/** Cycle the regime after the epoch: "dim" 2..6, "gauss" holds -> leaky -> runaway, "join" flux <-> energy. */
+export function cycleEpoch(lab: Lab, what: "dim" | "gauss" | "join"): void {
+  const ep = lab.spec.epoch;
+  if (!ep) return;
+  if (what === "join") ep.join = ep.join === "flux" ? "energy" : "flux";
+  else if (what === "dim") ep.post = { ...ep.post, dim: ep.post.dim >= DIM_MAX ? DIM_MIN : ep.post.dim + 1 };
+  else ep.post = { ...ep.post, gauss: ep.post.gauss === "holds" ? "leaky" : ep.post.gauss === "leaky" ? "runaway" : "holds" };
+  rebuild(lab);
+}
+
 export function resetLaws(lab: Lab): void {
+  delete lab.spec.epoch;
   lab.spec.laws = { ...LAWFUL };
   rebuild(lab);
 }
 
 /** Conservation audit of the latest emission of an emitter (default: selected, else first) along the chord to the probe. */
-export function auditEmitter(lab: Lab, emitterId?: string): { emitter: string; audit: RayAudit } | null {
+export function auditEmitter(lab: Lab, emitterId?: string): { emitter: string; audit: EpochAudit } | null {
   const id = emitterId ?? (lab.sel?.kind === "emitter" ? lab.sel.id : lab.spec.emitters[0]?.id);
   const e = lab.spec.emitters.find((x) => x.id === id);
   if (!e) return null;
@@ -787,7 +809,16 @@ export function auditEmitter(lab: Lab, emitterId?: string): { emitter: string; a
   const ray = rayAt(lab, em);
   const from = lab.tree.toRootPos(e.domain, emitterPos(lab, e));
   const r = dist(from, probeSite(lab));
-  return { emitter: e.id, audit: auditRay(lawsOf(lab.spec), ray.segments, wellIds(lab.spec), ENERGY, r) };
+  const to = probeSite(lab);
+  const ep = lab.spec.epoch;
+  if (ep && em.launchRoot < ep.t) {
+    // the shell's reach at the change decides which regime each stretch of the chord lived under
+    const dir = from.map((v, i) => ((to[i] ?? 0) - v) / (r || 1));
+    const rc = reach(lab.tree, from, dir, em.launchRoot, ep.t, r, 1);
+    return { emitter: e.id, audit: auditEpoch(lawsOf(lab.spec), lawsAfter(lab.spec), ep.join, ray.segments, wellIds(lab.spec), ENERGY, r, rc) };
+  }
+  const laws = ep ? lawsAfter(lab.spec) : lawsOf(lab.spec);
+  return { emitter: e.id, audit: auditRay(laws, ray.segments, wellIds(lab.spec), ENERGY, r) };
 }
 
 export const ENERGY = 100;

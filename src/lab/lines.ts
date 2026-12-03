@@ -1,5 +1,5 @@
 import type { LawFitResult } from "./lab.js";
-import type { RayAudit } from "../core/laws/index.js";
+import type { EpochAudit as RayAudit } from "../core/laws/index.js";
 
 /** compact scientific format for the instrument lines */
 export const sci = (x: number): string => (x === 0 ? "0" : Math.abs(x) >= 0.01 && Math.abs(x) < 1000 ? x.toPrecision(3) : x.toExponential(1));
@@ -39,12 +39,13 @@ export function echoLine(lf: LawFitResult, narrow: boolean): string {
 /** The energy-audit line: what the emitter's latest pulse delivers along the chord to the probe, and whether the laws balance. */
 export function auditLine(emitter: string, a: RayAudit, narrow: boolean): string {
   const pct = (a.relResidual * 100).toFixed(1);
+  const ep = a.epoch ? ` · epoch r${a.epoch.rc.toFixed(0)} ${a.epoch.join} ${a.epoch.jump === 0 ? "±0" : `${a.epoch.jump > 0 ? "+" : ""}${(a.epoch.jump * 100).toFixed(0)}%`}` : "";
   if (narrow) {
     const p0 = (a.relResidual * 100).toFixed(0);
     const v = a.verdict === "conserved" ? "✓ energy" : a.verdict === "created" ? `✗ CREATED +${p0}%` : `✗ DESTROYED ${p0}%`;
-    return `${emitter} r${a.r.toFixed(0)} · ${v} · flux ${sci(a.intensity)} · fid ${(a.fidelity * 100).toFixed(0)}% · abs ${sci(a.absorbedTotal)}`;
+    return `${emitter} r${a.r.toFixed(0)} · ${v} · flux ${sci(a.intensity)} · fid ${(a.fidelity * 100).toFixed(0)}% · abs ${sci(a.absorbedTotal)}${ep}`;
   }
   const verdict = a.verdict === "conserved" ? "energy ✓ conserved"
     : a.verdict === "created" ? `energy ✗ CREATED +${pct}%` : `energy ✗ DESTROYED ${pct}%`;
-  return `${emitter}→probe r ${a.r.toFixed(0)} · ${verdict} · flux ${sci(a.intensity)} · fidelity ${(a.fidelity * 100).toFixed(0)}% · absorbed ${sci(a.absorbedTotal)}`;
+  return `${emitter}→probe r ${a.r.toFixed(0)} · ${verdict} · flux ${sci(a.intensity)} · fidelity ${(a.fidelity * 100).toFixed(0)}% · absorbed ${sci(a.absorbedTotal)}${ep}`;
 }

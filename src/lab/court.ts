@@ -1,8 +1,8 @@
 import { march } from "../core/strata/index.js";
-import { auditRay, balancingDims, retain, spreadExponent, transmit } from "../core/laws/index.js";
+import { auditRay, balancingDims, joinJump, retain, spreadExponent, transmit } from "../core/laws/index.js";
 import { arrivalAt, emissionsUpTo, emitterPos, feedbackAudit, launchOf, moveSel, newLab, probeHidden } from "./lab.js";
 import type { Emission, Lab } from "./lab.js";
-import { hiddenAxes, lawsOf, wellIds } from "./world.js";
+import { hiddenAxes, lawsAfter, lawsOf, wellIds } from "./world.js";
 import type { WorldSpec } from "./world.js";
 
 /**
@@ -31,6 +31,27 @@ const cache = new WeakMap<Lab, { key: string; value: Judgement }>();
 /** judged at a snapshot time (clocks drift): at least 40 s, in 20 s steps, so pulses exist and play does not recompute every frame */
 export const courtTime = (t: number): number => Math.max(40, Math.round(t / 20) * 20);
 
+/** A broken law change (EPOCH), or null: the new regime must itself balance, and the energy in flight must survive the join. */
+function epochFault(lab: Lab): string | null {
+  const ep = lab.spec.epoch;
+  if (!ep) return null;
+  const base = lawsOf(lab.spec), post = lawsAfter(lab.spec), axes = 2 + hiddenAxes(lab.spec);
+  const tag = `EPOCH t${Math.round(ep.t)}`;
+  if (post.dim < axes) return `${tag}: DIM ${post.dim} holds only ${post.dim} axes; this world has ${axes}`;
+  const bad = [3, 10, 30, 70].map((r) => auditRay(post, [], new Set(), 100, r)).find((a) => a.verdict !== "conserved");
+  if (bad) {
+    const n = spreadExponent(post), free = post.spread !== undefined;
+    return `${tag}: after it ${free ? `D${post.dim}·r^-${n}` : `D${post.dim}·${post.gauss}`} ${bad.relResidual > 0 ? "CREATES +" : "DESTROYS "}${Math.abs(bad.relResidual * 100).toFixed(0)}% at r ${bad.r}`;
+  }
+  if (post.loss > 0 && post.lossPow !== undefined && post.lossPow !== 1) return `${tag}: absorption is not additive after it (ABSORB ${post.lossPow})`;
+  if (lab.spec.emitters.length === 0 || ep.join === "energy") return null;
+  for (const rc of [3, 10, 30, 70]) {
+    const j = joinJump(base, post, "flux", rc);
+    if (Math.abs(j) > 1e-9) return `${tag} D${base.dim}→D${post.dim}: flux join ${j > 0 ? "adds +" : "loses "}${Math.abs(j * 100).toFixed(0)}% energy at r ${rc} · JOIN ENERGY fixes`;
+  }
+  return null;
+}
+
 function energy(lab: Lab): Finding {
   const laws = lawsOf(lab.spec);
   // geometry before flux: hidden coordinates are real distances, so a law space smaller than the world cannot hold it
@@ -49,6 +70,8 @@ function energy(lab: Lab): Finding {
     const two = transmit(laws, 4) ** 2, one = transmit(laws, 8);
     return { id: "energy", verdict: "violated", line: `✗ absorption is not additive (ABSORB ${laws.lossPow}): two 4-unit stretches pass ${pct(two)}, one 8-unit stretch passes ${pct(one)}` };
   }
+  const ef = epochFault(lab);
+  if (ef) return { id: "energy", verdict: "violated", line: `✗ ${ef}` };
   const fa = feedbackAudit(lab);
   if (fa.amplifier) {
     const fan = new Map<string, number>();
@@ -60,7 +83,10 @@ function energy(lab: Lab): Finding {
     if (!hot) for (const [id, g] of fan) if (g > 1 && !hot) hot = `${id} fans out ×${g.toFixed(2)}`;
     return { id: "energy", verdict: "violated", line: `✗ energy created: ${hot || "a tap multiplies energy"}` };
   }
-  return { id: "energy", verdict: "holds", line: `✓ Gauss holds at D${laws.dim}${laws.spread !== undefined ? ` (r^-${laws.spread})` : ""} · ${lab.spec.emitters.some((e) => e.fb) ? "no tap adds energy" : "no loops"}` };
+  const ep = lab.spec.epoch;
+  const post = lawsAfter(lab.spec);
+  const epNote = !ep ? "" : post.dim === laws.dim ? ` · EPOCH t${Math.round(ep.t)} keeps D${laws.dim}` : ` · EPOCH t${Math.round(ep.t)} D${laws.dim}→D${post.dim} ${ep.join === "energy" ? "conserves energy in flight" : "joins cleanly"}`;
+  return { id: "energy", verdict: "holds", line: `✓ Gauss holds at D${laws.dim}${laws.spread !== undefined ? ` (r^-${laws.spread})` : ""} · ${lab.spec.emitters.some((e) => e.fb) ? "no tap adds energy" : "no loops"}${epNote}` };
 }
 
 function loops(lab: Lab): Finding {

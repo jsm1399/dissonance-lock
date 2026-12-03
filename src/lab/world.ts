@@ -1,6 +1,8 @@
 import { StrataTree } from "../core/strata/index.js";
 import { LAWFUL, cloneLaws, isLawful, parseLaws, validateLaws } from "../core/laws/index.js";
-import type { Laws } from "../core/laws/index.js";
+import { postLaws, validateEpoch } from "../core/laws/index.js";
+import type { EpochDef, Laws } from "../core/laws/index.js";
+export type { EpochDef } from "../core/laws/index.js";
 
 export interface DomainDef {
   id: string;
@@ -59,6 +61,8 @@ export interface WorldSpec {
   bulk?: boolean;
   /** A 4-dimensional world: a second hidden axis on top of `bulk`. Absent = at most one hidden axis. */
   bulk2?: boolean;
+  /** A regime change at one root time: the flux-side laws switch (see core/laws/epoch.ts). Absent = the laws never change. */
+  epoch?: EpochDef;
 }
 
 /** Number of hidden axes (0, 1 or 2): the world has 2 + this many dimensions. */
@@ -79,6 +83,11 @@ export function validate(spec: WorldSpec): string[] {
   if (spec.domains.length > LIMITS.domains) errs.push("too many domains");
   if (spec.emitters.length > LIMITS.emitters) errs.push("too many emitters");
   if (spec.laws) errs.push(...validateLaws(spec.laws));
+  if (spec.epoch !== undefined) {
+    const ee = validateEpoch(spec.epoch);
+    errs.push(...ee);
+    if (ee.length === 0) errs.push(...validateLaws(postLaws(lawsOf(spec), spec.epoch)).map((m) => `epoch: ${m}`));
+  }
   const ids = new Set<string>(["root"]);
   for (const d of spec.domains) {
     if (!d.id || ids.has(d.id)) errs.push(`bad/duplicate domain id ${d.id}`);
@@ -185,6 +194,26 @@ export function defaultWorld(): WorldSpec {
   };
 }
 
+/** Untrusted epoch -> a clean EpochDef (only known flux-side fields are kept); a malformed one stays malformed so validate() rejects it. */
+function parseEpoch(raw: unknown): EpochDef | null {
+  if (!raw || typeof raw !== "object") return null;
+  const e = raw as Partial<EpochDef> & { post?: Partial<EpochDef["post"]> };
+  const p = e.post;
+  if (!p || typeof p !== "object") return { t: e.t as number, join: e.join as EpochDef["join"], post: undefined as never };
+  return {
+    t: e.t as number, join: e.join as EpochDef["join"],
+    post: {
+      dim: p.dim as number, loss: p.loss as number, noise: p.noise as number, gauss: p.gauss as EpochDef["post"]["gauss"],
+      ...(p.spread === undefined ? {} : { spread: p.spread }),
+      ...(p.lossPow === undefined ? {} : { lossPow: p.lossPow }),
+      ...(p.noisePow === undefined ? {} : { noisePow: p.noisePow }),
+    },
+  };
+}
+
+/** The laws that rule after the epoch (the base laws if the world has none). */
+export const lawsAfter = (spec: WorldSpec): Laws => (spec.epoch ? postLaws(lawsOf(spec), spec.epoch) : lawsOf(spec));
+
 /** Strict structural parse + validate; null on any problem. */
 export function parseWorld(raw: unknown): WorldSpec | null {
   try {
@@ -210,6 +239,7 @@ export function parseWorld(raw: unknown): WorldSpec | null {
       ...(isLawful(laws) ? {} : { laws }),
       ...(j.bulk === undefined ? {} : { bulk: j.bulk as true }),
       ...(j.bulk2 === undefined ? {} : { bulk2: j.bulk2 as true }),
+      ...(j.epoch === undefined ? {} : { epoch: parseEpoch(j.epoch) as EpochDef }),
       ...(Array.isArray(j.cuts) && j.cuts.length > 0 ? { cuts: j.cuts.map((c) => ({ emitter: String(c?.emitter), k: c?.k as number })) } : {}),
     };
     if (validate(spec).length > 0) return null;
@@ -234,6 +264,12 @@ const unb64 = (str: string): Uint8Array => {
 };
 
 const r2 = (x: number) => Math.round(x * 1000) / 1000;
+const roundPost = (p: EpochDef["post"]): EpochDef["post"] => ({
+  dim: p.dim, loss: r2(p.loss), noise: r2(p.noise), gauss: p.gauss,
+  ...(p.spread === undefined ? {} : { spread: r2(p.spread) }),
+  ...(p.lossPow === undefined ? {} : { lossPow: r2(p.lossPow) }),
+  ...(p.noisePow === undefined ? {} : { noisePow: r2(p.noisePow) }),
+});
 
 /** The spec with every number rounded for a compact, stable link. */
 export function roundWorld(spec: WorldSpec): WorldSpec {
@@ -253,6 +289,7 @@ export function roundWorld(spec: WorldSpec): WorldSpec {
       ...(e.zeta !== undefined ? { zeta: r2(e.zeta) } : {}),
       ...(e.fb ? { fb: { from: e.fb.from, delay: r2(e.fb.delay), gain: r2(e.fb.gain) } } : {}),
     })),
+    ...(spec.epoch ? { epoch: { t: r2(spec.epoch.t), join: spec.epoch.join, post: roundPost(spec.epoch.post) } } : {}),
     ...(spec.bulk ? { bulk: true as const } : {}),
     ...(spec.bulk && spec.bulk2 ? { bulk2: true as const } : {}),
     ...(spec.cuts && spec.cuts.length > 0 ? { cuts: spec.cuts.map((c) => ({ emitter: c.emitter, k: c.k })) } : {}),

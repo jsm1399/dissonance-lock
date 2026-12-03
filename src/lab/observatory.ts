@@ -7,7 +7,7 @@ import { FONT, hsl, text } from "../game/render.js";
 import { LAWFUL } from "../core/laws/index.js";
 import type { Laws } from "../core/laws/index.js";
 import {
-  LAW_KEYS, SIZE, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo,
+  LAW_KEYS, SIZE, setEpoch, clearEpoch, cycleEpoch, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo,
   fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws,
 } from "./lab.js";
 import type { LawKey, Lab, Sel, Tool } from "./lab.js";
@@ -140,6 +140,14 @@ export function createObservatory(hooks: Hooks): Observatory {
       ...(trial ? [] : [{ id: "goal", label: `GOAL·${(fg.goal?.kind ?? "off").toUpperCase()}`, g: "forge" }, { id: "seal", label: fg.start ? "SEAL·REPAIR" : "SEAL", g: "forge" }]),
       ...LAW_KEYS.map((k, i) => ({ id: `law:${k}`, label: lawLabel(k, laws), brk: i === 0, g: "laws" })),
       { id: "lawful", label: "LAWFUL", g: "laws" },
+      ...(trial ? [] : [
+        { id: "epoch", label: l.spec.epoch ? `EPOCH·t${Math.round(l.spec.epoch.t)}` : "EPOCH", brk: true, g: "laws" },
+        ...(l.spec.epoch ? [
+          { id: "epoch:dim", label: `THEN·DIM·${l.spec.epoch.post.dim}`, g: "laws" },
+          { id: "epoch:gauss", label: `THEN·${l.spec.epoch.post.gauss.toUpperCase()}`, g: "laws" },
+          { id: "epoch:join", label: `JOIN·${l.spec.epoch.join.toUpperCase()}`, g: "laws" },
+        ] : []),
+      ]),
     ];
     const narrow = w < 640;
     const groups = ["build", "run", "laws", ...(trial ? [] : ["forge"])];
@@ -250,6 +258,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       resetLaws(l); wf.clear(); say("laws restored: lawful");
     }
     else if (id.startsWith("law:")) lawStep(id.slice(4) as LawKey);
+    else if (id === "epoch" || id.startsWith("epoch:")) epochStep(l, id);
     else l.tool = id as Tool;
   }
 
@@ -299,6 +308,21 @@ export function createObservatory(hooks: Hooks): Observatory {
     const res: TrialState = pr.length ? { ok: false, status: pr[0] } : judge(spec, g, keepOf(fg.start ?? l.spec, g), t, probeOf(l));
     fg.judged = { key, res };
     return res;
+  }
+
+  function epochStep(l: Lab, id: string): void {
+    if (trial) { say("epochs are not part of a trial"); return; }
+    if (id === "epoch") {
+      const had = !!l.spec.epoch;
+      if (had) clearEpoch(l); else setEpoch(l);
+      say(had ? "epoch removed: one regime" : `epoch at t ${Math.round((l.spec as WorldSpec).epoch?.t ?? 0)}s: laws change there`);
+      wf.clear();
+      return;
+    }
+    if (!l.spec.epoch) { say("press EPOCH first (it strikes at the scrub time)"); return; }
+    cycleEpoch(l, id.slice(6) as "dim" | "gauss" | "join");
+    const ep = l.spec.epoch;
+    say(id === "epoch:dim" ? `after the epoch: D${ep.post.dim}` : id === "epoch:gauss" ? `after the epoch: ${ep.post.gauss}` : `join: ${ep.join}-continuous`);
   }
 
   function lawStep(k: LawKey): void {
@@ -895,7 +919,7 @@ export function createObservatory(hooks: Hooks): Observatory {
         text(c, f.line, 64, y, 11, f.verdict === "violated" ? "#ff4d6d" : f.verdict === "permits" ? "#ffb454" : "rgba(127,219,202,0.95)", "left", "400", w - 72);
       });
     }
-    let info = "Click the world to move the probe · keys 1-8 tools · Space play · ←/→ time · H heat · V view · K cut · B bulk · Z/I depth · L link · T M D X N G / ' ; \\ P laws · A court · select an emitter for TRI";
+    let info = "Click the world to move the probe · keys 1-8 tools · Space play · ←/→ time · H heat · V view · K cut · B bulk · Z/I depth · L link · T M D X N G / ' ; \\ P laws · ` epoch · A court · select an emitter for TRI";
     if (l.sel?.kind === "domain") {
       const d = l.spec.domains.find((q) => q.id === l.sel?.id);
       if (d) info = `${d.id} · ${d.shearMin !== null ? "shear well" : "clock domain"} · size ${d.extent.toFixed(1)} · rate ${d.rate.toFixed(2)} · drifts ${d.changes.length}   [ ] size · - = rate · , . drift at t · C flatten clock · Del`;
@@ -972,6 +996,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       if (!l) return false;
       const n = Number(k);
       if (n >= 1 && n <= TOOLS.length) { l.tool = TOOLS[n - 1].id; return true; }
+      if (k === "`") { activate("epoch"); return true; }
       if (k in LAW_HOTKEY && !shift) { lawStep(LAW_HOTKEY[k]); return true; }
       switch (k) {
         case " ": activate("play"); return true;

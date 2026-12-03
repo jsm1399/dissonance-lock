@@ -1,5 +1,6 @@
 import { StrataTree } from "../core/strata/index.js";
 import { LAWFUL, cloneLaws, isLawful, parseLaws, validateLaws } from "../core/laws/index.js";
+import { postLaws, validateEpoch } from "../core/laws/index.js";
 /** Number of hidden axes (0, 1 or 2): the world has 2 + this many dimensions. */
 export const hiddenAxes = (spec) => (spec.bulk ? 1 : 0) + (spec.bulk && spec.bulk2 ? 1 : 0);
 export const lawsOf = (spec) => spec.laws ?? LAWFUL;
@@ -19,6 +20,12 @@ export function validate(spec) {
         errs.push("too many emitters");
     if (spec.laws)
         errs.push(...validateLaws(spec.laws));
+    if (spec.epoch !== undefined) {
+        const ee = validateEpoch(spec.epoch);
+        errs.push(...ee);
+        if (ee.length === 0)
+            errs.push(...validateLaws(postLaws(lawsOf(spec), spec.epoch)).map((m) => `epoch: ${m}`));
+    }
     const ids = new Set(["root"]);
     for (const d of spec.domains) {
         if (!d.id || ids.has(d.id))
@@ -158,6 +165,26 @@ export function defaultWorld() {
         ],
     };
 }
+/** Untrusted epoch -> a clean EpochDef (only known flux-side fields are kept); a malformed one stays malformed so validate() rejects it. */
+function parseEpoch(raw) {
+    if (!raw || typeof raw !== "object")
+        return null;
+    const e = raw;
+    const p = e.post;
+    if (!p || typeof p !== "object")
+        return { t: e.t, join: e.join, post: undefined };
+    return {
+        t: e.t, join: e.join,
+        post: {
+            dim: p.dim, loss: p.loss, noise: p.noise, gauss: p.gauss,
+            ...(p.spread === undefined ? {} : { spread: p.spread }),
+            ...(p.lossPow === undefined ? {} : { lossPow: p.lossPow }),
+            ...(p.noisePow === undefined ? {} : { noisePow: p.noisePow }),
+        },
+    };
+}
+/** The laws that rule after the epoch (the base laws if the world has none). */
+export const lawsAfter = (spec) => (spec.epoch ? postLaws(lawsOf(spec), spec.epoch) : lawsOf(spec));
 /** Strict structural parse + validate; null on any problem. */
 export function parseWorld(raw) {
     try {
@@ -185,6 +212,7 @@ export function parseWorld(raw) {
             ...(isLawful(laws) ? {} : { laws }),
             ...(j.bulk === undefined ? {} : { bulk: j.bulk }),
             ...(j.bulk2 === undefined ? {} : { bulk2: j.bulk2 }),
+            ...(j.epoch === undefined ? {} : { epoch: parseEpoch(j.epoch) }),
             ...(Array.isArray(j.cuts) && j.cuts.length > 0 ? { cuts: j.cuts.map((c) => ({ emitter: String(c?.emitter), k: c?.k })) } : {}),
         };
         if (validate(spec).length > 0)
@@ -211,6 +239,12 @@ const unb64 = (str) => {
     return out;
 };
 const r2 = (x) => Math.round(x * 1000) / 1000;
+const roundPost = (p) => ({
+    dim: p.dim, loss: r2(p.loss), noise: r2(p.noise), gauss: p.gauss,
+    ...(p.spread === undefined ? {} : { spread: r2(p.spread) }),
+    ...(p.lossPow === undefined ? {} : { lossPow: r2(p.lossPow) }),
+    ...(p.noisePow === undefined ? {} : { noisePow: r2(p.noisePow) }),
+});
 /** The spec with every number rounded for a compact, stable link. */
 export function roundWorld(spec) {
     return {
@@ -229,6 +263,7 @@ export function roundWorld(spec) {
             ...(e.zeta !== undefined ? { zeta: r2(e.zeta) } : {}),
             ...(e.fb ? { fb: { from: e.fb.from, delay: r2(e.fb.delay), gain: r2(e.fb.gain) } } : {}),
         })),
+        ...(spec.epoch ? { epoch: { t: r2(spec.epoch.t), join: spec.epoch.join, post: roundPost(spec.epoch.post) } } : {}),
         ...(spec.bulk ? { bulk: true } : {}),
         ...(spec.bulk && spec.bulk2 ? { bulk2: true } : {}),
         ...(spec.cuts && spec.cuts.length > 0 ? { cuts: spec.cuts.map((c) => ({ emitter: c.emitter, k: c.k })) } : {}),
