@@ -1,7 +1,7 @@
 import { LEVELS, TUTORIAL } from "./levels.js";
 import { MAX_CHARGES, newGame, stars, step, TICK, WORLD } from "./state.js";
 import { generateLevel } from "./gen.js";
-import { SAVE_KEY, dailyKey, dailySeed, parseSave, shareText } from "./save.js";
+import { SAVE_KEY, dailyKey, dailySeed, universeSeed, parseSave, shareText } from "./save.js";
 import { advanceTutor, hintFor, newTutor, tutorProgress } from "./tutorial.js";
 import { readPad } from "./pad.js";
 import { draw, layout, resetRender } from "./render.js";
@@ -77,6 +77,14 @@ const obs = createObservatory({
         }
         sfx.win();
     },
+    onDaily() {
+        const today = dailyKey(new Date());
+        if (save.universe !== today) {
+            save.universe = today;
+            writeSave();
+        }
+        sfx.win();
+    },
     cleared: () => save.trials,
     link: labLink,
     trialLink: (ct) => `${location.origin}${location.pathname}#t=${encodeTrial(ct)}`,
@@ -116,6 +124,14 @@ function openTrials() {
     ui.screen = "lab";
     sfx.unlock();
 }
+function openDaily() {
+    game = null;
+    tutor = null;
+    ui.hint = null;
+    obs.openDaily(universeSeed(dailyKey(new Date())));
+    ui.screen = "lab";
+    sfx.unlock();
+}
 function openCustom(ct) {
     game = null;
     tutor = null;
@@ -139,6 +155,8 @@ function buildMenu() {
         right: save.driftBest > 0 ? `best ${save.driftBest}` : "—" }, () => startDrift(false));
     add({ key: "T", title: "Calibration Trials", blurb: "repair broken worlds with the Observatory's instruments · loops · clocks · energy",
         right: `${save.trials.filter((id) => TRIALS.some((t) => t.id === id)).length}/${TRIALS.length}` }, () => openTrials());
+    add({ key: "U", title: "Daily Universe", blurb: `one broken universe · same for everyone · ${today}`,
+        right: save.universe === today ? "solved ✓" : "—" }, () => openDaily());
     add({ key: "O", title: "Observatory", blurb: "build strata · scrub time · probe causality · share by link", right: "sandbox" }, () => openLab());
     return items;
 }
@@ -552,6 +570,7 @@ window.__dl = {
     screen: (p) => obs.toScreen(p),
     openLab,
     openTrials,
+    openDaily,
     openCustom: (enc) => { const ct = decodeTrial(enc); if (ct)
         openCustom(ct); return ct !== null; },
     forge: () => obs.forge(),

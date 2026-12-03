@@ -46,6 +46,8 @@ export function createObservatory(hooks) {
     /** Calibration Trial in progress: the goal must hold for HOLD seconds */
     let trial = null;
     let attempt = 0;
+    /** a pinned seed (Daily Universe): every attempt, RESET included, draws the same universe */
+    let pinSeed = null;
     /** a Forge-authored trial being played (idx -1), else null */
     let custom = null;
     /** Trial Forge authoring: the goal, the sealed broken start, and the last sealed trial */
@@ -123,13 +125,14 @@ export function createObservatory(hooks) {
     }
     const toWorld = (px, py) => [(px - geo.x0) / geo.s, (py - geo.y0) / geo.s];
     const inWorld = (p) => p[0] >= 0 && p[0] <= SIZE && p[1] >= 0 && p[1] <= SIZE;
-    function startTrial(idx) {
+    function startTrial(idx, pin = null) {
         const n = TRIALS.length, i = ((idx % n) + n) % n;
         custom = null;
+        pinSeed = pin;
         begin(TRIALS[i], i);
     }
     function begin(t, i) {
-        const seed = (hooks.seedBase?.() ?? 0) + ++attempt;
+        const seed = pinSeed !== null && !custom ? pinSeed : (hooks.seedBase?.() ?? 0) + ++attempt;
         lab = newLab(t.world(seed));
         lab.t = t.t;
         if (t.probe)
@@ -179,7 +182,7 @@ export function createObservatory(hooks) {
                 if (custom)
                     begin(custom, -1);
                 else
-                    startTrial(trial.idx);
+                    startTrial(trial.idx, pinSeed);
                 say("trial reset");
                 return;
             }
@@ -911,7 +914,7 @@ export function createObservatory(hooks) {
         // the brief wraps to at most 3 lines inside the panel and ends in an ellipsis rather than overflowing it
         const lines = wrapLines((q) => c.measureText(q).width, t.briefFor ? t.briefFor(trial.seed) : t.brief, wv - 20, 3);
         const hh = 38 + 12 * lines.length, y = y0 + SIZE * s - hh - 6;
-        const cleared = trial.done || (!custom && (hooks.cleared?.().includes(t.id) ?? false));
+        const cleared = trial.done || (!custom && pinSeed === null && (hooks.cleared?.().includes(t.id) ?? false));
         c.fillStyle = "rgba(3,5,9,0.88)";
         c.fillRect(x, y, wv, hh);
         const col = trial.done ? "#7fdbca" : "#ffb454";
@@ -1261,10 +1264,11 @@ export function createObservatory(hooks) {
         lab: () => lab,
         view: () => view,
         openTrial(idx) { startTrial(idx); },
+        openDaily(seed) { startTrial(TRIALS.findIndex((t) => t.id === "designer"), seed); },
         openCustom(ct) { custom = asTrial(ct); begin(custom, -1); },
         forge: () => ({ goal: fg.goal, sealed: fg.start !== null, last: fg.last }),
         trialIdx: () => (trial ? trial.idx : null),
-        trialState: () => (trial ? { done: trial.done, ok: trial.res.ok, status: trial.res.status, custom: custom !== null } : null),
+        trialState: () => (trial ? { done: trial.done, ok: trial.res.ok, status: trial.res.status, custom: custom !== null, daily: pinSeed !== null && custom === null, seed: trial.seed } : null),
         open(spec) {
             trial = null;
             custom = null;
@@ -1301,8 +1305,12 @@ export function createObservatory(hooks) {
                 if (!trial.done && trial.held >= HOLD) {
                     trial.done = true;
                     say("TRIAL CLEARED");
-                    if (!custom)
-                        hooks.onTrial?.(cur().id);
+                    if (!custom) {
+                        if (pinSeed !== null)
+                            hooks.onDaily?.();
+                        else
+                            hooks.onTrial?.(cur().id);
+                    }
                 }
             }
             pumpFields(lab);

@@ -15,6 +15,8 @@ export interface SaveData {
   daily: { key: string; depth: number };
   /** Observatory Calibration Trials cleared (ids) */
   trials: string[];
+  /** the Daily Universe (a date-seeded Trial 18) cleared on this UTC day */
+  universe: string;
 }
 
 export const emptySave = (levels: number): SaveData => ({
@@ -24,6 +26,7 @@ export const emptySave = (levels: number): SaveData => ({
   driftBest: 0,
   daily: { key: "", depth: 0 },
   trials: [],
+  universe: "",
 });
 
 const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
@@ -44,6 +47,7 @@ export function parseSave(raw: string | null, levels: number): SaveData {
     if (j.daily && typeof j.daily.key === "string") {
       out.daily = { key: j.daily.key, depth: Math.max(0, num(j.daily.depth) ?? 0) };
     }
+    if (typeof j.universe === "string" && /^\d{4}-\d{2}-\d{2}$/.test(j.universe)) out.universe = j.universe;
     if (Array.isArray(j.trials)) out.trials = [...new Set(j.trials.filter((x): x is string => typeof x === "string"))].slice(0, 64);
   } catch { /* corrupt save: start fresh */ }
   return out;
@@ -51,6 +55,8 @@ export function parseSave(raw: string | null, levels: number): SaveData {
 
 export const dailyKey = (d: Date): string => d.toISOString().slice(0, 10);
 export const dailySeed = (key: string): number => hashSeed("daily", key);
+/** the Daily Universe's seed: dailySeed folded into the range the designer sweeps (0..1e6 plus attempts), distinct from Daily Drift's stream */
+export const universeSeed = (key: string): number => hashSeed("universe", key) % 1000000;
 
 /** Plain-text result for sharing a Drift run. */
 export function shareText(label: string, cleared: number, url: string): string {

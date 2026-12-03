@@ -107,10 +107,10 @@ import { draw, layout } from "../src/game/render.js";
 import type { MenuItem, Ui } from "../src/game/render.js";
 import { LEVELS } from "../src/game/levels.js";
 
-test("render: the title menu (tutorial + every level + 5 modes) fits every screen: all rows on screen, none overlapping", () => {
+test("render: the title menu (tutorial + every level + 6 modes) fits every screen: all rows on screen, none overlapping", () => {
   const rows: MenuItem[] = [{ key: "0", title: "Calibration", blurb: "Learn to read the echoes. Two minutes.", right: "start here" }];
   LEVELS.forEach((L, i) => rows.push({ key: String(i + 1), title: L.name, blurb: L.blurb, right: "★★★ 1:23" }));
-  for (const [k, t] of [["D", "Daily Drift"], ["F", "Free Drift"], ["O", "Observatory"], ["T", "Calibration Trials"]]) rows.push({ key: k, title: t, blurb: "endless · same worlds for everyone · 2026-11-29", right: "depth 3" });
+  for (const [k, t] of [["D", "Daily Drift"], ["F", "Free Drift"], ["O", "Observatory"], ["T", "Calibration Trials"], ["U", "Daily Universe"]]) rows.push({ key: k, title: t, blurb: "endless · same worlds for everyone · 2026-11-29", right: "depth 3" });
   for (const [w, h] of [[390, 780], [360, 640], [320, 568], [414, 896], [1000, 780], [1280, 600], [800, 480]] as [number, number][]) {
     const ui: Ui = { screen: "title", sel: 0, menu: rows, end: null, hint: null, brief: null, toast: null, muted: false, anchorAt: -1e9, heardAt: -1e9, heardHue: 0,
       hits: { rows: [], anchor: { x: 0, y: 0, w: 0, h: 0 }, menu: { x: 0, y: 0, w: 0, h: 0 }, copy: { x: 0, y: 0, w: 0, h: 0 } } };

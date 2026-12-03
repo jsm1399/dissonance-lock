@@ -2,7 +2,7 @@ import { LEVELS, TUTORIAL } from "./levels.js";
 import { MAX_CHARGES, newGame, stars, step, TICK, WORLD } from "./state.js";
 import type { Game, Input } from "./state.js";
 import { generateLevel } from "./gen.js";
-import { SAVE_KEY, dailyKey, dailySeed, parseSave, shareText } from "./save.js";
+import { SAVE_KEY, dailyKey, dailySeed, universeSeed, parseSave, shareText } from "./save.js";
 import type { SaveData } from "./save.js";
 import { advanceTutor, hintFor, newTutor, tutorProgress } from "./tutorial.js";
 import type { Tutor } from "./tutorial.js";
@@ -69,6 +69,11 @@ const obs = createObservatory({
     if (!save.trials.includes(id)) { save.trials.push(id); writeSave(); }
     sfx.win();
   },
+  onDaily() {
+    const today = dailyKey(new Date());
+    if (save.universe !== today) { save.universe = today; writeSave(); }
+    sfx.win();
+  },
   cleared: () => save.trials,
   link: labLink,
   trialLink: (ct) => `${location.origin}${location.pathname}#t=${encodeTrial(ct)}`,
@@ -95,6 +100,15 @@ function openTrials(): void {
   tutor = null;
   ui.hint = null;
   obs.openTrial(first < 0 ? 0 : first);
+  ui.screen = "lab";
+  sfx.unlock();
+}
+
+function openDaily(): void {
+  game = null;
+  tutor = null;
+  ui.hint = null;
+  obs.openDaily(universeSeed(dailyKey(new Date())));
   ui.screen = "lab";
   sfx.unlock();
 }
@@ -137,6 +151,11 @@ function buildMenu(): MenuItem[] {
     { key: "T", title: "Calibration Trials", blurb: "repair broken worlds with the Observatory's instruments · loops · clocks · energy",
       right: `${save.trials.filter((id) => TRIALS.some((t) => t.id === id)).length}/${TRIALS.length}` },
     () => openTrials(),
+  );
+  add(
+    { key: "U", title: "Daily Universe", blurb: `one broken universe · same for everyone · ${today}`,
+      right: save.universe === today ? "solved ✓" : "—" },
+    () => openDaily(),
   );
   add(
     { key: "O", title: "Observatory", blurb: "build strata · scrub time · probe causality · share by link", right: "sandbox" },
@@ -476,6 +495,7 @@ resize();
   screen: (p: [number, number]) => obs.toScreen(p),
   openLab,
   openTrials,
+  openDaily,
   openCustom: (enc: string) => { const ct = decodeTrial(enc); if (ct) openCustom(ct); return ct !== null; },
   forge: () => obs.forge(),
   sessionSeed: SESSION_SEED,

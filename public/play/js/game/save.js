@@ -7,6 +7,7 @@ export const emptySave = (levels) => ({
     driftBest: 0,
     daily: { key: "", depth: 0 },
     trials: [],
+    universe: "",
 });
 const num = (x) => (typeof x === "number" && Number.isFinite(x) ? x : null);
 /** Tolerant parser: any malformed input yields a usable save. */
@@ -27,6 +28,8 @@ export function parseSave(raw, levels) {
         if (j.daily && typeof j.daily.key === "string") {
             out.daily = { key: j.daily.key, depth: Math.max(0, num(j.daily.depth) ?? 0) };
         }
+        if (typeof j.universe === "string" && /^\d{4}-\d{2}-\d{2}$/.test(j.universe))
+            out.universe = j.universe;
         if (Array.isArray(j.trials))
             out.trials = [...new Set(j.trials.filter((x) => typeof x === "string"))].slice(0, 64);
     }
@@ -35,6 +38,8 @@ export function parseSave(raw, levels) {
 }
 export const dailyKey = (d) => d.toISOString().slice(0, 10);
 export const dailySeed = (key) => hashSeed("daily", key);
+/** the Daily Universe's seed: dailySeed folded into the range the designer sweeps (0..1e6 plus attempts), distinct from Daily Drift's stream */
+export const universeSeed = (key) => hashSeed("universe", key) % 1000000;
 /** Plain-text result for sharing a Drift run. */
 export function shareText(label, cleared, url) {
     return `Dissonance-Lock · ${label}\nDepth ${cleared} cleared\n${url}`;
