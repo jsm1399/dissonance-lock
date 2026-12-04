@@ -7,7 +7,7 @@ import { FONT, hsl, text } from "../game/render.js";
 import { LAWFUL } from "../core/laws/index.js";
 import type { Laws } from "../core/laws/index.js";
 import {
-  LAW_KEYS, SIZE, setEpoch, clearEpoch, cycleEpoch, cycleFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo,
+  LAW_KEYS, SIZE, setEpoch, clearEpoch, cycleEpoch, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo,
   fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws,
 } from "./lab.js";
 import type { LawKey, Lab, Sel, Tool } from "./lab.js";
@@ -143,6 +143,8 @@ export function createObservatory(hooks: Hooks): Observatory {
       ...(trial && inSeam() && l.spec.epoch ? [
         { id: "epoch:gauss", label: `THEN·${l.spec.epoch.post.gauss.toUpperCase()}`, brk: true, g: "laws" },
         { id: "epoch:join", label: `JOIN·${l.spec.epoch.join.toUpperCase()}`, g: "laws" },
+      ] : trial && inFront() && l.spec.epoch?.front ? [
+        { id: "epoch:front", label: `FRONT·×${+(l.spec.epoch.front.speed / l.spec.rootSpeed).toFixed(2)}`, brk: true, g: "laws" },
       ] : trial ? [] : [
         { id: "epoch", label: l.spec.epoch ? `EPOCH·t${Math.round(l.spec.epoch.t)}` : "EPOCH", brk: true, g: "laws" },
         ...(l.spec.epoch ? [
@@ -261,6 +263,7 @@ export function createObservatory(hooks: Hooks): Observatory {
     else if (id === "lawful") {
       if (trial?.guess) { trial.guess = { ...LAWFUL }; say("guess reset to lawful"); return; }
       if (inSeam()) { say("the seam is data: LAWFUL would erase it"); return; }
+      if (inFront()) { say("the front is data: LAWFUL would erase it"); return; }
       resetLaws(l); wf.clear(); say("laws restored: lawful");
     }
     else if (id.startsWith("law:")) lawStep(id.slice(4) as LawKey);
@@ -317,10 +320,11 @@ export function createObservatory(hooks: Hooks): Observatory {
   }
 
   const inSeam = (): boolean => !custom && !!trial && TRIALS[trial.idx]?.id === "seam";
+  const inFront = (): boolean => !custom && !!trial && TRIALS[trial.idx]?.id === "front";
 
   function epochStep(l: Lab, id: string): void {
-    if (trial && !(inSeam() && l.spec.epoch && (id === "epoch:gauss" || id === "epoch:join"))) {
-      say(inSeam() ? "the seam is measured: only THEN·GAUSS and JOIN are knobs" : "epochs are not part of a trial");
+    if (trial && !(inSeam() && l.spec.epoch && (id === "epoch:gauss" || id === "epoch:join")) && !(inFront() && l.spec.epoch?.front && id === "epoch:front")) {
+      say(inSeam() ? "the seam is measured: only THEN·GAUSS and JOIN are knobs" : inFront() ? "the front is measured: only its speed (FRONT) is a knob" : "epochs are not part of a trial");
       return;
     }
     if (id === "epoch") {
@@ -332,7 +336,7 @@ export function createObservatory(hooks: Hooks): Observatory {
     }
     if (!l.spec.epoch) { say("press EPOCH first (it strikes at the scrub time)"); return; }
     if (id === "epoch:front") {
-      cycleFront(l);
+      if (trial) stepFront(l); else cycleFront(l);
       const f = l.spec.epoch.front;
       say(f ? `front from (${Math.round(f.x)},${Math.round(f.y)}) at ×${+(f.speed / l.spec.rootSpeed).toFixed(2)} root` : "no front: the change is simultaneous");
       wf.clear();

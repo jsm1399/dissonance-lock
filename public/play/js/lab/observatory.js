@@ -4,7 +4,7 @@ import { auditLine, echoLine, lawsLine } from "./lines.js";
 import { contour, sliceWavefront, wavefront } from "../core/strata/index.js";
 import { FONT, hsl, text } from "../game/render.js";
 import { LAWFUL } from "../core/laws/index.js";
-import { LAW_KEYS, SIZE, setEpoch, clearEpoch, cycleEpoch, cycleFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
+import { LAW_KEYS, SIZE, setEpoch, clearEpoch, cycleEpoch, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
 import { apparentDepth } from "./bulk.js";
 import { causalCone, spacetime } from "./spacetime.js";
 import { planesOf, rangeOf, setProbeOn, sliceOf } from "./slice.js";
@@ -80,6 +80,8 @@ export function createObservatory(hooks) {
             ...(trial && inSeam() && l.spec.epoch ? [
                 { id: "epoch:gauss", label: `THEN·${l.spec.epoch.post.gauss.toUpperCase()}`, brk: true, g: "laws" },
                 { id: "epoch:join", label: `JOIN·${l.spec.epoch.join.toUpperCase()}`, g: "laws" },
+            ] : trial && inFront() && l.spec.epoch?.front ? [
+                { id: "epoch:front", label: `FRONT·×${+(l.spec.epoch.front.speed / l.spec.rootSpeed).toFixed(2)}`, brk: true, g: "laws" },
             ] : trial ? [] : [
                 { id: "epoch", label: l.spec.epoch ? `EPOCH·t${Math.round(l.spec.epoch.t)}` : "EPOCH", brk: true, g: "laws" },
                 ...(l.spec.epoch ? [
@@ -273,6 +275,10 @@ export function createObservatory(hooks) {
                 say("the seam is data: LAWFUL would erase it");
                 return;
             }
+            if (inFront()) {
+                say("the front is data: LAWFUL would erase it");
+                return;
+            }
             resetLaws(l);
             wf.clear();
             say("laws restored: lawful");
@@ -357,9 +363,10 @@ export function createObservatory(hooks) {
         return res;
     }
     const inSeam = () => !custom && !!trial && TRIALS[trial.idx]?.id === "seam";
+    const inFront = () => !custom && !!trial && TRIALS[trial.idx]?.id === "front";
     function epochStep(l, id) {
-        if (trial && !(inSeam() && l.spec.epoch && (id === "epoch:gauss" || id === "epoch:join"))) {
-            say(inSeam() ? "the seam is measured: only THEN·GAUSS and JOIN are knobs" : "epochs are not part of a trial");
+        if (trial && !(inSeam() && l.spec.epoch && (id === "epoch:gauss" || id === "epoch:join")) && !(inFront() && l.spec.epoch?.front && id === "epoch:front")) {
+            say(inSeam() ? "the seam is measured: only THEN·GAUSS and JOIN are knobs" : inFront() ? "the front is measured: only its speed (FRONT) is a knob" : "epochs are not part of a trial");
             return;
         }
         if (id === "epoch") {
@@ -377,7 +384,10 @@ export function createObservatory(hooks) {
             return;
         }
         if (id === "epoch:front") {
-            cycleFront(l);
+            if (trial)
+                stepFront(l);
+            else
+                cycleFront(l);
             const f = l.spec.epoch.front;
             say(f ? `front from (${Math.round(f.x)},${Math.round(f.y)}) at ×${+(f.speed / l.spec.rootSpeed).toFixed(2)} root` : "no front: the change is simultaneous");
             wf.clear();

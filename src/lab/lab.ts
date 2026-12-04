@@ -810,6 +810,15 @@ export function cycleFront(lab: Lab): void {
   }
   rebuild(lab);
 }
+/** Trial use: advance a measured front to the next speed step, wrapping around (it is never removed, its origin never moves). */
+export function stepFront(lab: Lab): void {
+  const ep = lab.spec.epoch;
+  if (!ep?.front) return;
+  const root = lab.spec.rootSpeed;
+  const i = FRONT_STEPS.findIndex((m) => Math.abs(m * root - ep.front!.speed) < 1e-6 * root);
+  ep.front = { ...ep.front, speed: root * FRONT_STEPS[(i + 1) % FRONT_STEPS.length] };
+  rebuild(lab);
+}
 /** Move the front's origin to the probe (in the plane). */
 export function moveFront(lab: Lab): boolean {
   const ep = lab.spec.epoch;

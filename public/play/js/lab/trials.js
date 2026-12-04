@@ -1,4 +1,4 @@
-import { auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, triangulate, zetaFix } from "./lab.js";
+import { FRONT_STEPS, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, triangulate, zetaFix } from "./lab.js";
 import { LAWFUL, LOSS_STEPS, NOISE_STEPS, fluxPart, spreadExponent } from "../core/laws/index.js";
 import { hashSeed, rng } from "../game/rng.js";
 import { court, fastestEver } from "./court.js";
@@ -309,6 +309,14 @@ export const TRIALS = [
         world: (seed = 1) => seamWorld(seamOf(seed)),
         check: (lab, ctx) => seamCheck(lab, seamOf(ctx?.seed ?? 1)),
     },
+    {
+        id: "front", name: "The Front",
+        brief: "A law change spreads from a point at a measured speed, under a measured speed limit.",
+        briefFor: (seed) => frontBrief(frontOf(seed)),
+        t: 40,
+        world: (seed = 1) => frontWorld(frontOf(seed)),
+        check: (lab, ctx) => frontCheck(lab, frontOf(ctx?.seed ?? 1)),
+    },
 ];
 export const DESIGN_LOSS = [0.01, 0.03, 0.1];
 export const DESIGN_NOISE = [0.02, 0.06];
@@ -608,4 +616,47 @@ export function seamCheck(lab, s) {
     const j = court(lab);
     const bad = j.findings.filter((x) => x.verdict === "violated").map((x) => x.id.toUpperCase());
     return { ok: j.clean, status: j.clean ? `✓ court: D${s.a}→D${s.b} at t ${s.t} is a consistent seam` : `✗ ${bad.join(" + ")} broken · need none` };
+}
+export function frontOf(seed) {
+    const r = rng(hashSeed("front", seed));
+    const a = 2 + Math.floor(r() * 3);
+    const others = [2, 3, 4, 5].filter((d) => d !== a);
+    const b = others[Math.floor(r() * others.length)];
+    const t = 30 + 10 * Math.floor(r() * 8);
+    const x = 15 + Math.floor(r() * 71), y = 15 + Math.floor(r() * 71);
+    const limit = [1, 2, 4][Math.floor(r() * 3)];
+    const under = FRONT_STEPS.filter((m) => m <= limit && (limit === 4 ? m >= 1 : true));
+    const vmin = under[Math.floor(r() * under.length)];
+    const over = FRONT_STEPS.filter((m) => m > limit);
+    const v0 = over[Math.floor(r() * over.length)];
+    return { a, b, t, x, y, limit, vmin, v0 };
+}
+export function frontWorld(f) {
+    return {
+        v: 1, rootSpeed: 6, domains: [],
+        emitters: [em({ id: "E", pos: [20, 50], period: 4, hue: 190 }), em({ id: "F", pos: [78, 30], period: 5.5, phase: 1.2, hue: 40 })],
+        laws: { ...LAWFUL, dim: f.a, limit: f.limit },
+        epoch: { t: f.t, join: "energy", post: fluxPart({ ...LAWFUL, dim: f.b }), front: { x: f.x, y: f.y, speed: 6 * f.v0 } },
+    };
+}
+export const frontBrief = (f) => `Measured: D${f.a}→D${f.b} spreads from (${f.x},${f.y}) at t ${f.t}; limit ×${f.limit}; the front was clocked at least ×${f.vmin}. Only FRONT is a knob. Make the COURT (A) clean.`;
+/** Everything measured stays; the front must keep at least the clocked speed; then only the Court decides. */
+export function frontCheck(lab, f) {
+    const ep = lab.spec.epoch;
+    if (!ep)
+        return { ok: false, status: "the change is gone: it was measured, keep it" };
+    const base = lawsOf(lab.spec);
+    if (base.dim !== f.a || ep.post.dim !== f.b || Math.round(ep.t) !== f.t || ep.join !== "energy" || base.limit !== f.limit) {
+        return { ok: false, status: `the measurement changed: D${f.a}→D${f.b} at t ${f.t}, limit ×${f.limit} must stay` };
+    }
+    if (!ep.front)
+        return { ok: false, status: `the front is gone: it was clocked at least ×${f.vmin}` };
+    if (Math.abs(ep.front.x - f.x) > 0.05 || Math.abs(ep.front.y - f.y) > 0.05)
+        return { ok: false, status: `the origin (${f.x},${f.y}) was measured: keep it` };
+    const mult = ep.front.speed / lab.spec.rootSpeed;
+    if (mult < f.vmin * (1 - 1e-9))
+        return { ok: false, status: `✗ front ×${+mult.toFixed(2)} is slower than the clocked ×${f.vmin}` };
+    const j = court(lab);
+    const bad = j.findings.filter((x) => x.verdict === "violated").map((x) => x.id.toUpperCase());
+    return { ok: j.clean, status: j.clean ? `✓ court: front ×${+mult.toFixed(2)} sits between ×${f.vmin} and the limit ×${f.limit}` : `✗ ${bad.join(" + ")} broken · need none` };
 }
