@@ -27,7 +27,19 @@ export interface FluxLaws {
   noisePow?: number;
 }
 
-export interface EpochDef { t: number; join: Join; post: FluxLaws }
+/**
+ * A FINITE-SPEED FRONT: the change starts at the point (x, y) (in the plane, hidden coordinates 0) at root time t and
+ * spreads outward at `speed` (root length per root time); a point at distance d changes at t + d/speed. Absent = the
+ * change is simultaneous in the root frame (the v1.42 claim). A pulse meets the front wherever its own arrival time
+ * at a chord point equals that point's change time, so one pulse can cross the front zero, one or several times.
+ */
+export interface EpochFront { x: number; y: number; speed: number }
+
+export interface EpochDef { t: number; join: Join; post: FluxLaws; front?: EpochFront }
+
+export const FRONT_COORD_MAX = 100;
+export const FRONT_SPEED_MIN = 0.1;
+export const FRONT_SPEED_MAX = 1000;
 
 export const EPOCH_TMIN = 5;
 export const EPOCH_TMAX = 240;
@@ -56,6 +68,8 @@ export interface EpochNote {
   after: number;
   /** (after - before) / emitted: energy created (+) or destroyed (-) at the join itself */
   jump: number;
+  /** how many times the pulse crossed the change (finite front only; absent = once) */
+  crossings?: number;
 }
 
 export interface EpochAudit extends RayAudit { epoch?: EpochNote }
@@ -144,6 +158,82 @@ export function auditEpoch(
 }
 
 /**
+ * Audit one pulse whose chord crossed the change at the radii `cuts` (ascending, 0 < c < r). It starts in the new
+ * regime if `startsNew`, and every cut switches regime (old <-> new) with the JOIN rule applied at that radius.
+ * With one cut and startsNew = false this is exactly `auditEpoch`.
+ */
+export function auditCuts(
+  before: Laws, after: Laws, join: Join, startsNew: boolean, cuts: readonly number[],
+  segments: readonly Segment[], wells: ReadonlySet<string>, emitted: number, r: number,
+): EpochAudit {
+  const pts = cuts.filter((c) => c > 0 && c < r).sort((a, b) => a - b);
+  let inNew = startsNew;
+  const absorbed: Record<string, number> = {}, noiseBy: Record<string, number> = {};
+  let e = emitted, fid = 1, s0 = 0, rest: readonly Segment[] = segments;
+  let laws = inNew ? after : before;
+  let flux = fluxDensity(laws, emitted, 0);
+  let jump = 0, first: { rc: number; before: number; after: number } | null = null;
+  const leg = (to: number): void => {
+    const [a, b] = splitSegments(rest, to - s0);
+    const w = walk(laws, a, wells, e, fid, absorbed, noiseBy);
+    const survive = e > 0 ? w.e / e : 0;
+    flux = flux * (fluxDensity(laws, 1, to) / fluxDensity(laws, 1, s0)) * survive;
+    e = w.e; fid = w.fid; rest = b; s0 = to;
+  };
+  for (const c of pts) {
+    leg(c);
+    const next = inNew ? before : after;
+    const shellA = shellEnergy(laws, flux, c);
+    const fluxNew = join === "flux" ? flux : shellA / shellEnergy(next, 1, c);
+    const shellB = shellEnergy(next, fluxNew, c);
+    jump += emitted > 0 ? (shellB - shellA) / emitted : 0;
+    if (!first) first = { rc: c, before: shellA, after: shellB };
+    flux = fluxNew; laws = next; inNew = !inNew;
+  }
+  leg(r);
+  const delivered = shellEnergy(laws, flux, r);
+  const absorbedTotal = emitted - e;
+  const residual = delivered + absorbedTotal - emitted;
+  const rel = emitted > 0 ? residual / emitted : 0;
+  return {
+    r, emitted, delivered, absorbed, absorbedTotal, residual, relResidual: rel,
+    verdict: Math.abs(rel) <= TOL ? "conserved" : rel > 0 ? "created" : "destroyed",
+    intensity: flux, fidelity: fid, noiseBy,
+    ...(first ? { epoch: { rc: first.rc, join, before: first.before, after: first.after, jump, crossings: pts.length } } : {}),
+  };
+}
+
+/**
+ * Where a pulse's chord meets a finite front. `trace` is the pulse's (chord distance, root time) per march step; a chord
+ * point at distance s changes at T + |p(s) - origin| / speed. The pulse is in the OLD regime at s while it gets there
+ * first. Returns the crossing radii (linear between steps) and whether the pulse starts in the new regime.
+ */
+export function frontCuts(
+  trace: readonly (readonly [number, number])[], from: readonly number[], to: readonly number[], T: number, f: EpochFront,
+): { cuts: number[]; startsNew: boolean } {
+  const D = Math.hypot(...from.map((v, i) => v - (to[i] ?? 0)));
+  if (trace.length === 0) return { cuts: [], startsNew: false };
+  const dir = from.map((v, i) => ((to[i] ?? 0) - v) / (D || 1));
+  const g = (s: number, t: number): number => {
+    let d2 = 0;
+    for (let i = 0; i < from.length; i++) { const o = i === 0 ? f.x : i === 1 ? f.y : 0, q = from[i] + dir[i] * s - o; d2 += q * q; }
+    return t - (T + Math.sqrt(d2) / f.speed);
+  };
+  const cuts: number[] = [];
+  let prev = g(trace[0][0], trace[0][1]);
+  const startsNew = prev >= 0;
+  for (let k = 1; k < trace.length; k++) {
+    const cur = g(trace[k][0], trace[k][1]);
+    if ((prev >= 0) !== (cur >= 0)) {
+      const a = trace[k - 1][0], b = trace[k][0];
+      cuts.push(a + ((b - a) * prev) / (prev - cur));
+    }
+    prev = cur;
+  }
+  return { cuts, startsNew };
+}
+
+/**
  * The join alone, with no path or absorption: a shell of radius rc carrying `emitted` energy under the old laws,
  * handed to the new ones. jump = relative energy created (+) or destroyed (-) at that instant. This is what the
  * Court sweeps: it depends only on the two lawbooks, the join rule and the radius.
@@ -162,5 +252,13 @@ export function validateEpoch(ep: EpochDef): string[] {
   if (!fin(ep.t) || ep.t < EPOCH_TMIN || ep.t > EPOCH_TMAX) e.push(`epoch time must be in [${EPOCH_TMIN},${EPOCH_TMAX}]`);
   if (ep.join !== "flux" && ep.join !== "energy") e.push("epoch join must be flux|energy");
   if (!ep.post || typeof ep.post !== "object") return [...e, "epoch needs a post-change lawbook"];
+  if (ep.front !== undefined) {
+    const f = ep.front;
+    if (!f || typeof f !== "object") e.push("bad epoch front");
+    else {
+      if (!fin(f.x) || !fin(f.y) || f.x < 0 || f.y < 0 || f.x > FRONT_COORD_MAX || f.y > FRONT_COORD_MAX) e.push(`epoch front origin must be inside [0,${FRONT_COORD_MAX}]`);
+      if (!fin(f.speed) || f.speed < FRONT_SPEED_MIN || f.speed > FRONT_SPEED_MAX) e.push(`epoch front speed must be in [${FRONT_SPEED_MIN},${FRONT_SPEED_MAX}]`);
+    }
+  }
   return e;
 }

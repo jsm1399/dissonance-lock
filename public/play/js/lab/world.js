@@ -171,10 +171,11 @@ function parseEpoch(raw) {
         return null;
     const e = raw;
     const p = e.post;
+    const fr = e.front === undefined ? {} : { front: e.front && typeof e.front === "object" ? { x: e.front.x, y: e.front.y, speed: e.front.speed } : e.front };
     if (!p || typeof p !== "object")
-        return { t: e.t, join: e.join, post: undefined };
+        return { t: e.t, join: e.join, post: undefined, ...fr };
     return {
-        t: e.t, join: e.join,
+        t: e.t, join: e.join, ...fr,
         post: {
             dim: p.dim, loss: p.loss, noise: p.noise, gauss: p.gauss,
             ...(p.spread === undefined ? {} : { spread: p.spread }),
@@ -263,7 +264,7 @@ export function roundWorld(spec) {
             ...(e.zeta !== undefined ? { zeta: r2(e.zeta) } : {}),
             ...(e.fb ? { fb: { from: e.fb.from, delay: r2(e.fb.delay), gain: r2(e.fb.gain) } } : {}),
         })),
-        ...(spec.epoch ? { epoch: { t: r2(spec.epoch.t), join: spec.epoch.join, post: roundPost(spec.epoch.post) } } : {}),
+        ...(spec.epoch ? { epoch: { t: r2(spec.epoch.t), join: spec.epoch.join, post: roundPost(spec.epoch.post), ...(spec.epoch.front ? { front: { x: r2(spec.epoch.front.x), y: r2(spec.epoch.front.y), speed: r2(spec.epoch.front.speed) } } : {}) } } : {}),
         ...(spec.bulk ? { bulk: true } : {}),
         ...(spec.bulk && spec.bulk2 ? { bulk2: true } : {}),
         ...(spec.cuts && spec.cuts.length > 0 ? { cuts: spec.cuts.map((c) => ({ emitter: c.emitter, k: c.k })) } : {}),

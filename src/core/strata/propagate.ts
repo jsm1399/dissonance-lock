@@ -3,10 +3,10 @@ import type { Vec } from "./vec.js";
 import { vadd, vsub, vscale, vdist, vaxpy } from "./vec.js";
 
 export interface Site { domain: string; pos: Vec }
-export interface MarchOptions { maxStep?: number; minStep?: number; maxSteps?: number }
+export interface MarchOptions { maxStep?: number; minStep?: number; maxSteps?: number; /** also record the (chord distance, root time) of every step */ trace?: boolean }
 /** A stretch of the chord spent inside one domain (root length units). Consecutive, in march order. */
 export interface Segment { domain: string; length: number }
-export interface Arrival { rootTime: number; localTime: number; crossed: string[]; steps: number; segments: Segment[] }
+export interface Arrival { rootTime: number; localTime: number; crossed: string[]; steps: number; segments: Segment[]; /** (chord distance, root time) per step, from (0, emission) to (D, arrival); only with opts.trace */ trace?: [number, number][] }
 
 /**
  * Straight-chord causal march. Adaptive: steps bisect at domain boundaries (error <= minStep),
@@ -29,6 +29,7 @@ export function march(
 
   const crossed: string[] = [tree.domainAt(a).id];
   const segments: Segment[] = [];
+  const trace: [number, number][] | undefined = opts.trace ? [[0, t]] : undefined;
   let s = 0, h = maxStep, steps = 0;
 
   while (D - s > 1e-12 * D) {
@@ -42,13 +43,14 @@ export function march(
     t += ds / vm;
     s += ds;
     h = maxStep;
+    if (trace) trace.push([s, t]);
     const lastSeg = segments[segments.length - 1];
     if (lastSeg && lastSeg.domain === d0.id) lastSeg.length += ds;
     else segments.push({ domain: d0.id, length: ds });
     const id = tree.domainAt(at(s)).id;
     if (crossed[crossed.length - 1] !== id) crossed.push(id);
   }
-  return { rootTime: t, localTime: tree.toLocalTime(to.domain, t), crossed, steps, segments };
+  return { rootTime: t, localTime: tree.toLocalTime(to.domain, t), crossed, steps, segments, ...(trace ? { trace } : {}) };
 }
 
 /**

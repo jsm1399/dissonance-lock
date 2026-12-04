@@ -1,6 +1,6 @@
 import { reach, FB_BASE, analyzeFeedback, arrivalField, countInversions, calibrateBeacon, fermatField, lagSpread, locateND, locateSource, march, runFeedback, sampleField, zeroCountUpTo, zetaZero } from "../core/strata/index.js";
 import type { Arrival, ArrivalField, BeaconFix, LocateFix, FbAudit, FbEdge, FbNode, FbPulse, FbResult, FbSeed, StrataTree, Vec } from "../core/strata/index.js";
-import { DIM_MAX, DIM_MIN, EPOCH_TMIN, LAWFUL, auditEpoch, fluxPart, LOSS_STEPS, NOISE_STEPS, NOISEPOW_STEPS, SPREAD_STEPS, LOSSPOW_STEPS, LIMIT_STEPS, auditRay, consistentLaws, fitAbsorption, fitDelay, fitNoisePow } from "../core/laws/index.js";
+import { DIM_MAX, DIM_MIN, EPOCH_TMIN, LAWFUL, auditCuts, auditEpoch, frontCuts, fluxPart, LOSS_STEPS, NOISE_STEPS, NOISEPOW_STEPS, SPREAD_STEPS, LOSSPOW_STEPS, LIMIT_STEPS, auditRay, consistentLaws, fitAbsorption, fitDelay, fitNoisePow } from "../core/laws/index.js";
 import type { DelayFit, EpochAudit, LawGuess, Laws, SpreadFit } from "../core/laws/index.js";
 import { LIMITS, buildTree, defaultWorld, hiddenAxes, lawsAfter, lawsOf, wellIds } from "./world.js";
 import { isLawful } from "../core/laws/index.js";
@@ -793,10 +793,47 @@ export function cycleEpoch(lab: Lab, what: "dim" | "gauss" | "join"): void {
   rebuild(lab);
 }
 
+/** Front speeds, as multiples of the root echo speed. Past the last one the front is removed (simultaneous change again). */
+export const FRONT_STEPS = [0.5, 1, 2, 4, 8];
+
+/** FRONT: OFF -> the change starts at the probe and spreads at x0.5 root speed -> x1 -> x2 -> x4 -> x8 -> OFF (simultaneous again). */
+export function cycleFront(lab: Lab): void {
+  const ep = lab.spec.epoch;
+  if (!ep) return;
+  const root = lab.spec.rootSpeed;
+  if (!ep.front) ep.front = { x: Math.round(lab.probe[0] * 10) / 10, y: Math.round(lab.probe[1] * 10) / 10, speed: root * FRONT_STEPS[0] };
+  else {
+    const i = FRONT_STEPS.findIndex((m) => Math.abs(m * root - ep.front!.speed) < 1e-6 * root);
+    if (i < 0) ep.front = { ...ep.front, speed: root * FRONT_STEPS[0] };
+    else if (i + 1 >= FRONT_STEPS.length) delete ep.front;
+    else ep.front = { ...ep.front, speed: root * FRONT_STEPS[i + 1] };
+  }
+  rebuild(lab);
+}
+/** Move the front's origin to the probe (in the plane). */
+export function moveFront(lab: Lab): boolean {
+  const ep = lab.spec.epoch;
+  if (!ep?.front) return false;
+  ep.front = { ...ep.front, x: Math.round(lab.probe[0] * 10) / 10, y: Math.round(lab.probe[1] * 10) / 10 };
+  rebuild(lab);
+  return true;
+}
+
 export function resetLaws(lab: Lab): void {
   delete lab.spec.epoch;
   lab.spec.laws = { ...LAWFUL };
   rebuild(lab);
+}
+
+const traceCache = new WeakMap<Lab, { key: string; arr: Arrival }>();
+/** A march with its per-step trace, cached for the current revision, probe and pulse (one entry per lab: it is read every frame). */
+function tracedRay(lab: Lab, em: Emission): Arrival {
+  const key = `${lab.rev}|${probeSite(lab).join(",")}|${em.emitter}|${em.k}`;
+  const hit = traceCache.get(lab);
+  if (hit && hit.key === key) return hit.arr;
+  const arr = march(lab.tree, { domain: em.domain, pos: em.pos }, em.launchLocal, { domain: "root", pos: probeSite(lab) }, { ...MARCH, trace: true });
+  traceCache.set(lab, { key, arr });
+  return arr;
 }
 
 /** Conservation audit of the latest emission of an emitter (default: selected, else first) along the chord to the probe. */
@@ -811,6 +848,12 @@ export function auditEmitter(lab: Lab, emitterId?: string): { emitter: string; a
   const r = dist(from, probeSite(lab));
   const to = probeSite(lab);
   const ep = lab.spec.epoch;
+  if (ep?.front) {
+    // a finite front: the pulse's own clock against each chord point's change time decides the regimes it lived in
+    const tr = tracedRay(lab, em);
+    const { cuts, startsNew } = frontCuts(tr.trace ?? [], from, to, ep.t, ep.front);
+    return { emitter: e.id, audit: auditCuts(lawsOf(lab.spec), lawsAfter(lab.spec), ep.join, startsNew, cuts, tr.segments, wellIds(lab.spec), ENERGY, r) };
+  }
   if (ep && em.launchRoot < ep.t) {
     // the shell's reach at the change decides which regime each stretch of the chord lived under
     const dir = from.map((v, i) => ((to[i] ?? 0) - v) / (r || 1));

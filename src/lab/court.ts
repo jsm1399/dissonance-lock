@@ -160,14 +160,24 @@ export function fastestEver(lab: Lab): { id: string; v: number } {
 function medium(lab: Lab, t: number): Finding {
   const { lo, hi, root } = speedRange(lab, t);
   const limit = lawsOf(lab.spec).limit;
+  const fr = lab.spec.epoch?.front;
+  let frontNote = "";
+  if (fr) {
+    // a law change that spreads must not outrun the world's own speed ceiling: the declared LIMIT, else the fastest signal it carries
+    const fast0 = fastestEver(lab), ceil = limit !== undefined ? limit * root : fast0.v;
+    if (fr.speed > ceil * (1 + 1e-9)) {
+      return { id: "medium", verdict: "violated", line: `✗ EPOCH front runs ×${(fr.speed / root).toFixed(2)} of root: faster than ${limit !== undefined ? `the limit ×${limit}` : `any signal (fastest ×${(fast0.v / root).toFixed(2)})`}` };
+    }
+    frontNote = ` · EPOCH front ×${(fr.speed / root).toFixed(2)} within the ceiling`;
+  }
   if (limit !== undefined) {
     const fast = fastestEver(lab);
     if (fast.v > limit * root * (1 + 1e-9)) {
       return { id: "medium", verdict: "violated", line: `✗ ${fast.id} carries signals ×${(fast.v / root).toFixed(2)} of root: over the limit ×${limit}` };
     }
   }
-  if (hi - lo <= 1e-9 * root) return { id: "medium", verdict: "holds", line: "✓ one signal speed: order cannot scramble" };
-  return { id: "medium", verdict: "permits", line: `△ signals ×${(lo / root).toFixed(2)}–×${(hi / root).toFixed(2)} of root: order can scramble${limit !== undefined ? ` · limit ×${limit} respected` : ""}` };
+  if (hi - lo <= 1e-9 * root) return { id: "medium", verdict: "holds", line: `✓ one signal speed: order cannot scramble${frontNote}` };
+  return { id: "medium", verdict: "permits", line: `△ signals ×${(lo / root).toFixed(2)}–×${(hi / root).toFixed(2)} of root: order can scramble${limit !== undefined ? ` · limit ×${limit} respected` : ""}${frontNote}` };
 }
 
 const PROBES: [number, number][] = [[12, 12], [88, 12], [50, 50], [12, 88], [88, 88]];

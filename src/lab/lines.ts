@@ -39,7 +39,7 @@ export function echoLine(lf: LawFitResult, narrow: boolean): string {
 /** The energy-audit line: what the emitter's latest pulse delivers along the chord to the probe, and whether the laws balance. */
 export function auditLine(emitter: string, a: RayAudit, narrow: boolean): string {
   const pct = (a.relResidual * 100).toFixed(1);
-  const ep = a.epoch ? ` · epoch r${a.epoch.rc.toFixed(0)} ${a.epoch.join} ${a.epoch.jump === 0 ? "±0" : `${a.epoch.jump > 0 ? "+" : ""}${(a.epoch.jump * 100).toFixed(0)}%`}` : "";
+  const ep = a.epoch ? ` · epoch r${a.epoch.rc.toFixed(0)} ${a.epoch.join} ${a.epoch.jump === 0 ? "±0" : `${a.epoch.jump > 0 ? "+" : ""}${(a.epoch.jump * 100).toFixed(0)}%`}${a.epoch.crossings && a.epoch.crossings > 1 ? ` ×${a.epoch.crossings}` : ""}` : "";
   if (narrow) {
     const p0 = (a.relResidual * 100).toFixed(0);
     const v = a.verdict === "conserved" ? "✓ energy" : a.verdict === "created" ? `✗ CREATED +${p0}%` : `✗ DESTROYED ${p0}%`;

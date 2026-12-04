@@ -199,9 +199,10 @@ function parseEpoch(raw: unknown): EpochDef | null {
   if (!raw || typeof raw !== "object") return null;
   const e = raw as Partial<EpochDef> & { post?: Partial<EpochDef["post"]> };
   const p = e.post;
-  if (!p || typeof p !== "object") return { t: e.t as number, join: e.join as EpochDef["join"], post: undefined as never };
+  const fr = e.front === undefined ? {} : { front: e.front && typeof e.front === "object" ? { x: (e.front as { x: number }).x, y: (e.front as { y: number }).y, speed: (e.front as { speed: number }).speed } : (e.front as never) };
+  if (!p || typeof p !== "object") return { t: e.t as number, join: e.join as EpochDef["join"], post: undefined as never, ...fr };
   return {
-    t: e.t as number, join: e.join as EpochDef["join"],
+    t: e.t as number, join: e.join as EpochDef["join"], ...fr,
     post: {
       dim: p.dim as number, loss: p.loss as number, noise: p.noise as number, gauss: p.gauss as EpochDef["post"]["gauss"],
       ...(p.spread === undefined ? {} : { spread: p.spread }),
@@ -289,7 +290,7 @@ export function roundWorld(spec: WorldSpec): WorldSpec {
       ...(e.zeta !== undefined ? { zeta: r2(e.zeta) } : {}),
       ...(e.fb ? { fb: { from: e.fb.from, delay: r2(e.fb.delay), gain: r2(e.fb.gain) } } : {}),
     })),
-    ...(spec.epoch ? { epoch: { t: r2(spec.epoch.t), join: spec.epoch.join, post: roundPost(spec.epoch.post) } } : {}),
+    ...(spec.epoch ? { epoch: { t: r2(spec.epoch.t), join: spec.epoch.join, post: roundPost(spec.epoch.post), ...(spec.epoch.front ? { front: { x: r2(spec.epoch.front.x), y: r2(spec.epoch.front.y), speed: r2(spec.epoch.front.speed) } } : {}) } } : {}),
     ...(spec.bulk ? { bulk: true as const } : {}),
     ...(spec.bulk && spec.bulk2 ? { bulk2: true as const } : {}),
     ...(spec.cuts && spec.cuts.length > 0 ? { cuts: spec.cuts.map((c) => ({ emitter: c.emitter, k: c.k })) } : {}),

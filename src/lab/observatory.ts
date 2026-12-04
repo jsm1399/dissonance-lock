@@ -7,7 +7,7 @@ import { FONT, hsl, text } from "../game/render.js";
 import { LAWFUL } from "../core/laws/index.js";
 import type { Laws } from "../core/laws/index.js";
 import {
-  LAW_KEYS, SIZE, setEpoch, clearEpoch, cycleEpoch, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo,
+  LAW_KEYS, SIZE, setEpoch, clearEpoch, cycleEpoch, cycleFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo,
   fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws,
 } from "./lab.js";
 import type { LawKey, Lab, Sel, Tool } from "./lab.js";
@@ -149,6 +149,8 @@ export function createObservatory(hooks: Hooks): Observatory {
           { id: "epoch:dim", label: `THEN·DIM·${l.spec.epoch.post.dim}`, g: "laws" },
           { id: "epoch:gauss", label: `THEN·${l.spec.epoch.post.gauss.toUpperCase()}`, g: "laws" },
           { id: "epoch:join", label: `JOIN·${l.spec.epoch.join.toUpperCase()}`, g: "laws" },
+          { id: "epoch:front", label: l.spec.epoch.front ? `FRONT·×${+(l.spec.epoch.front.speed / l.spec.rootSpeed).toFixed(2)}` : "FRONT", g: "laws" },
+          ...(l.spec.epoch.front ? [{ id: "epoch:origin", label: "ORIGIN", g: "laws" }] : []),
         ] : []),
       ]),
     ];
@@ -329,6 +331,17 @@ export function createObservatory(hooks: Hooks): Observatory {
       return;
     }
     if (!l.spec.epoch) { say("press EPOCH first (it strikes at the scrub time)"); return; }
+    if (id === "epoch:front") {
+      cycleFront(l);
+      const f = l.spec.epoch.front;
+      say(f ? `front from (${Math.round(f.x)},${Math.round(f.y)}) at ×${+(f.speed / l.spec.rootSpeed).toFixed(2)} root` : "no front: the change is simultaneous");
+      wf.clear();
+      return;
+    }
+    if (id === "epoch:origin") {
+      say(moveFront(l) ? `front origin → probe (${Math.round(l.probe[0])},${Math.round(l.probe[1])})` : "press FRONT first");
+      return;
+    }
     cycleEpoch(l, id.slice(6) as "dim" | "gauss" | "join");
     const ep = l.spec.epoch;
     say(id === "epoch:dim" ? `after the epoch: D${ep.post.dim}` : id === "epoch:gauss" ? `after the epoch: ${ep.post.gauss}` : `join: ${ep.join}-continuous`);
@@ -437,6 +450,20 @@ export function createObservatory(hooks: Hooks): Observatory {
       c.setLineDash([4, 4]); c.stroke(); c.setLineDash([]);
       text(c, d.shear ? `${d.id} ·shear` : `${d.id} ×${rate.toFixed(2)}${def && def.changes.length ? " ⟲" : ""}`, cx, cy - r - 7, 10,
         d.shear ? "rgba(190,150,255,0.9)" : "rgba(130,230,255,0.9)", "center");
+    }
+    // the epoch front: the origin, and the ring beyond which the new laws already rule
+    const fr = l.spec.epoch?.front;
+    if (l.spec.epoch && fr) {
+      const fx = X(fr.x), fy = Y(fr.y), age = l.t - l.spec.epoch.t, rr = age > 0 ? fr.speed * age * s : 0;
+      c.strokeStyle = "rgba(255,180,84,0.9)";
+      c.beginPath(); c.arc(fx, fy, 2 * s, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.moveTo(fx - 3 * s, fy); c.lineTo(fx + 3 * s, fy); c.moveTo(fx, fy - 3 * s); c.lineTo(fx, fy + 3 * s); c.stroke();
+      if (rr > 0) {
+        c.fillStyle = "rgba(255,180,84,0.06)";
+        c.beginPath(); c.arc(fx, fy, rr, 0, Math.PI * 2); c.fill();
+        c.setLineDash([6, 4]); c.beginPath(); c.arc(fx, fy, rr, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
+      }
+      text(c, `Δ t${Math.round(l.spec.epoch.t)}`, fx, fy + 5 * s, 10, "rgba(255,200,120,0.95)", "center", "700");
     }
     // wavefronts
     const used = new Set<string>();

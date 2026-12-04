@@ -16,6 +16,7 @@ export function march(tree, from, tEmitLocal, to, opts = {}) {
     const maxSteps = opts.maxSteps ?? 1_000_000;
     const crossed = [tree.domainAt(a).id];
     const segments = [];
+    const trace = opts.trace ? [[0, t]] : undefined;
     let s = 0, h = maxStep, steps = 0;
     while (D - s > 1e-12 * D) {
         if (++steps > maxSteps)
@@ -32,6 +33,8 @@ export function march(tree, from, tEmitLocal, to, opts = {}) {
         t += ds / vm;
         s += ds;
         h = maxStep;
+        if (trace)
+            trace.push([s, t]);
         const lastSeg = segments[segments.length - 1];
         if (lastSeg && lastSeg.domain === d0.id)
             lastSeg.length += ds;
@@ -41,7 +44,7 @@ export function march(tree, from, tEmitLocal, to, opts = {}) {
         if (crossed[crossed.length - 1] !== id)
             crossed.push(id);
     }
-    return { rootTime: t, localTime: tree.toLocalTime(to.domain, t), crossed, steps, segments };
+    return { rootTime: t, localTime: tree.toLocalTime(to.domain, t), crossed, steps, segments, ...(trace ? { trace } : {}) };
 }
 /**
  * Distance a wavefront has reached along unit root-direction `dir` by root time tNow,
