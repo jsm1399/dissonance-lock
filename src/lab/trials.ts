@@ -1,5 +1,5 @@
 import { FRONT_STEPS, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, triangulate, zetaFix } from "./lab.js";
-import { LAWFUL, LOSS_STEPS, NOISE_STEPS, fluxPart, spreadExponent } from "../core/laws/index.js";
+import { LAWFUL, LOSSPOW_STEPS, LOSS_STEPS, NOISE_STEPS, fluxPart, spreadExponent } from "../core/laws/index.js";
 import type { Join, Laws } from "../core/laws/index.js";
 import { hashSeed, rng } from "../game/rng.js";
 import { court, fastestEver } from "./court.js";
@@ -16,7 +16,7 @@ export interface TrialState { ok: boolean; status: string }
 
 /** Per-attempt context from the Observatory: the player's current guess when the world's laws are hidden. */
 /** The post-change regime the player proposes in an "unknown aftermath" trial (THEN·DIM, THEN·GAUSS, JOIN). */
-export interface PostGuess { dim: number; gauss: Laws["gauss"]; join: Join; /** absorption of the new regime (Trial 23 only) */ loss?: number }
+export interface PostGuess { dim: number; gauss: Laws["gauss"]; join: Join; /** absorption of the new regime (Trials 23, 24) */ loss?: number; /** information loss per unit length in wells after the change (Trial 24) */ noise?: number; /** length exponent of the new regime's absorption (1 = additive; Trial 25) */ lossPow?: number; /** length exponent of its information loss (Trial 25) */ noisePow?: number }
 
 export interface TrialCtx { guess: Laws | null; /** attempt seed, for seeded trials */ seed?: number; /** post-change guess (Trial 22) */ post?: PostGuess | null }
 
@@ -359,6 +359,24 @@ export const TRIALS: Trial[] = [
     world: (seed = 1) => coldWorld(coldOf(seed)),
     thenHidden: (seed) => coldHidden(coldOf(seed)),
     check: (lab, ctx) => coldCheck(lab, coldOf(ctx?.seed ?? 1), ctx?.post ?? null),
+  },
+  {
+    id: "hushed", name: "The Hushed Aftermath",
+    brief: "The laws changed at a set time; the new regime may absorb and may scramble information in the well. Read THEN and AUDIT, then set all five knobs.",
+    briefFor: (seed) => hushedBrief(hushedOf(seed)),
+    t: 30,
+    world: (seed = 1) => hushedWorld(hushedOf(seed)),
+    thenHidden: (seed) => hushedHidden(hushedOf(seed)),
+    check: (lab, ctx) => hushedCheck(lab, hushedOf(ctx?.seed ?? 1), ctx?.post ?? null),
+  },
+  {
+    id: "long", name: "The Long Aftermath",
+    brief: "The laws changed at a set time; the new regime may absorb and fade non-additively. Read THEN and AUDIT, then set all seven knobs.",
+    briefFor: (seed) => longBrief(longOf(seed)),
+    t: 30,
+    world: (seed = 1) => longWorld(longOf(seed)),
+    thenHidden: (seed) => longHidden(longOf(seed)),
+    check: (lab, ctx) => longCheck(lab, longOf(ctx?.seed ?? 1), ctx?.post ?? null),
   },
 ];
 
@@ -807,5 +825,111 @@ export function coldCheck(lab: Lab, s: Cold, guess: PostGuess | null): TrialStat
   const tag = `D${g.dim}·${g.gauss}·loss ${loss}·${g.join} join`;
   const truth = coldHidden(s);
   const ok = g.dim === truth.dim && g.gauss === truth.gauss && g.join === truth.join && Math.abs(loss - s.loss) < 1e-9;
+  return { ok, status: ok ? `✓ ${tag}: the aftermath reads exactly so` : `✗ guess ${tag} · measure, then set the knobs` };
+}
+
+/**
+ * Trial 24 "The Hushed Aftermath": the Cold Aftermath plus a fifth hidden number, the information loss per unit length inside the
+ * shear well AFTER the change (NOISE 0, 0.02 or 0.06). The world adds one well `w` on the chord east of E, so pulses cross it and the
+ * fidelity they keep is measurable; the THEN line reports it (`fades x/len`) next to the flux exponent and the absorption of the new
+ * regime. With AUDIT (Gauss law, join) all five hidden numbers are measurable. Own hash stream "hushed". Honest scope: the new
+ * regime's absorption and fade are additive (ABSORB, FADE exponents stay at 1); the knob THEN·NOISE turns the guess.
+ */
+export interface Hushed extends Cold { noise: number }
+
+export function hushedOf(seed: number): Hushed {
+  const r = rng(hashSeed("hushed", seed));
+  const a = 2 + Math.floor(r() * 3);
+  const others = [2, 3, 4, 5].filter((d) => d !== a);
+  const b = others[Math.floor(r() * others.length)];
+  const t = 4 * (8 + Math.floor(r() * 16)) + 2;
+  const g = r();
+  const join: Join = r() < 0.5 ? "flux" : "energy";
+  const loss = LOSS_STEPS[Math.floor(r() * LOSS_STEPS.length)];
+  const noise = NOISE_STEPS[Math.floor(r() * NOISE_STEPS.length)];
+  return { a, b, t, gauss: g < 0.34 ? "holds" : g < 0.67 ? "leaky" : "runaway", join, loss, noise };
+}
+
+export function hushedWorld(s: Hushed): WorldSpec {
+  const w = coldWorld(s);
+  return {
+    ...w,
+    domains: [...w.domains, { id: "w", parent: "root", origin: [46, 50], scale: 1, extent: 14, echoSpeed: 6, rate: 1, shearMin: 0.5, changes: [] }],
+    epoch: { t: s.t, join: s.join, post: fluxPart({ ...LAWFUL, dim: s.b, gauss: s.gauss, loss: s.loss, noise: s.noise }) },
+  };
+}
+
+export const hushedHidden = (s: Hushed): PostGuess => ({ ...coldHidden(s), noise: s.noise });
+export const hushedStart = (a: number): PostGuess => ({ ...coldStart(a), noise: 0 });
+
+export const hushedBrief = (s: Hushed): string =>
+  `D${s.a} until t ${s.t}; the law after it is unknown: it may absorb and fade. Read THEN and AUDIT. Set THEN·DIM, ·GAUSS, ·LOSS, ·NOISE, JOIN.`;
+
+export function hushedCheck(lab: Lab, s: Hushed, guess: PostGuess | null): TrialState {
+  const ep = lab.spec.epoch;
+  if (!ep || lawsOf(lab.spec).dim !== s.a || Math.round(ep.t) !== s.t) return { ok: false, status: "the world is not the one measured" };
+  const g = guess ?? hushedStart(s.a);
+  const loss = g.loss ?? 0, noise = g.noise ?? 0;
+  const tag = `D${g.dim}·${g.gauss}·loss ${loss}·noise ${noise}·${g.join} join`;
+  const truth = hushedHidden(s);
+  const ok = g.dim === truth.dim && g.gauss === truth.gauss && g.join === truth.join && Math.abs(loss - s.loss) < 1e-9 && Math.abs(noise - s.noise) < 1e-9;
+  return { ok, status: ok ? `✓ ${tag}: the aftermath reads exactly so` : `✗ guess ${tag} · measure, then set the knobs` };
+}
+
+/**
+ * Trial 25 "The Long Aftermath": the Hushed Aftermath plus two more hidden numbers, the LENGTH EXPONENTS of the new regime's
+ * absorption (a stretch of length x passes exp(-loss x^p)) and of its information loss (fidelity exp(-noise x^q)). Seven numbers
+ * are hidden: dimension, Gauss law, join, loss, noise, p and q. The THEN line already fits both exponents of the regime after the
+ * change (`absorbs 0.030/len^1.5`, `fades 0.020^2`), so no new instrument is needed; but an exponent can only be measured when
+ * there is something to measure, so here the new regime ALWAYS absorbs (loss 0.01, 0.03 or 0.1) and ALWAYS fades (noise 0.02 or
+ * 0.06). Exponents are drawn from LINEAR, 0.5, 1.5, 2. Own hash stream "long". Honest scope: still the model's own bookkeeping.
+ */
+export interface Long extends Hushed { lossPow: number; noisePow: number }
+
+export const POW_CHOICES = [1, ...LOSSPOW_STEPS];
+
+export function longOf(seed: number): Long {
+  const r = rng(hashSeed("long", seed));
+  const a = 2 + Math.floor(r() * 3);
+  const others = [2, 3, 4, 5].filter((d) => d !== a);
+  const b = others[Math.floor(r() * others.length)];
+  const t = 4 * (8 + Math.floor(r() * 16)) + 2;
+  const g = r();
+  const join: Join = r() < 0.5 ? "flux" : "energy";
+  const loss = LOSS_STEPS[1 + Math.floor(r() * (LOSS_STEPS.length - 1))];
+  const noise = NOISE_STEPS[1 + Math.floor(r() * (NOISE_STEPS.length - 1))];
+  let lossPow = POW_CHOICES[Math.floor(r() * POW_CHOICES.length)];
+  const noisePow = POW_CHOICES[Math.floor(r() * POW_CHOICES.length)];
+  // loss 0.1 with exponent 2 absorbs the whole pulse on the default chord (e^-39): AUDIT could no longer tell a Gauss law, so that pair is not drawn
+  if (loss === LOSS_STEPS[3] && lossPow === 2) lossPow = 1.5;
+  return { a, b, t, gauss: g < 0.34 ? "holds" : g < 0.67 ? "leaky" : "runaway", join, loss, noise, lossPow, noisePow };
+}
+
+export function longWorld(s: Long): WorldSpec {
+  const w = hushedWorld(s);
+  return {
+    ...w,
+    epoch: {
+      t: s.t, join: s.join,
+      post: fluxPart({ ...LAWFUL, dim: s.b, gauss: s.gauss, loss: s.loss, noise: s.noise, ...(s.lossPow !== 1 ? { lossPow: s.lossPow } : {}), ...(s.noisePow !== 1 ? { noisePow: s.noisePow } : {}) }),
+    },
+  };
+}
+
+export const longHidden = (s: Long): PostGuess => ({ ...hushedHidden(s), lossPow: s.lossPow, noisePow: s.noisePow });
+export const longStart = (a: number): PostGuess => ({ ...hushedStart(a), lossPow: 1, noisePow: 1 });
+
+export const longBrief = (s: Long): string =>
+  `D${s.a} until t ${s.t}; the new law is unknown and may bend with length. Read THEN and AUDIT. Set all seven.`;
+
+export function longCheck(lab: Lab, s: Long, guess: PostGuess | null): TrialState {
+  const ep = lab.spec.epoch;
+  if (!ep || lawsOf(lab.spec).dim !== s.a || Math.round(ep.t) !== s.t) return { ok: false, status: "the world is not the one measured" };
+  const g = guess ?? longStart(s.a);
+  const loss = g.loss ?? 0, noise = g.noise ?? 0, lp = g.lossPow ?? 1, np = g.noisePow ?? 1;
+  const tag = `D${g.dim}·${g.gauss}·loss ${loss}${lp === 1 ? "" : `^${lp}`}·noise ${noise}${np === 1 ? "" : `^${np}`}·${g.join} join`;
+  const truth = longHidden(s);
+  const ok = g.dim === truth.dim && g.gauss === truth.gauss && g.join === truth.join && Math.abs(loss - s.loss) < 1e-9 && Math.abs(noise - s.noise) < 1e-9
+    && Math.abs(lp - s.lossPow) < 1e-9 && Math.abs(np - s.noisePow) < 1e-9;
   return { ok, status: ok ? `✓ ${tag}: the aftermath reads exactly so` : `✗ guess ${tag} · measure, then set the knobs` };
 }
