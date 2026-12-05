@@ -1,5 +1,5 @@
 import { FRONT_STEPS, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, triangulate, zetaFix } from "./lab.js";
-import { LAWFUL, LOSS_STEPS, NOISE_STEPS, fluxPart, spreadExponent } from "../core/laws/index.js";
+import { LAWFUL, LOSSPOW_STEPS, LOSS_STEPS, NOISE_STEPS, fluxPart, spreadExponent } from "../core/laws/index.js";
 import { hashSeed, rng } from "../game/rng.js";
 import { court, fastestEver } from "./court.js";
 import { lawsOf, packJson, roundWorld } from "./world.js";
@@ -334,6 +334,24 @@ export const TRIALS = [
         world: (seed = 1) => coldWorld(coldOf(seed)),
         thenHidden: (seed) => coldHidden(coldOf(seed)),
         check: (lab, ctx) => coldCheck(lab, coldOf(ctx?.seed ?? 1), ctx?.post ?? null),
+    },
+    {
+        id: "hushed", name: "The Hushed Aftermath",
+        brief: "The laws changed at a set time; the new regime may absorb and may scramble information in the well. Read THEN and AUDIT, then set all five knobs.",
+        briefFor: (seed) => hushedBrief(hushedOf(seed)),
+        t: 30,
+        world: (seed = 1) => hushedWorld(hushedOf(seed)),
+        thenHidden: (seed) => hushedHidden(hushedOf(seed)),
+        check: (lab, ctx) => hushedCheck(lab, hushedOf(ctx?.seed ?? 1), ctx?.post ?? null),
+    },
+    {
+        id: "long", name: "The Long Aftermath",
+        brief: "The laws changed at a set time; the new regime may absorb and fade non-additively. Read THEN and AUDIT, then set all seven knobs.",
+        briefFor: (seed) => longBrief(longOf(seed)),
+        t: 30,
+        world: (seed = 1) => longWorld(longOf(seed)),
+        thenHidden: (seed) => longHidden(longOf(seed)),
+        check: (lab, ctx) => longCheck(lab, longOf(ctx?.seed ?? 1), ctx?.post ?? null),
     },
 ];
 export const DESIGN_LOSS = [0.01, 0.03, 0.1];
@@ -739,5 +757,82 @@ export function coldCheck(lab, s, guess) {
     const tag = `D${g.dim}·${g.gauss}·loss ${loss}·${g.join} join`;
     const truth = coldHidden(s);
     const ok = g.dim === truth.dim && g.gauss === truth.gauss && g.join === truth.join && Math.abs(loss - s.loss) < 1e-9;
+    return { ok, status: ok ? `✓ ${tag}: the aftermath reads exactly so` : `✗ guess ${tag} · measure, then set the knobs` };
+}
+export function hushedOf(seed) {
+    const r = rng(hashSeed("hushed", seed));
+    const a = 2 + Math.floor(r() * 3);
+    const others = [2, 3, 4, 5].filter((d) => d !== a);
+    const b = others[Math.floor(r() * others.length)];
+    const t = 4 * (8 + Math.floor(r() * 16)) + 2;
+    const g = r();
+    const join = r() < 0.5 ? "flux" : "energy";
+    const loss = LOSS_STEPS[Math.floor(r() * LOSS_STEPS.length)];
+    const noise = NOISE_STEPS[Math.floor(r() * NOISE_STEPS.length)];
+    return { a, b, t, gauss: g < 0.34 ? "holds" : g < 0.67 ? "leaky" : "runaway", join, loss, noise };
+}
+export function hushedWorld(s) {
+    const w = coldWorld(s);
+    return {
+        ...w,
+        domains: [...w.domains, { id: "w", parent: "root", origin: [46, 50], scale: 1, extent: 14, echoSpeed: 6, rate: 1, shearMin: 0.5, changes: [] }],
+        epoch: { t: s.t, join: s.join, post: fluxPart({ ...LAWFUL, dim: s.b, gauss: s.gauss, loss: s.loss, noise: s.noise }) },
+    };
+}
+export const hushedHidden = (s) => ({ ...coldHidden(s), noise: s.noise });
+export const hushedStart = (a) => ({ ...coldStart(a), noise: 0 });
+export const hushedBrief = (s) => `D${s.a} until t ${s.t}; the law after it is unknown: it may absorb and fade. Read THEN and AUDIT. Set THEN·DIM, ·GAUSS, ·LOSS, ·NOISE, JOIN.`;
+export function hushedCheck(lab, s, guess) {
+    const ep = lab.spec.epoch;
+    if (!ep || lawsOf(lab.spec).dim !== s.a || Math.round(ep.t) !== s.t)
+        return { ok: false, status: "the world is not the one measured" };
+    const g = guess ?? hushedStart(s.a);
+    const loss = g.loss ?? 0, noise = g.noise ?? 0;
+    const tag = `D${g.dim}·${g.gauss}·loss ${loss}·noise ${noise}·${g.join} join`;
+    const truth = hushedHidden(s);
+    const ok = g.dim === truth.dim && g.gauss === truth.gauss && g.join === truth.join && Math.abs(loss - s.loss) < 1e-9 && Math.abs(noise - s.noise) < 1e-9;
+    return { ok, status: ok ? `✓ ${tag}: the aftermath reads exactly so` : `✗ guess ${tag} · measure, then set the knobs` };
+}
+export const POW_CHOICES = [1, ...LOSSPOW_STEPS];
+export function longOf(seed) {
+    const r = rng(hashSeed("long", seed));
+    const a = 2 + Math.floor(r() * 3);
+    const others = [2, 3, 4, 5].filter((d) => d !== a);
+    const b = others[Math.floor(r() * others.length)];
+    const t = 4 * (8 + Math.floor(r() * 16)) + 2;
+    const g = r();
+    const join = r() < 0.5 ? "flux" : "energy";
+    const loss = LOSS_STEPS[1 + Math.floor(r() * (LOSS_STEPS.length - 1))];
+    const noise = NOISE_STEPS[1 + Math.floor(r() * (NOISE_STEPS.length - 1))];
+    let lossPow = POW_CHOICES[Math.floor(r() * POW_CHOICES.length)];
+    const noisePow = POW_CHOICES[Math.floor(r() * POW_CHOICES.length)];
+    // loss 0.1 with exponent 2 absorbs the whole pulse on the default chord (e^-39): AUDIT could no longer tell a Gauss law, so that pair is not drawn
+    if (loss === LOSS_STEPS[3] && lossPow === 2)
+        lossPow = 1.5;
+    return { a, b, t, gauss: g < 0.34 ? "holds" : g < 0.67 ? "leaky" : "runaway", join, loss, noise, lossPow, noisePow };
+}
+export function longWorld(s) {
+    const w = hushedWorld(s);
+    return {
+        ...w,
+        epoch: {
+            t: s.t, join: s.join,
+            post: fluxPart({ ...LAWFUL, dim: s.b, gauss: s.gauss, loss: s.loss, noise: s.noise, ...(s.lossPow !== 1 ? { lossPow: s.lossPow } : {}), ...(s.noisePow !== 1 ? { noisePow: s.noisePow } : {}) }),
+        },
+    };
+}
+export const longHidden = (s) => ({ ...hushedHidden(s), lossPow: s.lossPow, noisePow: s.noisePow });
+export const longStart = (a) => ({ ...hushedStart(a), lossPow: 1, noisePow: 1 });
+export const longBrief = (s) => `D${s.a} until t ${s.t}; the new law is unknown and may bend with length. Read THEN and AUDIT. Set all seven.`;
+export function longCheck(lab, s, guess) {
+    const ep = lab.spec.epoch;
+    if (!ep || lawsOf(lab.spec).dim !== s.a || Math.round(ep.t) !== s.t)
+        return { ok: false, status: "the world is not the one measured" };
+    const g = guess ?? longStart(s.a);
+    const loss = g.loss ?? 0, noise = g.noise ?? 0, lp = g.lossPow ?? 1, np = g.noisePow ?? 1;
+    const tag = `D${g.dim}·${g.gauss}·loss ${loss}${lp === 1 ? "" : `^${lp}`}·noise ${noise}${np === 1 ? "" : `^${np}`}·${g.join} join`;
+    const truth = longHidden(s);
+    const ok = g.dim === truth.dim && g.gauss === truth.gauss && g.join === truth.join && Math.abs(loss - s.loss) < 1e-9 && Math.abs(noise - s.noise) < 1e-9
+        && Math.abs(lp - s.lossPow) < 1e-9 && Math.abs(np - s.noisePow) < 1e-9;
     return { ok, status: ok ? `✓ ${tag}: the aftermath reads exactly so` : `✗ guess ${tag} · measure, then set the knobs` };
 }
