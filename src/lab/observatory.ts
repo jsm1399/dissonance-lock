@@ -4,7 +4,7 @@ import { auditLine, echoLine, lawsLine, sci } from "./lines.js";
 import { contour, sliceWavefront, wavefront } from "../core/strata/index.js";
 import type { Vec } from "../core/strata/index.js";
 import { FONT, hsl, text } from "../game/render.js";
-import { DIM_MAX, DIM_MIN, LAWFUL } from "../core/laws/index.js";
+import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS } from "../core/laws/index.js";
 import type { Laws } from "../core/laws/index.js";
 import {
   LAW_KEYS, SIZE, setEpoch, clearEpoch, cycleEpoch, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo,
@@ -16,7 +16,7 @@ import { causalCone, spacetime } from "./spacetime.js";
 import { planesOf, rangeOf, setProbeOn, sliceOf } from "./slice.js";
 import type { Plane } from "./slice.js";
 import { defaultWorld, hiddenAxes, lawsOf } from "./world.js";
-import { TRIALS, aftermathStart } from "./trials.js";
+import { TRIALS, aftermathStart, coldStart } from "./trials.js";
 import { GOAL_KINDS, asTrial, forge, goalProblems, goalTitle, judge, keepOf, placeProbe, probeOf } from "./forge.js";
 import type { ProbePos } from "./forge.js";
 import type { CustomTrial, Goal, GoalKind } from "./forge.js";
@@ -143,6 +143,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       ...(trial && inAfter() && l.spec.epoch && trial.post ? [
         { id: "epoch:dim", label: `THEN·DIM·${trial.post.dim}`, brk: true, g: "laws" },
         { id: "epoch:gauss", label: `THEN·${trial.post.gauss.toUpperCase()}`, g: "laws" },
+        ...(inCold() ? [{ id: "epoch:loss", label: `THEN·LOSS·${trial.post.loss ?? 0}`, g: "laws" }] : []),
         { id: "epoch:join", label: `JOIN·${trial.post.join.toUpperCase()}`, g: "laws" },
       ] : trial && inSeam() && l.spec.epoch ? [
         { id: "epoch:gauss", label: `THEN·${l.spec.epoch.post.gauss.toUpperCase()}`, brk: true, g: "laws" },
@@ -210,7 +211,7 @@ export function createObservatory(hooks: Hooks): Observatory {
     if (t.probe) placeProbe(lab, t.probe);
     lastRev = -1; view = "map"; planeIdx = 0; sliceDrag = false; drag = null; scrubbing = false; loopFrom = null; toast = null; wf.clear();
     trial = { idx: i, held: 0, done: false, res: { ok: false, status: "" }, seed, hidden: t.hidden !== undefined || t.thenHidden !== undefined, guess: t.hidden ? { ...LAWFUL } : null,
-      post: t.thenHidden ? aftermathStart(lawsOf(lab.spec).dim) : null };
+      post: t.thenHidden ? (t.id === "cold" ? coldStart(lawsOf(lab.spec).dim) : aftermathStart(lawsOf(lab.spec).dim)) : null };
     fg.goal = null; fg.start = null; fg.startProbe = null;
   }
 
@@ -327,16 +328,18 @@ export function createObservatory(hooks: Hooks): Observatory {
 
   const inSeam = (): boolean => !custom && !!trial && TRIALS[trial.idx]?.id === "seam";
   const inFront = (): boolean => !custom && !!trial && TRIALS[trial.idx]?.id === "front";
-  const inAfter = (): boolean => !custom && !!trial && TRIALS[trial.idx]?.id === "aftermath";
+  const inCold = (): boolean => !custom && !!trial && TRIALS[trial.idx]?.id === "cold";
+  const inAfter = (): boolean => !custom && !!trial && (TRIALS[trial.idx]?.id === "aftermath" || inCold());
 
   function epochStep(l: Lab, id: string): void {
     if (trial && inAfter() && trial.post && l.spec.epoch) {
-      if (id === "epoch:dim" || id === "epoch:gauss" || id === "epoch:join") {
+      if (id === "epoch:dim" || id === "epoch:gauss" || id === "epoch:join" || (id === "epoch:loss" && inCold())) {
         const g = trial.post;
-        if (id === "epoch:dim") g.dim = g.dim >= DIM_MAX ? DIM_MIN : g.dim + 1;
+        if (id === "epoch:loss") g.loss = LOSS_STEPS[(Math.max(0, LOSS_STEPS.indexOf(g.loss ?? 0)) + 1) % LOSS_STEPS.length];
+        else if (id === "epoch:dim") g.dim = g.dim >= DIM_MAX ? DIM_MIN : g.dim + 1;
         else if (id === "epoch:gauss") g.gauss = g.gauss === "holds" ? "leaky" : g.gauss === "leaky" ? "runaway" : "holds";
         else g.join = g.join === "flux" ? "energy" : "flux";
-        say(`guess after t ${Math.round(l.spec.epoch.t)}: ${id === "epoch:dim" ? `D${g.dim}` : id === "epoch:gauss" ? g.gauss : `${g.join} join`}`);
+        say(`guess after t ${Math.round(l.spec.epoch.t)}: ${id === "epoch:dim" ? `D${g.dim}` : id === "epoch:gauss" ? g.gauss : id === "epoch:loss" ? `loss ${g.loss}` : `${g.join} join`}`);
         return;
       }
       say("the change is measured: only THEN·DIM, THEN·GAUSS and JOIN are knobs (they turn your guess)");

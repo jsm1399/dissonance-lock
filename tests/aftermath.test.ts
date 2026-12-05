@@ -26,7 +26,7 @@ function mockCtx(): CanvasRenderingContext2D {
 }
 
 test("aftermath: trial is registered as number 22 and seeds are deterministic, valid and never solved at the start", () => {
-  assert.equal(TRIALS.length, 22);
+  assert.equal(TRIALS.length, 23);
   assert.equal(AI, 21);
   const seen = { gauss: new Set<string>(), join: new Set<string>(), dim: new Set<number>() };
   for (let seed = 0; seed < 300; seed++) {

@@ -16,7 +16,7 @@ export interface TrialState { ok: boolean; status: string }
 
 /** Per-attempt context from the Observatory: the player's current guess when the world's laws are hidden. */
 /** The post-change regime the player proposes in an "unknown aftermath" trial (THEN·DIM, THEN·GAUSS, JOIN). */
-export interface PostGuess { dim: number; gauss: Laws["gauss"]; join: Join }
+export interface PostGuess { dim: number; gauss: Laws["gauss"]; join: Join; /** absorption of the new regime (Trial 23 only) */ loss?: number }
 
 export interface TrialCtx { guess: Laws | null; /** attempt seed, for seeded trials */ seed?: number; /** post-change guess (Trial 22) */ post?: PostGuess | null }
 
@@ -350,6 +350,15 @@ export const TRIALS: Trial[] = [
     world: (seed = 1) => aftermathWorld(aftermathOf(seed)),
     thenHidden: (seed) => aftermathHidden(aftermathOf(seed)),
     check: (lab, ctx) => aftermathCheck(lab, aftermathOf(ctx?.seed ?? 1), ctx?.post ?? null),
+  },
+  {
+    id: "cold", name: "The Cold Aftermath",
+    brief: "The laws changed at a set time and the new regime may absorb. Read THEN and AUDIT, then set THEN·DIM, ·GAUSS, ·LOSS and JOIN.",
+    briefFor: (seed) => coldBrief(coldOf(seed)),
+    t: 30,
+    world: (seed = 1) => coldWorld(coldOf(seed)),
+    thenHidden: (seed) => coldHidden(coldOf(seed)),
+    check: (lab, ctx) => coldCheck(lab, coldOf(ctx?.seed ?? 1), ctx?.post ?? null),
   },
 ];
 
@@ -753,5 +762,50 @@ export function aftermathCheck(lab: Lab, s: Aftermath, guess: PostGuess | null):
   const tag = `D${g.dim}·${g.gauss}·${g.join} join`;
   const truth = aftermathHidden(s);
   const ok = g.dim === truth.dim && g.gauss === truth.gauss && g.join === truth.join;
+  return { ok, status: ok ? `✓ ${tag}: the aftermath reads exactly so` : `✗ guess ${tag} · measure, then set the knobs` };
+}
+
+/**
+ * Trial 23 "The Cold Aftermath": the Aftermath plus a fourth hidden number. The world carries one open domain (rate 1, so no
+ * arrival time moves), and the regime after the change may ABSORB energy inside it (LOSS 0, 0.01, 0.03 or 0.1 per unit length).
+ * The THEN line already fits the absorption of the regime after the change (`absorbs x/len`); with it, the flux exponent, the
+ * AUDIT verdict and the join, all four hidden numbers are measurable. The knob THEN·LOSS turns the guess.
+ */
+export interface Cold extends Aftermath { loss: number }
+
+export function coldOf(seed: number): Cold {
+  const r = rng(hashSeed("cold", seed));
+  const a = 2 + Math.floor(r() * 3);
+  const others = [2, 3, 4, 5].filter((d) => d !== a);
+  const b = others[Math.floor(r() * others.length)];
+  const t = 4 * (8 + Math.floor(r() * 16)) + 2;
+  const g = r();
+  const join: Join = r() < 0.5 ? "flux" : "energy";
+  return { a, b, t, gauss: g < 0.34 ? "holds" : g < 0.67 ? "leaky" : "runaway", join, loss: LOSS_STEPS[Math.floor(r() * LOSS_STEPS.length)] };
+}
+
+export function coldWorld(s: Cold): WorldSpec {
+  const w = aftermathWorld(s);
+  return {
+    ...w,
+    domains: [{ id: "d1", parent: "root", origin: [50, 50], scale: 1, extent: 26, echoSpeed: 6, rate: 1, shearMin: null, changes: [] }],
+    epoch: { t: s.t, join: s.join, post: fluxPart({ ...LAWFUL, dim: s.b, gauss: s.gauss, loss: s.loss }) },
+  };
+}
+
+export const coldHidden = (s: Cold): PostGuess => ({ ...aftermathHidden(s), loss: s.loss });
+export const coldStart = (a: number): PostGuess => ({ ...aftermathStart(a), loss: 0 });
+
+export const coldBrief = (s: Cold): string =>
+  `D${s.a} until t ${s.t}; the law after it is unknown and may absorb. Read THEN (fit) and AUDIT. Set THEN·DIM, ·GAUSS, ·LOSS and JOIN.`;
+
+export function coldCheck(lab: Lab, s: Cold, guess: PostGuess | null): TrialState {
+  const ep = lab.spec.epoch;
+  if (!ep || lawsOf(lab.spec).dim !== s.a || Math.round(ep.t) !== s.t) return { ok: false, status: "the world is not the one measured" };
+  const g = guess ?? coldStart(s.a);
+  const loss = g.loss ?? 0;
+  const tag = `D${g.dim}·${g.gauss}·loss ${loss}·${g.join} join`;
+  const truth = coldHidden(s);
+  const ok = g.dim === truth.dim && g.gauss === truth.gauss && g.join === truth.join && Math.abs(loss - s.loss) < 1e-9;
   return { ok, status: ok ? `✓ ${tag}: the aftermath reads exactly so` : `✗ guess ${tag} · measure, then set the knobs` };
 }
