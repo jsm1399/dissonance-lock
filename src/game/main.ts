@@ -2,7 +2,7 @@ import { LEVELS, TUTORIAL } from "./levels.js";
 import { MAX_CHARGES, newGame, stars, step, TICK, WORLD } from "./state.js";
 import type { Game, Input } from "./state.js";
 import { generateLevel } from "./gen.js";
-import { SAVE_KEY, dailyKey, dailySeed, universeSeed, parseSave, shareText } from "./save.js";
+import { SAVE_KEY, dailyKey, dailySeed, universeSeed, parseSave, shareText, universeShareText } from "./save.js";
 import type { SaveData } from "./save.js";
 import { advanceTutor, hintFor, newTutor, tutorProgress } from "./tutorial.js";
 import type { Tutor } from "./tutorial.js";
@@ -74,6 +74,7 @@ const obs = createObservatory({
     if (save.universe !== today) { save.universe = today; writeSave(); }
     sfx.win();
   },
+  dailyText: (r) => universeShareText(dailyKey(new Date()), r.laws, r.secs, r.edits, `${location.origin}/play/`),
   cleared: () => save.trials,
   link: labLink,
   trialLink: (ct) => `${location.origin}${location.pathname}#t=${encodeTrial(ct)}`,

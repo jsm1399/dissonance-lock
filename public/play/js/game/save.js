@@ -40,6 +40,12 @@ export const dailyKey = (d) => d.toISOString().slice(0, 10);
 export const dailySeed = (key) => hashSeed("daily", key);
 /** the Daily Universe's seed: dailySeed folded into the range the designer sweeps (0..1e6 plus attempts), distinct from Daily Drift's stream */
 export const universeSeed = (key) => hashSeed("universe", key) % 1000000;
+/** Plain-text result for sharing a Daily Universe: spoils nothing (no law values, no repair), only effort. */
+export function universeShareText(key, laws, secs, edits, url) {
+    const s = Math.max(0, Math.round(secs));
+    const t = s >= 60 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s` : `${s}s`;
+    return `Dissonance-Lock · Daily Universe ${key}\nRepaired a ${laws}-law universe in ${t} · ${edits} edit${edits === 1 ? "" : "s"}\n${url}`;
+}
 /** Plain-text result for sharing a Drift run. */
 export function shareText(label, cleared, url) {
     return `Dissonance-Lock · ${label}\nDepth ${cleared} cleared\n${url}`;

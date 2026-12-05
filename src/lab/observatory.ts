@@ -16,7 +16,7 @@ import { causalCone, spacetime } from "./spacetime.js";
 import { planesOf, rangeOf, setProbeOn, sliceOf } from "./slice.js";
 import type { Plane } from "./slice.js";
 import { defaultWorld, hiddenAxes, lawsOf } from "./world.js";
-import { TRIALS, aftermathStart, coldStart } from "./trials.js";
+import { TRIALS, aftermathStart, coldStart, designOf } from "./trials.js";
 import { GOAL_KINDS, asTrial, forge, goalProblems, goalTitle, judge, keepOf, placeProbe, probeOf } from "./forge.js";
 import type { ProbePos } from "./forge.js";
 import type { CustomTrial, Goal, GoalKind } from "./forge.js";
@@ -34,6 +34,8 @@ export interface Hooks {
   onTrial?(id: string): void;
   /** today's Daily Universe was cleared */
   onDaily?(): void;
+  /** the shareable result text of a cleared Daily Universe (laws repaired, seconds, edits) */
+  dailyText?(r: { laws: number; secs: number; edits: number }): string;
   /** ids of trials already cleared */
   cleared?(): readonly string[];
   /** the shareable URL for a forged trial */
@@ -104,7 +106,7 @@ export function createObservatory(hooks: Hooks): Observatory {
   /** narrow screens show one toolbar group at a time */
   let tbGroup = "build";
   /** Calibration Trial in progress: the goal must hold for HOLD seconds */
-  let trial: { idx: number; held: number; done: boolean; res: TrialState; seed: number; guess: Laws | null; post: PostGuess | null; hidden: boolean } | null = null;
+  let trial: { idx: number; held: number; secs: number; edits: number; done: boolean; res: TrialState; seed: number; guess: Laws | null; post: PostGuess | null; hidden: boolean } | null = null;
   let attempt = 0;
   /** a pinned seed (Daily Universe): every attempt, RESET included, draws the same universe */
   let pinSeed: number | null = null;
@@ -133,7 +135,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       R("heat", l.heat ? "HEAT ✓" : "HEAT"),
       R("zeta", "ZETA"), B("cut", "CUT"), B("uncut", l.spec.cuts?.length ? `UNCUT·${l.spec.cuts.length}` : "UNCUT"),
       ...(trial?.hidden ? [] : [R("court", courtOpen ? "COURT ✓" : "COURT")]),
-      R("link", "LINK"), R("reset", "RESET"), R("menu", "MENU"),
+      R("link", "LINK"), ...(trial?.done && pinSeed !== null && !custom && hooks.dailyText ? [R("share", "SHARE")] : []), R("reset", "RESET"), R("menu", "MENU"),
       R("view", view === "st" ? "VIEW·SPACETIME" : view === "sl" ? "VIEW·SLICE" : "VIEW·MAP"),
       ...(view === "sl" ? [R("plane", `PLANE·${planeOf(l).join("").toUpperCase()}`)] : []),
       B("bulk", l.spec.bulk ? (l.spec.bulk2 ? "BULK·4D" : "BULK·3D") : "BULK·OFF"),
@@ -210,7 +212,7 @@ export function createObservatory(hooks: Hooks): Observatory {
     lab.t = t.t;
     if (t.probe) placeProbe(lab, t.probe);
     lastRev = -1; view = "map"; planeIdx = 0; sliceDrag = false; drag = null; scrubbing = false; loopFrom = null; toast = null; wf.clear();
-    trial = { idx: i, held: 0, done: false, res: { ok: false, status: "" }, seed, hidden: t.hidden !== undefined || t.thenHidden !== undefined, guess: t.hidden ? { ...LAWFUL } : null,
+    trial = { idx: i, held: 0, secs: 0, edits: 0, done: false, res: { ok: false, status: "" }, seed, hidden: t.hidden !== undefined || t.thenHidden !== undefined, guess: t.hidden ? { ...LAWFUL } : null,
       post: t.thenHidden ? (t.id === "cold" ? coldStart(lawsOf(lab.spec).dim) : aftermathStart(lawsOf(lab.spec).dim)) : null };
     fg.goal = null; fg.start = null; fg.startProbe = null;
   }
@@ -225,6 +227,12 @@ export function createObservatory(hooks: Hooks): Observatory {
       else {
         const target = l.sel?.kind === "emitter" ? l.sel.id : l.spec.emitters[0]?.id;
         if (!target || !computeHeat(l, target)) say("add an emitter first");
+      }
+    } else if (id === "share") {
+      if (trial?.done && pinSeed !== null && !custom && hooks.dailyText) {
+        const d = designOf(trial.seed);
+        const laws = 1 + (d.loss > 0 ? 1 : 0) + (d.noise > 0 ? 1 : 0) + (d.limit !== undefined ? 1 : 0);
+        void hooks.copy(hooks.dailyText({ laws, secs: trial.secs, edits: trial.edits })).then((ok) => say(ok ? "result copied" : "copy unavailable"));
       }
     } else if (id === "link") {
       void hooks.copy(hooks.link(l.spec)).then((ok) => say(ok ? "link copied" : "copy unavailable"));
@@ -755,7 +763,7 @@ export function createObservatory(hooks: Hooks): Observatory {
     c.strokeStyle = col; c.strokeRect(x + 0.5, y + 0.5, wv - 1, hh - 1);
     text(c, `${custom ? "SHARED TRIAL" : `TRIAL ${trial.idx + 1}/${TRIALS.length}`} · ${t.name.toUpperCase()}${cleared ? "  ✓" : ""}`, x + 10, y + 14, 12, col, "left", "700", wv - 20);
     lines.forEach((ln, i) => text(c, ln, x + 10, y + 29 + i * 12, 10, "rgba(220,230,245,0.9)"));
-    const st = trial.done ? (custom ? "✓ CLEARED · Tab: built-in trials" : "✓ CLEARED · Tab: next trial") : trial.res.status;
+    const st = trial.done ? (custom ? "✓ CLEARED · Tab: built-in trials" : pinSeed !== null && hooks.dailyText ? "✓ CLEARED · SHARE copies the result" : "✓ CLEARED · Tab: next trial") : trial.res.status;
     text(c, st, x + 10, y + hh - 9, 10, trial.res.ok ? "#7fdbca" : "#ff7a90", "left", "700", wv - 20);
     if (!trial.done && trial.held > 0) { c.fillStyle = "#7fdbca"; c.fillRect(x, y + hh - 3, wv * Math.min(1, trial.held / HOLD), 2); }
     void now;
@@ -1044,10 +1052,12 @@ export function createObservatory(hooks: Hooks): Observatory {
       if (lab.rev !== lastRev) { lastRev = lab.rev; if (!trial) hooks.onChange(lab.spec); }
       if (trial) {
         trial.res = cur().check(lab, { guess: trial.guess, seed: trial.seed, post: trial.post });
+        if (!trial.done) trial.secs += dt;
         trial.held = trial.res.ok ? trial.held + dt : 0;
         if (!trial.done && trial.held >= HOLD) {
           trial.done = true;
-          say("TRIAL CLEARED");
+          trial.edits = lab.rev;
+          say(pinSeed !== null && !custom && hooks.dailyText ? "TRIAL CLEARED · SHARE copies the result" : "TRIAL CLEARED");
           if (!custom) { if (pinSeed !== null) hooks.onDaily?.(); else hooks.onTrial?.(cur().id); }
         }
       }

@@ -9,7 +9,7 @@ import { apparentDepth } from "./bulk.js";
 import { causalCone, spacetime } from "./spacetime.js";
 import { planesOf, rangeOf, setProbeOn, sliceOf } from "./slice.js";
 import { defaultWorld, hiddenAxes, lawsOf } from "./world.js";
-import { TRIALS, aftermathStart, coldStart } from "./trials.js";
+import { TRIALS, aftermathStart, coldStart, designOf } from "./trials.js";
 import { GOAL_KINDS, asTrial, forge, goalProblems, goalTitle, judge, keepOf, placeProbe, probeOf } from "./forge.js";
 import { nextLaw } from "./lab.js";
 const TOOLS = [
@@ -70,7 +70,7 @@ export function createObservatory(hooks) {
             R("heat", l.heat ? "HEAT ✓" : "HEAT"),
             R("zeta", "ZETA"), B("cut", "CUT"), B("uncut", l.spec.cuts?.length ? `UNCUT·${l.spec.cuts.length}` : "UNCUT"),
             ...(trial?.hidden ? [] : [R("court", courtOpen ? "COURT ✓" : "COURT")]),
-            R("link", "LINK"), R("reset", "RESET"), R("menu", "MENU"),
+            R("link", "LINK"), ...(trial?.done && pinSeed !== null && !custom && hooks.dailyText ? [R("share", "SHARE")] : []), R("reset", "RESET"), R("menu", "MENU"),
             R("view", view === "st" ? "VIEW·SPACETIME" : view === "sl" ? "VIEW·SLICE" : "VIEW·MAP"),
             ...(view === "sl" ? [R("plane", `PLANE·${planeOf(l).join("").toUpperCase()}`)] : []),
             B("bulk", l.spec.bulk ? (l.spec.bulk2 ? "BULK·4D" : "BULK·3D") : "BULK·OFF"),
@@ -166,7 +166,7 @@ export function createObservatory(hooks) {
         loopFrom = null;
         toast = null;
         wf.clear();
-        trial = { idx: i, held: 0, done: false, res: { ok: false, status: "" }, seed, hidden: t.hidden !== undefined || t.thenHidden !== undefined, guess: t.hidden ? { ...LAWFUL } : null,
+        trial = { idx: i, held: 0, secs: 0, edits: 0, done: false, res: { ok: false, status: "" }, seed, hidden: t.hidden !== undefined || t.thenHidden !== undefined, guess: t.hidden ? { ...LAWFUL } : null,
             post: t.thenHidden ? (t.id === "cold" ? coldStart(lawsOf(lab.spec).dim) : aftermathStart(lawsOf(lab.spec).dim)) : null };
         fg.goal = null;
         fg.start = null;
@@ -192,6 +192,13 @@ export function createObservatory(hooks) {
                 const target = l.sel?.kind === "emitter" ? l.sel.id : l.spec.emitters[0]?.id;
                 if (!target || !computeHeat(l, target))
                     say("add an emitter first");
+            }
+        }
+        else if (id === "share") {
+            if (trial?.done && pinSeed !== null && !custom && hooks.dailyText) {
+                const d = designOf(trial.seed);
+                const laws = 1 + (d.loss > 0 ? 1 : 0) + (d.noise > 0 ? 1 : 0) + (d.limit !== undefined ? 1 : 0);
+                void hooks.copy(hooks.dailyText({ laws, secs: trial.secs, edits: trial.edits })).then((ok) => say(ok ? "result copied" : "copy unavailable"));
             }
         }
         else if (id === "link") {
@@ -1046,7 +1053,7 @@ export function createObservatory(hooks) {
         c.strokeRect(x + 0.5, y + 0.5, wv - 1, hh - 1);
         text(c, `${custom ? "SHARED TRIAL" : `TRIAL ${trial.idx + 1}/${TRIALS.length}`} · ${t.name.toUpperCase()}${cleared ? "  ✓" : ""}`, x + 10, y + 14, 12, col, "left", "700", wv - 20);
         lines.forEach((ln, i) => text(c, ln, x + 10, y + 29 + i * 12, 10, "rgba(220,230,245,0.9)"));
-        const st = trial.done ? (custom ? "✓ CLEARED · Tab: built-in trials" : "✓ CLEARED · Tab: next trial") : trial.res.status;
+        const st = trial.done ? (custom ? "✓ CLEARED · Tab: built-in trials" : pinSeed !== null && hooks.dailyText ? "✓ CLEARED · SHARE copies the result" : "✓ CLEARED · Tab: next trial") : trial.res.status;
         text(c, st, x + 10, y + hh - 9, 10, trial.res.ok ? "#7fdbca" : "#ff7a90", "left", "700", wv - 20);
         if (!trial.done && trial.held > 0) {
             c.fillStyle = "#7fdbca";
@@ -1432,10 +1439,13 @@ export function createObservatory(hooks) {
             }
             if (trial) {
                 trial.res = cur().check(lab, { guess: trial.guess, seed: trial.seed, post: trial.post });
+                if (!trial.done)
+                    trial.secs += dt;
                 trial.held = trial.res.ok ? trial.held + dt : 0;
                 if (!trial.done && trial.held >= HOLD) {
                     trial.done = true;
-                    say("TRIAL CLEARED");
+                    trial.edits = lab.rev;
+                    say(pinSeed !== null && !custom && hooks.dailyText ? "TRIAL CLEARED · SHARE copies the result" : "TRIAL CLEARED");
                     if (!custom) {
                         if (pinSeed !== null)
                             hooks.onDaily?.();
