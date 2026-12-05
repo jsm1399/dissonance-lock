@@ -7,6 +7,38 @@ export const GOAL_KINDS = ["damped", "marginal", "passive", "conserved", "baseli
 export const isProbeGoal = (g) => g.kind === "flat" || g.kind === "ordered" || g.kind === "causal";
 /** "ordered": the probe must hear at least this many pulses, with no inversions among them (a silent probe is not in order). */
 export const ORDER_MIN_HEARD = ORDER_HEARD;
+function epochKeepOf(spec) {
+    const ep = spec.epoch;
+    if (!ep)
+        return undefined;
+    return {
+        t: Math.round(ep.t * 10) / 10, dimBefore: lawsOf(spec).dim, dimAfter: ep.post.dim,
+        ...(ep.front ? { front: { x: ep.front.x, y: ep.front.y, minSpeed: Math.min(ep.front.speed, spec.rootSpeed) } } : {}),
+    };
+}
+/** Which measured part of the law change did the player give up? Null = all kept. */
+export function epochKeepBroken(lab, k) {
+    if (!k)
+        return null;
+    const ep = lab.spec.epoch;
+    if (!ep)
+        return `the law change at t ${k.t} was measured: keep it, repair its join and laws instead`;
+    if (Math.abs(ep.t - k.t) > 0.05)
+        return `the change happens at t ${k.t}: that time is measured`;
+    if (lawsOf(lab.spec).dim !== k.dimBefore || ep.post.dim !== k.dimAfter)
+        return `D${k.dimBefore}→D${k.dimAfter} was measured: the dimensions stay`;
+    if (k.front) {
+        if (!ep.front)
+            return "the front was measured: keep it, only its speed may change";
+        if (Math.abs(ep.front.x - k.front.x) > 0.05 || Math.abs(ep.front.y - k.front.y) > 0.05)
+            return `the front's origin (${k.front.x}, ${k.front.y}) was measured: keep it`;
+        if (ep.front.speed < k.front.minSpeed * (1 - 1e-9))
+            return `a front slower than ×${+(k.front.minSpeed / lab.spec.rootSpeed).toFixed(2)} of root is no repair: it must still spread`;
+    }
+    else if (ep.front)
+        return "the change was simultaneous: a front is not a repair";
+    return null;
+}
 function lawKeepOf(spec) {
     const L = lawsOf(spec), k = {};
     if (L.spread !== undefined) {
@@ -97,7 +129,7 @@ export const goalTitle = (k) => GOAL_TITLE[k];
 export const keepOf = (spec, goal) => ({
     taps: spec.emitters.filter((e) => e.fb).length, dim: lawsOf(spec).dim,
     ...(goal && isProbeGoal(goal) ? { sky: packJson(roundWorld(spec)) } : {}),
-    ...(goal?.kind === "court" ? (() => { const laws = lawKeepOf(spec); return laws ? { laws } : {}; })() : {}),
+    ...(goal?.kind === "court" ? (() => { const laws = lawKeepOf(spec), epoch = epochKeepOf(spec); return { ...(laws ? { laws } : {}), ...(epoch ? { epoch } : {}) }; })() : {}),
 });
 /** Why a goal cannot be set on this world (empty = it can). */
 export function goalProblems(spec, g) {
@@ -180,7 +212,10 @@ export function checkGoal(lab, goal, keep) {
             const c = causalOrder(lab);
             return { ok: c.pairs >= CAUSE_PAIRS && c.reversed === 0, status: `${c.reversed} of ${c.pairs} effects heard before their cause${c.reversed ? ` · worst lead ${c.worst.toFixed(1)}s` : ""} · need 0 among ≥ ${CAUSE_PAIRS}` };
         }
-        case "court": return lawKeepBroken(lab, keep.laws) !== null ? { ok: false, status: lawKeepBroken(lab, keep.laws) } : courtCheck(lab, keep.taps);
+        case "court": {
+            const broken = lawKeepBroken(lab, keep.laws) ?? epochKeepBroken(lab, keep.epoch);
+            return broken !== null ? { ok: false, status: broken } : courtCheck(lab, keep.taps);
+        }
         default: return { ok: false, status: "unknown goal" };
     }
 }
@@ -219,7 +254,7 @@ export function briefOf(goal, keep) {
         case "flat": return `The sky bends the echoes of ${goal.target}, so the probe array misreads it. Move the probe until TRI reads FLAT. Leave the sky alone.`;
         case "causal": return `The probe hears some relayed effects before the pulse that caused them. Move it to where every cause arrives first: 0 reversals among at least ${CAUSE_PAIRS} cause-effect pairs. Leave the sky alone.`;
         case "ordered": return `The probe hears these emitters out of order. Move it until every pulse arrives in the order it was sent: 0 inversions among at least ${ORDER_MIN_HEARD} pulses. Leave the sky alone.`;
-        case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}${keep.laws ? " The measured laws are data and stay: repair the laws that break the principles." : ""}`;
+        case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}${keep.laws ? " The measured laws are data and stay: repair the laws that break the principles." : ""}${keep.epoch ? ` The measured change D${keep.epoch.dimBefore}→D${keep.epoch.dimAfter} at t ${keep.epoch.t}${keep.epoch.front ? " and its origin" : ""} stays: repair its join and laws.` : ""}`;
         default: return "";
     }
 }

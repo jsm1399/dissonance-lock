@@ -27,7 +27,40 @@ export interface Goal { kind: GoalKind; /** emitter the audit reads (conserved, 
  * Structure the solver must not simply delete: derived from the start world, never typed by the author.
  * `sky` (probe goals only) is the whole start world: the player may move the probe, not rewrite the universe.
  */
-export interface Keep { taps: number; dim: number; sky?: string; /** court goal: the start world's measured laws stay */ laws?: LawKeep }
+export interface Keep { taps: number; dim: number; sky?: string; /** court goal: the start world's measured laws stay */ laws?: LawKeep; /** court goal: the start world's law change (epoch) stays */ epoch?: EpochKeep }
+
+/**
+ * A law change the start world carries is a MEASUREMENT, not a knob: its time, both dimensions and (for a front) its
+ * origin stay, and a front may not be slowed below the slower of its start speed and the root speed (a front that
+ * can be crawled to 0.1 passes any ceiling vacuously). What stays free is what the Court can judge: the JOIN, the
+ * new regime's Gauss law, absorption and noise, and a front's speed above that floor. Derived from the start
+ * world, never typed by the author, so links are unchanged.
+ */
+export interface EpochKeep { t: number; dimBefore: number; dimAfter: number; front?: { x: number; y: number; minSpeed: number } }
+
+function epochKeepOf(spec: WorldSpec): EpochKeep | undefined {
+  const ep = spec.epoch;
+  if (!ep) return undefined;
+  return {
+    t: Math.round(ep.t * 10) / 10, dimBefore: lawsOf(spec).dim, dimAfter: ep.post.dim,
+    ...(ep.front ? { front: { x: ep.front.x, y: ep.front.y, minSpeed: Math.min(ep.front.speed, spec.rootSpeed) } } : {}),
+  };
+}
+
+/** Which measured part of the law change did the player give up? Null = all kept. */
+export function epochKeepBroken(lab: Lab, k: EpochKeep | undefined): string | null {
+  if (!k) return null;
+  const ep = lab.spec.epoch;
+  if (!ep) return `the law change at t ${k.t} was measured: keep it, repair its join and laws instead`;
+  if (Math.abs(ep.t - k.t) > 0.05) return `the change happens at t ${k.t}: that time is measured`;
+  if (lawsOf(lab.spec).dim !== k.dimBefore || ep.post.dim !== k.dimAfter) return `D${k.dimBefore}→D${k.dimAfter} was measured: the dimensions stay`;
+  if (k.front) {
+    if (!ep.front) return "the front was measured: keep it, only its speed may change";
+    if (Math.abs(ep.front.x - k.front.x) > 0.05 || Math.abs(ep.front.y - k.front.y) > 0.05) return `the front's origin (${k.front.x}, ${k.front.y}) was measured: keep it`;
+    if (ep.front.speed < k.front.minSpeed * (1 - 1e-9)) return `a front slower than ×${+(k.front.minSpeed / lab.spec.rootSpeed).toFixed(2)} of root is no repair: it must still spread`;
+  } else if (ep.front) return "the change was simultaneous: a front is not a repair";
+  return null;
+}
 
 /**
  * Measurements a court trial may not repair away, derived from the start world (never typed by the author):
@@ -119,7 +152,7 @@ export const goalTitle = (k: GoalKind): string => GOAL_TITLE[k];
 export const keepOf = (spec: WorldSpec, goal?: Goal): Keep => ({
   taps: spec.emitters.filter((e) => e.fb).length, dim: lawsOf(spec).dim,
   ...(goal && isProbeGoal(goal) ? { sky: packJson(roundWorld(spec)) } : {}),
-  ...(goal?.kind === "court" ? (() => { const laws = lawKeepOf(spec); return laws ? { laws } : {}; })() : {}),
+  ...(goal?.kind === "court" ? (() => { const laws = lawKeepOf(spec), epoch = epochKeepOf(spec); return { ...(laws ? { laws } : {}), ...(epoch ? { epoch } : {}) }; })() : {}),
 });
 
 /** Why a goal cannot be set on this world (empty = it can). */
@@ -192,7 +225,10 @@ export function checkGoal(lab: Lab, goal: Goal, keep: Keep): TrialState {
       const c = causalOrder(lab);
       return { ok: c.pairs >= CAUSE_PAIRS && c.reversed === 0, status: `${c.reversed} of ${c.pairs} effects heard before their cause${c.reversed ? ` · worst lead ${c.worst.toFixed(1)}s` : ""} · need 0 among ≥ ${CAUSE_PAIRS}` };
     }
-    case "court": return lawKeepBroken(lab, keep.laws) !== null ? { ok: false, status: lawKeepBroken(lab, keep.laws) as string } : courtCheck(lab, keep.taps);
+    case "court": {
+      const broken = lawKeepBroken(lab, keep.laws) ?? epochKeepBroken(lab, keep.epoch);
+      return broken !== null ? { ok: false, status: broken } : courtCheck(lab, keep.taps);
+    }
     default: return { ok: false, status: "unknown goal" };
   }
 }
@@ -223,7 +259,7 @@ export function briefOf(goal: Goal, keep: Keep): string {
     case "flat": return `The sky bends the echoes of ${goal.target}, so the probe array misreads it. Move the probe until TRI reads FLAT. Leave the sky alone.`;
     case "causal": return `The probe hears some relayed effects before the pulse that caused them. Move it to where every cause arrives first: 0 reversals among at least ${CAUSE_PAIRS} cause-effect pairs. Leave the sky alone.`;
     case "ordered": return `The probe hears these emitters out of order. Move it until every pulse arrives in the order it was sent: 0 inversions among at least ${ORDER_MIN_HEARD} pulses. Leave the sky alone.`;
-    case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}${keep.laws ? " The measured laws are data and stay: repair the laws that break the principles." : ""}`;
+    case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}${keep.laws ? " The measured laws are data and stay: repair the laws that break the principles." : ""}${keep.epoch ? ` The measured change D${keep.epoch.dimBefore}→D${keep.epoch.dimAfter} at t ${keep.epoch.t}${keep.epoch.front ? " and its origin" : ""} stays: repair its join and laws.` : ""}`;
     default: return "";
   }
 }
