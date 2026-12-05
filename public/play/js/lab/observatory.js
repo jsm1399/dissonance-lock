@@ -3,13 +3,13 @@ import { court, courtHeader, PRINCIPLES } from "./court.js";
 import { auditLine, echoLine, lawsLine } from "./lines.js";
 import { contour, sliceWavefront, wavefront } from "../core/strata/index.js";
 import { FONT, hsl, text } from "../game/render.js";
-import { LAWFUL } from "../core/laws/index.js";
+import { DIM_MAX, DIM_MIN, LAWFUL } from "../core/laws/index.js";
 import { LAW_KEYS, SIZE, setEpoch, clearEpoch, cycleEpoch, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
 import { apparentDepth } from "./bulk.js";
 import { causalCone, spacetime } from "./spacetime.js";
 import { planesOf, rangeOf, setProbeOn, sliceOf } from "./slice.js";
 import { defaultWorld, hiddenAxes, lawsOf } from "./world.js";
-import { TRIALS } from "./trials.js";
+import { TRIALS, aftermathStart } from "./trials.js";
 import { GOAL_KINDS, asTrial, forge, goalProblems, goalTitle, judge, keepOf, placeProbe, probeOf } from "./forge.js";
 import { nextLaw } from "./lab.js";
 const TOOLS = [
@@ -77,7 +77,11 @@ export function createObservatory(hooks) {
             ...(trial ? [] : [{ id: "goal", label: `GOAL·${(fg.goal?.kind ?? "off").toUpperCase()}`, g: "forge" }, { id: "seal", label: fg.start ? "SEAL·REPAIR" : "SEAL", g: "forge" }]),
             ...LAW_KEYS.map((k, i) => ({ id: `law:${k}`, label: lawLabel(k, laws), brk: i === 0, g: "laws" })),
             { id: "lawful", label: "LAWFUL", g: "laws" },
-            ...(trial && inSeam() && l.spec.epoch ? [
+            ...(trial && inAfter() && l.spec.epoch && trial.post ? [
+                { id: "epoch:dim", label: `THEN·DIM·${trial.post.dim}`, brk: true, g: "laws" },
+                { id: "epoch:gauss", label: `THEN·${trial.post.gauss.toUpperCase()}`, g: "laws" },
+                { id: "epoch:join", label: `JOIN·${trial.post.join.toUpperCase()}`, g: "laws" },
+            ] : trial && inSeam() && l.spec.epoch ? [
                 { id: "epoch:gauss", label: `THEN·${l.spec.epoch.post.gauss.toUpperCase()}`, brk: true, g: "laws" },
                 { id: "epoch:join", label: `JOIN·${l.spec.epoch.join.toUpperCase()}`, g: "laws" },
             ] : trial && inFront() && l.spec.epoch?.front ? [
@@ -161,7 +165,8 @@ export function createObservatory(hooks) {
         loopFrom = null;
         toast = null;
         wf.clear();
-        trial = { idx: i, held: 0, done: false, res: { ok: false, status: "" }, seed, hidden: t.hidden !== undefined, guess: t.hidden ? { ...LAWFUL } : null };
+        trial = { idx: i, held: 0, done: false, res: { ok: false, status: "" }, seed, hidden: t.hidden !== undefined || t.thenHidden !== undefined, guess: t.hidden ? { ...LAWFUL } : null,
+            post: t.thenHidden ? aftermathStart(lawsOf(lab.spec).dim) : null };
         fg.goal = null;
         fg.start = null;
         fg.startProbe = null;
@@ -271,6 +276,10 @@ export function createObservatory(hooks) {
                 say("guess reset to lawful");
                 return;
             }
+            if (inAfter()) {
+                say("the first regime is measured: only THEN·DIM, THEN·GAUSS and JOIN are knobs");
+                return;
+            }
             if (inSeam()) {
                 say("the seam is data: LAWFUL would erase it");
                 return;
@@ -364,7 +373,23 @@ export function createObservatory(hooks) {
     }
     const inSeam = () => !custom && !!trial && TRIALS[trial.idx]?.id === "seam";
     const inFront = () => !custom && !!trial && TRIALS[trial.idx]?.id === "front";
+    const inAfter = () => !custom && !!trial && TRIALS[trial.idx]?.id === "aftermath";
     function epochStep(l, id) {
+        if (trial && inAfter() && trial.post && l.spec.epoch) {
+            if (id === "epoch:dim" || id === "epoch:gauss" || id === "epoch:join") {
+                const g = trial.post;
+                if (id === "epoch:dim")
+                    g.dim = g.dim >= DIM_MAX ? DIM_MIN : g.dim + 1;
+                else if (id === "epoch:gauss")
+                    g.gauss = g.gauss === "holds" ? "leaky" : g.gauss === "leaky" ? "runaway" : "holds";
+                else
+                    g.join = g.join === "flux" ? "energy" : "flux";
+                say(`guess after t ${Math.round(l.spec.epoch.t)}: ${id === "epoch:dim" ? `D${g.dim}` : id === "epoch:gauss" ? g.gauss : `${g.join} join`}`);
+                return;
+            }
+            say("the change is measured: only THEN·DIM, THEN·GAUSS and JOIN are knobs (they turn your guess)");
+            return;
+        }
         if (trial && !(inSeam() && l.spec.epoch && (id === "epoch:gauss" || id === "epoch:join")) && !(inFront() && l.spec.epoch?.front && id === "epoch:front")) {
             say(inSeam() ? "the seam is measured: only THEN·GAUSS and JOIN are knobs" : inFront() ? "the front is measured: only its speed (FRONT) is a knob" : "epochs are not part of a trial");
             return;
@@ -403,6 +428,10 @@ export function createObservatory(hooks) {
     }
     function lawStep(k) {
         const l = lab;
+        if (trial && inAfter()) {
+            say("the first regime is measured: only THEN·DIM, THEN·GAUSS and JOIN are knobs");
+            return;
+        }
         if (trial?.guess) {
             if (k === "path" || k === "spread" || k === "lossPow" || k === "limit" || k === "noisePow") {
                 say(`${LAW_TITLE[k]} is fixed in this trial`);
@@ -1251,6 +1280,13 @@ export function createObservatory(hooks) {
             text(c, "LOOPS", 14, botTop + 110, 10, "rgba(180,200,220,0.6)");
             text(c, msg, 64, botTop + 110, 11, col, "left", "400", w - 72);
         }
+        if (l.spec.epoch && (!trial || inAfter()) && !hasFeedback(l) && !l.spec.emitters.some((e) => e.zeta !== undefined)) {
+            const lt = lawFit(l, undefined, true);
+            if (lt) {
+                text(c, "THEN", 14, botTop + 128, 10, "rgba(180,200,220,0.6)");
+                text(c, lawsLine(lt, !!trial?.hidden, w < 640), 64, botTop + 128, 11, lt.consistent || trial?.hidden ? "rgba(255,200,120,0.9)" : "#ff4d6d", "left", "400", w - 72);
+            }
+        }
         {
             const lf = lawFit(l);
             if (lf) {
@@ -1391,7 +1427,7 @@ export function createObservatory(hooks) {
                     hooks.onChange(lab.spec);
             }
             if (trial) {
-                trial.res = cur().check(lab, { guess: trial.guess, seed: trial.seed });
+                trial.res = cur().check(lab, { guess: trial.guess, seed: trial.seed, post: trial.post });
                 trial.held = trial.res.ok ? trial.held + dt : 0;
                 if (!trial.done && trial.held >= HOLD) {
                     trial.done = true;

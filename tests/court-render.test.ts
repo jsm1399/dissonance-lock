@@ -31,7 +31,7 @@ const last = (o: Obs, w: number, h: number): Drawn[] => { let out: Drawn[] = [];
 
 test("court render: the overlay shows five principle rows and fits the screen on every trial and size", () => {
   for (const [w, h] of SIZES) for (let i = 0; i < TRIALS.length; i++) {
-    if (TRIALS[i].hidden) continue;
+    if (TRIALS[i].hidden || TRIALS[i].thenHidden) continue;
     const o = createObservatory(hooks);
     o.openTrial(i);
     o.key("a", false);

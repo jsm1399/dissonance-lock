@@ -1,6 +1,6 @@
 import { FRONT_STEPS, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, triangulate, zetaFix } from "./lab.js";
 import { LAWFUL, LOSS_STEPS, NOISE_STEPS, fluxPart, spreadExponent } from "../core/laws/index.js";
-import type { Laws } from "../core/laws/index.js";
+import type { Join, Laws } from "../core/laws/index.js";
 import { hashSeed, rng } from "../game/rng.js";
 import { court, fastestEver } from "./court.js";
 import type { Lab } from "./lab.js";
@@ -15,7 +15,10 @@ import type { WorldSpec } from "./world.js";
 export interface TrialState { ok: boolean; status: string }
 
 /** Per-attempt context from the Observatory: the player's current guess when the world's laws are hidden. */
-export interface TrialCtx { guess: Laws | null; /** attempt seed, for seeded trials */ seed?: number }
+/** The post-change regime the player proposes in an "unknown aftermath" trial (THEN·DIM, THEN·GAUSS, JOIN). */
+export interface PostGuess { dim: number; gauss: Laws["gauss"]; join: Join }
+
+export interface TrialCtx { guess: Laws | null; /** attempt seed, for seeded trials */ seed?: number; /** post-change guess (Trial 22) */ post?: PostGuess | null }
 
 export interface Trial {
   id: string;
@@ -28,6 +31,8 @@ export interface Trial {
   world(seed?: number): WorldSpec;
   /** hidden-law trial: the true laws for a seed. The knobs then turn the player's guess, not the world. */
   hidden?(seed: number): Laws;
+  /** unknown-aftermath trial: the true regime AFTER the change for a seed. THEN·DIM / THEN·GAUSS / JOIN then turn the player's guess. */
+  thenHidden?(seed: number): PostGuess;
   /** scrub time the trial is set at */
   t: number;
   /** where the probe starts (default: the default probe) */
@@ -336,6 +341,15 @@ export const TRIALS: Trial[] = [
     t: 40,
     world: (seed = 1) => frontWorld(frontOf(seed)),
     check: (lab, ctx) => frontCheck(lab, frontOf(ctx?.seed ?? 1)),
+  },
+  {
+    id: "aftermath", name: "The Aftermath",
+    brief: "The laws changed at a set time and nobody measured the new regime. Read THEN and AUDIT, then set THEN·DIM, THEN·GAUSS and JOIN.",
+    briefFor: (seed) => aftermathBrief(aftermathOf(seed)),
+    t: 30,
+    world: (seed = 1) => aftermathWorld(aftermathOf(seed)),
+    thenHidden: (seed) => aftermathHidden(aftermathOf(seed)),
+    check: (lab, ctx) => aftermathCheck(lab, aftermathOf(ctx?.seed ?? 1), ctx?.post ?? null),
   },
 ];
 
@@ -691,4 +705,53 @@ export function frontCheck(lab: Lab, f: Front): TrialState {
   const j = court(lab);
   const bad = j.findings.filter((x) => x.verdict === "violated").map((x) => x.id.toUpperCase());
   return { ok: j.clean, status: j.clean ? `✓ court: front ×${+mult.toFixed(2)} sits between ×${f.vmin} and the limit ×${f.limit}` : `✗ ${bad.join(" + ")} broken · need none` };
+}
+
+
+/**
+ * Seeded unknown-aftermath family. Before time `t` the world has `a` dimensions (declared); after it the laws are
+ * UNKNOWN: `b` dimensions (b != a), any Gauss law, and either join. Nothing is told. The instruments measure it:
+ *  - the THEN line fits the flux exponent of the regime after the change (it fits n, so it names the pairs that spread that way);
+ *  - AUDIT on a pulse launched after t says conserved / created / destroyed, which fixes the Gauss law, and so the dimension from n;
+ *  - AUDIT on a pulse launched just before t and still expanding at t shows `epoch ... flux +x%` or `energy`, which fixes the join.
+ * The change time is chosen so that E's pulse launched 2 s before it is the latest one at t+1, far from the probe, so the join
+ * is readable right after the change. The knobs turn the GUESS (the world is never touched); the trial is solved when the
+ * guess equals the truth, held for a moment. Join is only identifiable because b != a (a flux join across equal dimensions is a no-op).
+ */
+export interface Aftermath { a: number; b: number; t: number; gauss: Laws["gauss"]; join: Join }
+
+export function aftermathOf(seed: number): Aftermath {
+  const r = rng(hashSeed("aftermath", seed));
+  const a = 2 + Math.floor(r() * 3);
+  const others = [2, 3, 4, 5].filter((d) => d !== a);
+  const b = others[Math.floor(r() * others.length)];
+  const t = 4 * (8 + Math.floor(r() * 16)) + 2;
+  const g = r();
+  return { a, b, t, gauss: g < 0.34 ? "holds" : g < 0.67 ? "leaky" : "runaway", join: r() < 0.5 ? "flux" : "energy" };
+}
+
+export function aftermathWorld(s: Aftermath): WorldSpec {
+  return {
+    v: 1, rootSpeed: 6, domains: [],
+    emitters: [em({ id: "E", pos: [20, 50], period: 4, hue: 190 }), em({ id: "F", pos: [78, 30], period: 5.5, phase: 1.2, hue: 40 })],
+    laws: { ...LAWFUL, dim: s.a },
+    epoch: { t: s.t, join: s.join, post: fluxPart({ ...LAWFUL, dim: s.b, gauss: s.gauss }) },
+  };
+}
+
+export const aftermathHidden = (s: Aftermath): PostGuess => ({ dim: s.b, gauss: s.gauss, join: s.join });
+/** where the post guess starts: the old dimension, a balanced law, an energy join (never the answer: b != a) */
+export const aftermathStart = (a: number): PostGuess => ({ dim: a, gauss: "holds", join: "energy" });
+
+export const aftermathBrief = (s: Aftermath): string =>
+  `D${s.a} until t ${s.t}; the law after it is unknown. Read THEN (fit), and AUDIT just after t (join) and later (law). Set THEN·DIM, ·GAUSS, JOIN.`;
+
+export function aftermathCheck(lab: Lab, s: Aftermath, guess: PostGuess | null): TrialState {
+  const ep = lab.spec.epoch;
+  if (!ep || lawsOf(lab.spec).dim !== s.a || Math.round(ep.t) !== s.t) return { ok: false, status: "the world is not the one measured" };
+  const g = guess ?? aftermathStart(s.a);
+  const tag = `D${g.dim}·${g.gauss}·${g.join} join`;
+  const truth = aftermathHidden(s);
+  const ok = g.dim === truth.dim && g.gauss === truth.gauss && g.join === truth.join;
+  return { ok, status: ok ? `✓ ${tag}: the aftermath reads exactly so` : `✗ guess ${tag} · measure, then set the knobs` };
 }

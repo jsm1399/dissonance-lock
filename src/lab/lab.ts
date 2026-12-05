@@ -65,6 +65,8 @@ export interface Lab {
   fbAudit: { key: string; value: FbAudit } | null;
   /** law inference for one emitter, keyed by rev and emitter */
   lawFit: { key: string; value: LawFitResult | null } | null;
+  /** the same inference under the regime AFTER the epoch (own slot: both are drawn every frame) */
+  lawFitAfter: { key: string; value: LawFitResult | null } | null;
   /** array triangulation, keyed by rev, emitter, probe and scrub time */
   tri: { key: string; value: TriResult | null } | null;
 }
@@ -85,7 +87,7 @@ export function newLab(spec: WorldSpec = defaultWorld()): Lab {
   }
   return {
     spec, tree: buildTree(spec), t: 0, playing: false, speedIdx: 2, probe: [50, 50], probeZ: 0, probeW: 0, sel: null, tool: "select",
-    seq, heat: null, rev: 0, arrivals: new Map(), rays: new Map(), fields: new Map(), bent: new Map(), pending: 0, launches: new Map(), fb: null, fbAudit: null, lawFit: null, tri: null,
+    seq, heat: null, rev: 0, arrivals: new Map(), rays: new Map(), fields: new Map(), bent: new Map(), pending: 0, launches: new Map(), fb: null, fbAudit: null, lawFit: null, lawFitAfter: null, tri: null,
   };
 }
 
@@ -171,6 +173,7 @@ export function rebuild(lab: Lab): void {
   lab.fb = null;
   lab.fbAudit = null;
   lab.lawFit = null;
+  lab.lawFitAfter = null;
   lab.tri = null;
   lab.rev++;
 }
@@ -896,13 +899,15 @@ export interface LawFitResult {
  * Law inference: measure the flux of one emitter's latest pulse at ring of virtual probes (6 radii x 8 bearings),
  * fit intensity ~ r^-n exp(-loss x length inside domains), and list every pair of laws that spreads that way.
  */
-export function lawFit(lab: Lab, emitterId?: string): LawFitResult | null {
+export function lawFit(lab: Lab, emitterId?: string, after = false): LawFitResult | null {
   const id = emitterId ?? (lab.sel?.kind === "emitter" ? lab.sel.id : lab.spec.emitters[0]?.id);
   const e = lab.spec.emitters.find((x) => x.id === id);
   if (!e) return null;
+  if (after && !lab.spec.epoch) return null;
   const key = `${lab.rev}|${e.id}`;
-  if (lab.lawFit && lab.lawFit.key === key) return lab.lawFit.value;
-  const laws = lawsOf(lab.spec), wells = wellIds(lab.spec);
+  const slot = after ? lab.lawFitAfter : lab.lawFit;
+  if (slot && slot.key === key) return slot.value;
+  const laws = after ? lawsAfter(lab.spec) : lawsOf(lab.spec), wells = wellIds(lab.spec);
   const here = emitterPos(lab, e), from = lab.tree.toRootPos(e.domain, here);
   const samples: { r: number; intensity: number; parts: number[] }[] = [];
   const noiseS: { fidelity: number; parts: number[] }[] = [], delayS: { D: number; lag: number; per: Record<string, number> }[] = [];
@@ -932,7 +937,7 @@ export function lawFit(lab: Lab, emitterId?: string): LawFitResult | null {
     consistent: laws.spread !== undefined ? Math.abs(fit.n - laws.spread) <= 0.08
       : consistentLaws(fit.n, 0.08).some((g) => g.dim === laws.dim && g.gauss === laws.gauss),
   } : null;
-  lab.lawFit = { key, value };
+  if (after) lab.lawFitAfter = { key, value }; else lab.lawFit = { key, value };
   return value;
 }
 

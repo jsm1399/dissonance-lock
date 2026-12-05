@@ -317,6 +317,15 @@ export const TRIALS = [
         world: (seed = 1) => frontWorld(frontOf(seed)),
         check: (lab, ctx) => frontCheck(lab, frontOf(ctx?.seed ?? 1)),
     },
+    {
+        id: "aftermath", name: "The Aftermath",
+        brief: "The laws changed at a set time and nobody measured the new regime. Read THEN and AUDIT, then set THEN·DIM, THEN·GAUSS and JOIN.",
+        briefFor: (seed) => aftermathBrief(aftermathOf(seed)),
+        t: 30,
+        world: (seed = 1) => aftermathWorld(aftermathOf(seed)),
+        thenHidden: (seed) => aftermathHidden(aftermathOf(seed)),
+        check: (lab, ctx) => aftermathCheck(lab, aftermathOf(ctx?.seed ?? 1), ctx?.post ?? null),
+    },
 ];
 export const DESIGN_LOSS = [0.01, 0.03, 0.1];
 export const DESIGN_NOISE = [0.02, 0.06];
@@ -659,4 +668,35 @@ export function frontCheck(lab, f) {
     const j = court(lab);
     const bad = j.findings.filter((x) => x.verdict === "violated").map((x) => x.id.toUpperCase());
     return { ok: j.clean, status: j.clean ? `✓ court: front ×${+mult.toFixed(2)} sits between ×${f.vmin} and the limit ×${f.limit}` : `✗ ${bad.join(" + ")} broken · need none` };
+}
+export function aftermathOf(seed) {
+    const r = rng(hashSeed("aftermath", seed));
+    const a = 2 + Math.floor(r() * 3);
+    const others = [2, 3, 4, 5].filter((d) => d !== a);
+    const b = others[Math.floor(r() * others.length)];
+    const t = 4 * (8 + Math.floor(r() * 16)) + 2;
+    const g = r();
+    return { a, b, t, gauss: g < 0.34 ? "holds" : g < 0.67 ? "leaky" : "runaway", join: r() < 0.5 ? "flux" : "energy" };
+}
+export function aftermathWorld(s) {
+    return {
+        v: 1, rootSpeed: 6, domains: [],
+        emitters: [em({ id: "E", pos: [20, 50], period: 4, hue: 190 }), em({ id: "F", pos: [78, 30], period: 5.5, phase: 1.2, hue: 40 })],
+        laws: { ...LAWFUL, dim: s.a },
+        epoch: { t: s.t, join: s.join, post: fluxPart({ ...LAWFUL, dim: s.b, gauss: s.gauss }) },
+    };
+}
+export const aftermathHidden = (s) => ({ dim: s.b, gauss: s.gauss, join: s.join });
+/** where the post guess starts: the old dimension, a balanced law, an energy join (never the answer: b != a) */
+export const aftermathStart = (a) => ({ dim: a, gauss: "holds", join: "energy" });
+export const aftermathBrief = (s) => `D${s.a} until t ${s.t}; the law after it is unknown. Read THEN (fit), and AUDIT just after t (join) and later (law). Set THEN·DIM, ·GAUSS, JOIN.`;
+export function aftermathCheck(lab, s, guess) {
+    const ep = lab.spec.epoch;
+    if (!ep || lawsOf(lab.spec).dim !== s.a || Math.round(ep.t) !== s.t)
+        return { ok: false, status: "the world is not the one measured" };
+    const g = guess ?? aftermathStart(s.a);
+    const tag = `D${g.dim}·${g.gauss}·${g.join} join`;
+    const truth = aftermathHidden(s);
+    const ok = g.dim === truth.dim && g.gauss === truth.gauss && g.join === truth.join;
+    return { ok, status: ok ? `✓ ${tag}: the aftermath reads exactly so` : `✗ guess ${tag} · measure, then set the knobs` };
 }
