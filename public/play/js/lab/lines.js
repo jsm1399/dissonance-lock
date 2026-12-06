@@ -7,17 +7,19 @@ export const sci = (x) => (x === 0 ? "0" : Math.abs(x) >= 0.01 && Math.abs(x) < 
 const z = (x, eps = 5e-4) => (Math.abs(x) < eps ? 0 : x);
 /** a measured length exponent other than 1 is shown ("^1.5"): the law is not additive */
 const powTag = (p) => (p === null || p === 1 ? "" : `^${p}`);
-export function lawsLine(lf, hidden, narrow) {
+/** `then`: the line for the regime after an epoch, which also reports the fidelity lost per length in wells (`fades`) */
+export function lawsLine(lf, hidden, narrow, then = false) {
+    const fade = then && lf.noise !== null ? z(lf.noise).toFixed(3) + powTag(lf.noisePow) : null;
     const g = lf.guesses.map((q) => `D${q.dim}·${q.gauss}`).join(" | ") || "none of D2–D6";
     const ambiguous = lf.guesses.length > 1;
     if (narrow) {
         const ab = lf.fit.loss === null ? "no abs" : `abs ${z(lf.fit.loss).toFixed(3)}${powTag(lf.absorbPow)}`;
         // the declared pair is shown only when it disagrees with the fit (the line turns red then); otherwise it is among the guesses
         const gn = lf.guesses.map((q) => `D${q.dim}·${q.gauss}`).join("|") || "none of D2–D6";
-        return `${lf.emitter} r^-${lf.fit.n.toFixed(2)} · ${ab} · ${gn}${ambiguous ? " ?" : ""}${hidden || lf.consistent ? "" : ` ✗ set D${lf.declared.dim}·${lf.declared.gauss}`}`;
+        return `${lf.emitter} r^-${lf.fit.n.toFixed(2)} · ${ab}${fade === null ? "" : ` · fade ${fade}`} · ${gn}${ambiguous ? " ?" : ""}${hidden || lf.consistent ? "" : ` ✗ set D${lf.declared.dim}·${lf.declared.gauss}`}`;
     }
     const ab = lf.fit.loss === null ? "absorption: no path crossed a domain" : `absorbs ${z(lf.fit.loss).toFixed(3)}/len${powTag(lf.absorbPow)}`;
-    return `${lf.emitter} spreads r^-${lf.fit.n.toFixed(2)} · ${ab} · fits ${g} ${hidden ? "" : ` · declared D${lf.declared.dim}·${lf.declared.gauss}`}${ambiguous ? " · intensity alone cannot choose" : ""}`;
+    return `${lf.emitter} spreads r^-${lf.fit.n.toFixed(2)} · ${ab}${fade === null ? "" : ` · fades ${fade}/len`} · fits ${g} ${hidden ? "" : ` · declared D${lf.declared.dim}·${lf.declared.gauss}`}${ambiguous ? " · intensity alone cannot choose" : ""}`;
 }
 export function echoLine(lf, narrow) {
     const c = lf.delay ? lf.delay.c.toFixed(2) : "?";
