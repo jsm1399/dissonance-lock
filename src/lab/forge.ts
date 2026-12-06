@@ -36,13 +36,34 @@ export interface Keep { taps: number; dim: number; sky?: string; /** court goal:
  * new regime's Gauss law, absorption and noise, and a front's speed above that floor. Derived from the start
  * world, never typed by the author, so links are unchanged.
  */
-export interface EpochKeep { t: number; dimBefore: number; dimAfter: number; front?: { x: number; y: number; minSpeed: number } }
+export interface EpochKeep {
+  t: number; dimBefore: number; dimAfter: number; front?: { x: number; y: number; minSpeed: number };
+  /**
+   * The new regime's own measurements stay too (v1.53), by the same rules as the first regime's `LawKeep`: a measured flux
+   * exponent (its dimension is locked, so it cannot be repaired by moving the dimension) and measured absorption / noise
+   * when their length exponent is non-linear (the repair is the exponent, never a lower loss; the well stays).
+   */
+  post?: PostKeep;
+}
+export interface PostKeep { spread?: number; loss?: number; noise?: number; wells?: number }
+
+function postKeepOf(spec: WorldSpec): PostKeep | undefined {
+  const p = spec.epoch?.post;
+  if (!p) return undefined;
+  const k: PostKeep = {};
+  if (p.spread !== undefined) k.spread = p.spread;
+  if (p.loss > 0 && p.lossPow !== undefined && p.lossPow !== 1) k.loss = p.loss;
+  if (p.noise > 0 && p.noisePow !== undefined && p.noisePow !== 1) { k.noise = p.noise; k.wells = spec.domains.filter((d) => d.shearMin !== null).length; }
+  return Object.keys(k).length > 0 ? k : undefined;
+}
 
 function epochKeepOf(spec: WorldSpec): EpochKeep | undefined {
   const ep = spec.epoch;
   if (!ep) return undefined;
+  const post = postKeepOf(spec);
   return {
     t: Math.round(ep.t * 10) / 10, dimBefore: lawsOf(spec).dim, dimAfter: ep.post.dim,
+    ...(post ? { post } : {}),
     ...(ep.front ? { front: { x: ep.front.x, y: ep.front.y, minSpeed: Math.min(ep.front.speed, spec.rootSpeed) } } : {}),
   };
 }
@@ -59,6 +80,15 @@ export function epochKeepBroken(lab: Lab, k: EpochKeep | undefined): string | nu
     if (Math.abs(ep.front.x - k.front.x) > 0.05 || Math.abs(ep.front.y - k.front.y) > 0.05) return `the front's origin (${k.front.x}, ${k.front.y}) was measured: keep it`;
     if (ep.front.speed < k.front.minSpeed * (1 - 1e-9)) return `a front slower than ×${+(k.front.minSpeed / lab.spec.rootSpeed).toFixed(2)} of root is no repair: it must still spread`;
   } else if (ep.front) return "the change was simultaneous: a front is not a repair";
+  const pk = k.post;
+  if (pk) {
+    if (pk.spread !== undefined && ep.post.spread !== pk.spread) return `the new regime's measured flux law stays: THEN·SPREAD must be r^-${pk.spread}`;
+    if (pk.loss !== undefined && ep.post.loss < pk.loss) return `the new regime's LOSS is measured at ${pk.loss}: keep it, fix its ABSORB law instead`;
+    if (pk.noise !== undefined) {
+      if (ep.post.noise < pk.noise) return `the new regime's NOISE is measured at ${pk.noise}: keep it, fix its FADE law instead`;
+      if (lab.spec.domains.filter((d) => d.shearMin !== null).length < (pk.wells ?? 0)) return "keep the well: the new regime's noise lives in it";
+    }
+  }
   return null;
 }
 
@@ -259,7 +289,7 @@ export function briefOf(goal: Goal, keep: Keep): string {
     case "flat": return `The sky bends the echoes of ${goal.target}, so the probe array misreads it. Move the probe until TRI reads FLAT. Leave the sky alone.`;
     case "causal": return `The probe hears some relayed effects before the pulse that caused them. Move it to where every cause arrives first: 0 reversals among at least ${CAUSE_PAIRS} cause-effect pairs. Leave the sky alone.`;
     case "ordered": return `The probe hears these emitters out of order. Move it until every pulse arrives in the order it was sent: 0 inversions among at least ${ORDER_MIN_HEARD} pulses. Leave the sky alone.`;
-    case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}${keep.laws ? " The measured laws are data and stay: repair the laws that break the principles." : ""}${keep.epoch ? ` The measured change D${keep.epoch.dimBefore}→D${keep.epoch.dimAfter} at t ${keep.epoch.t}${keep.epoch.front ? " and its origin" : ""} stays: repair its join and laws.` : ""}`;
+    case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}${keep.laws ? " The measured laws are data and stay: repair the laws that break the principles." : ""}${keep.epoch ? ` The measured change D${keep.epoch.dimBefore}→D${keep.epoch.dimAfter} at t ${keep.epoch.t}${keep.epoch.front ? " and its origin" : ""} stays: repair its join and laws.${keep.epoch.post ? " What was measured of the new regime stays too." : ""}` : ""}`;
     default: return "";
   }
 }
