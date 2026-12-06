@@ -786,12 +786,24 @@ export function clearEpoch(lab: Lab): void {
   delete lab.spec.epoch;
   rebuild(lab);
 }
-/** Cycle the regime after the epoch: "dim" 2..6, "gauss" holds -> leaky -> runaway, "join" flux <-> energy. */
-export function cycleEpoch(lab: Lab, what: "dim" | "gauss" | "join"): void {
+/** The knobs of the regime after an epoch. dim/gauss/join as before; the rest complete the flux-side lawbook (v1.52). */
+export type EpochKnob = "dim" | "gauss" | "join" | "loss" | "noise" | "spread" | "lossPow" | "noisePow";
+export const EPOCH_KNOBS: readonly EpochKnob[] = ["dim", "gauss", "join", "loss", "noise", "spread", "lossPow", "noisePow"];
+
+/** Cycle the regime after the epoch: "dim" 2..6, "gauss" holds -> leaky -> runaway, "join" flux <-> energy, "loss" and "noise" through their steps, "spread", "lossPow", "noisePow" AUTO -> steps -> AUTO. */
+export function cycleEpoch(lab: Lab, what: EpochKnob): void {
   const ep = lab.spec.epoch;
   if (!ep) return;
   if (what === "join") ep.join = ep.join === "flux" ? "energy" : "flux";
   else if (what === "dim") ep.post = { ...ep.post, dim: ep.post.dim >= DIM_MAX ? DIM_MIN : ep.post.dim + 1 };
+  else if (what === "loss") ep.post = { ...ep.post, loss: nextIn(LOSS_STEPS, ep.post.loss) };
+  else if (what === "noise") ep.post = { ...ep.post, noise: nextIn(NOISE_STEPS, ep.post.noise) };
+  else if (what === "spread" || what === "lossPow" || what === "noisePow") {
+    const v = optCycle(ep.post[what], what === "spread" ? SPREAD_STEPS : what === "lossPow" ? LOSSPOW_STEPS : NOISEPOW_STEPS);
+    const next = { ...ep.post };
+    if (v === undefined) delete next[what]; else next[what] = v;
+    ep.post = next;
+  }
   else ep.post = { ...ep.post, gauss: ep.post.gauss === "holds" ? "leaky" : ep.post.gauss === "leaky" ? "runaway" : "holds" };
   rebuild(lab);
 }

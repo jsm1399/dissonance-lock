@@ -4,7 +4,7 @@ import { auditLine, echoLine, lawsLine } from "./lines.js";
 import { contour, sliceWavefront, wavefront } from "../core/strata/index.js";
 import { FONT, hsl, text } from "../game/render.js";
 import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS } from "../core/laws/index.js";
-import { LAW_KEYS, SIZE, setEpoch, clearEpoch, cycleEpoch, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
+import { LAW_KEYS, SIZE, setEpoch, clearEpoch, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
 import { apparentDepth } from "./bulk.js";
 import { causalCone, spacetime } from "./spacetime.js";
 import { planesOf, rangeOf, setProbeOn, sliceOf } from "./slice.js";
@@ -97,6 +97,11 @@ export function createObservatory(hooks) {
                     { id: "epoch:join", label: `JOIN·${l.spec.epoch.join.toUpperCase()}`, g: "laws" },
                     { id: "epoch:front", label: l.spec.epoch.front ? `FRONT·×${+(l.spec.epoch.front.speed / l.spec.rootSpeed).toFixed(2)}` : "FRONT", g: "laws" },
                     ...(l.spec.epoch.front ? [{ id: "epoch:origin", label: "ORIGIN", g: "laws" }] : []),
+                    { id: "epoch:loss", label: `THEN·LOSS·${l.spec.epoch.post.loss}`, g: "laws" },
+                    { id: "epoch:noise", label: `THEN·NOISE·${l.spec.epoch.post.noise}`, g: "laws" },
+                    { id: "epoch:spread", label: `THEN·SPREAD·${l.spec.epoch.post.spread ?? "AUTO"}`, g: "laws" },
+                    { id: "epoch:lossPow", label: `THEN·ABSORB·${l.spec.epoch.post.lossPow ?? "AUTO"}`, g: "laws" },
+                    { id: "epoch:noisePow", label: `THEN·FADE·${l.spec.epoch.post.noisePow ?? "AUTO"}`, g: "laws" },
                 ] : []),
             ]),
         ];
@@ -443,9 +448,17 @@ export function createObservatory(hooks) {
             say(moveFront(l) ? `front origin → probe (${Math.round(l.probe[0])},${Math.round(l.probe[1])})` : "press FRONT first");
             return;
         }
-        cycleEpoch(l, id.slice(6));
-        const ep = l.spec.epoch;
-        say(id === "epoch:dim" ? `after the epoch: D${ep.post.dim}` : id === "epoch:gauss" ? `after the epoch: ${ep.post.gauss}` : `join: ${ep.join}-continuous`);
+        const knob = id.slice(6);
+        if (!EPOCH_KNOBS.includes(knob))
+            return;
+        cycleEpoch(l, knob);
+        const ep = l.spec.epoch, P = ep.post;
+        say(knob === "dim" ? `after the epoch: D${P.dim}` : knob === "gauss" ? `after the epoch: ${P.gauss}`
+            : knob === "loss" ? `after the epoch: loss ${P.loss}` : knob === "noise" ? `after the epoch: noise ${P.noise}`
+                : knob === "spread" ? `after the epoch: flux ${P.spread === undefined ? "follows dim and gauss" : `r^-${P.spread}`}`
+                    : knob === "lossPow" ? `after the epoch: absorption ${P.lossPow === undefined ? "additive" : `length exponent ${P.lossPow}`}`
+                        : knob === "noisePow" ? `after the epoch: fade ${P.noisePow === undefined ? "additive" : `length exponent ${P.noisePow}`}`
+                            : `join: ${ep.join}-continuous`);
     }
     function lawStep(k) {
         const l = lab;

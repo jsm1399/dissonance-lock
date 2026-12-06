@@ -202,15 +202,23 @@ function info(lab) {
             }
         }
     }
-    if (laws.noise > 0 && wells.size > 0 && laws.noisePow !== undefined && laws.noisePow !== 1) {
-        // data processing: cutting a channel in two must not beat leaving it whole. Cascade of two 4-unit stretches vs one 8-unit stretch.
-        const two = retain(laws, 4) ** 2, one = retain(laws, 8);
+    // data processing: cutting a channel in two must not beat leaving it whole. Cascade of two 4-unit stretches vs one 8-unit stretch.
+    // Judged for the first regime and, if the world has an epoch, again for the regime after it (a law change can introduce the fault).
+    const ep = lab.spec.epoch, post = lawsAfter(lab.spec);
+    const fades = [];
+    for (const [l, tag] of [[laws, ""], ...(ep ? [[post, `EPOCH t${Math.round(ep.t)}: after it `]] : [])]) {
+        if (!(l.noise > 0 && wells.size > 0 && l.noisePow !== undefined && l.noisePow !== 1))
+            continue;
+        const two = retain(l, 4) ** 2, one = retain(l, 8);
         const w = `two 4-unit well stretches keep ${pct(two)}, one 8-unit stretch keeps ${pct(one)}`;
         if (two > one * (1 + 1e-9))
-            return { id: "info", verdict: "violated", line: `✗ FADE ${laws.noisePow} creates information: ${w} (cutting a channel improves it)` };
-        if (two < one * (1 - 1e-9))
-            return { id: "info", verdict: "permits", line: `△ FADE ${laws.noisePow}: ${w} (a boundary tax: cutting costs fidelity)` };
+            fades.push({ id: "info", verdict: "violated", line: `✗ ${tag}FADE ${l.noisePow} creates information: ${w} (cutting a channel improves it)` });
+        else if (two < one * (1 - 1e-9))
+            fades.push({ id: "info", verdict: "permits", line: `△ ${tag}FADE ${l.noisePow}: ${w} (a boundary tax: cutting costs fidelity)` });
     }
+    const worstFade = fades.find((f) => f.verdict === "violated") ?? fades[0];
+    if (worstFade)
+        return worstFade;
     return { id: "info", verdict: "holds", line: laws.noise === 0 || !where ? "✓ no noise law: every channel keeps 100%" : `✓ none gains · worst ${where} keeps ${pct(worst)}` };
 }
 /** Judge a lab's world (cached per revision and snapshot time). Reads the lab, never changes it. */
