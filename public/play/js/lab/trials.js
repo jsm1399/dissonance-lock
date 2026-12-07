@@ -1,5 +1,5 @@
 import { FRONT_STEPS, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, triangulate, zetaFix } from "./lab.js";
-import { LAWFUL, LOSSPOW_STEPS, LOSS_STEPS, NOISE_STEPS, fluxPart, spreadExponent } from "../core/laws/index.js";
+import { LAWFUL, LOSSPOW_STEPS, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, fluxPart, spreadExponent } from "../core/laws/index.js";
 import { hashSeed, rng } from "../game/rng.js";
 import { court, fastestEver } from "./court.js";
 import { lawsOf, packJson, roundWorld } from "./world.js";
@@ -352,6 +352,15 @@ export const TRIALS = [
         world: (seed = 1) => longWorld(longOf(seed)),
         thenHidden: (seed) => longHidden(longOf(seed)),
         check: (lab, ctx) => longCheck(lab, longOf(ctx?.seed ?? 1), ctx?.post ?? null),
+    },
+    {
+        id: "free", name: "The Free Aftermath",
+        brief: "The laws changed at a set time and the new flux exponent is no longer tied to its dimension. Read THEN and AUDIT, then set THEN·DIM, THEN·SPREAD and JOIN.",
+        briefFor: (seed) => freeBrief(freeOf(seed)),
+        t: 30,
+        world: (seed = 1) => freeWorld(freeOf(seed)),
+        thenHidden: (seed) => freeHidden(freeOf(seed)),
+        check: (lab, ctx) => freeCheck(lab, freeOf(ctx?.seed ?? 1), ctx?.post ?? null),
     },
 ];
 export const DESIGN_LOSS = [0.01, 0.03, 0.1];
@@ -834,5 +843,33 @@ export function longCheck(lab, s, guess) {
     const truth = longHidden(s);
     const ok = g.dim === truth.dim && g.gauss === truth.gauss && g.join === truth.join && Math.abs(loss - s.loss) < 1e-9 && Math.abs(noise - s.noise) < 1e-9
         && Math.abs(lp - s.lossPow) < 1e-9 && Math.abs(np - s.noisePow) < 1e-9;
+    return { ok, status: ok ? `✓ ${tag}: the aftermath reads exactly so` : `✗ guess ${tag} · measure, then set the knobs` };
+}
+export function freeOf(seed) {
+    const r = rng(hashSeed("free", seed));
+    const a = 2 + Math.floor(r() * 3);
+    const others = [2, 3, 4, 5].filter((d) => d !== a);
+    const b = others[Math.floor(r() * others.length)];
+    const t = 4 * (8 + Math.floor(r() * 16)) + 2;
+    const join = r() < 0.5 ? "flux" : "energy";
+    const ns = SPREAD_STEPS.filter((n) => Math.abs(b - 1 - n) <= 1.5);
+    return { a, b, t, spread: ns[Math.floor(r() * ns.length)], join };
+}
+export function freeWorld(s) {
+    const w = aftermathWorld({ a: s.a, b: s.b, t: s.t, gauss: "holds", join: s.join });
+    return { ...w, epoch: { t: s.t, join: s.join, post: fluxPart({ ...LAWFUL, dim: s.b, spread: s.spread }) } };
+}
+export const freeHidden = (s) => ({ dim: s.b, gauss: "holds", join: s.join, spread: s.spread });
+/** the guess starts on the old, balanced law: never the answer, because b != a */
+export const freeStart = (a) => ({ dim: a, gauss: "holds", join: "energy", spread: a - 1 });
+export const freeBrief = (s) => `D${s.a} until t ${s.t}; the new flux exponent is free of dimension. Read THEN and AUDIT. Set DIM, SPREAD, JOIN.`;
+export function freeCheck(lab, s, guess) {
+    const ep = lab.spec.epoch;
+    if (!ep || lawsOf(lab.spec).dim !== s.a || Math.round(ep.t) !== s.t)
+        return { ok: false, status: "the world is not the one measured" };
+    const g = guess ?? freeStart(s.a);
+    const n = g.spread ?? s.a - 1;
+    const tag = `D${g.dim}·spread ${n}·${g.join} join`;
+    const ok = g.dim === s.b && Math.abs(n - s.spread) < 1e-9 && g.join === s.join;
     return { ok, status: ok ? `✓ ${tag}: the aftermath reads exactly so` : `✗ guess ${tag} · measure, then set the knobs` };
 }

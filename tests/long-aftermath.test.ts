@@ -27,7 +27,7 @@ function mockCtx(): CanvasRenderingContext2D {
 
 test("long aftermath: registered as trial 25; seeds deterministic, valid, never solved at the start, seven numbers vary", () => {
   assert.equal(LI, 24);
-  assert.equal(TRIALS.length, 25);
+  assert.equal(TRIALS.length, 26);
   const seen = { gauss: new Set<string>(), join: new Set<string>(), dim: new Set<number>(), loss: new Set<number>(), noise: new Set<number>(), lp: new Set<number>(), np: new Set<number>() };
   for (let seed = 0; seed < 300; seed++) {
     const s = longOf(seed);

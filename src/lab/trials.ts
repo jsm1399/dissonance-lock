@@ -1,5 +1,5 @@
 import { FRONT_STEPS, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, triangulate, zetaFix } from "./lab.js";
-import { LAWFUL, LOSSPOW_STEPS, LOSS_STEPS, NOISE_STEPS, fluxPart, spreadExponent } from "../core/laws/index.js";
+import { LAWFUL, LOSSPOW_STEPS, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, fluxPart, spreadExponent } from "../core/laws/index.js";
 import type { Join, Laws } from "../core/laws/index.js";
 import { hashSeed, rng } from "../game/rng.js";
 import { court, fastestEver } from "./court.js";
@@ -16,7 +16,7 @@ export interface TrialState { ok: boolean; status: string }
 
 /** Per-attempt context from the Observatory: the player's current guess when the world's laws are hidden. */
 /** The post-change regime the player proposes in an "unknown aftermath" trial (THEN·DIM, THEN·GAUSS, JOIN). */
-export interface PostGuess { dim: number; gauss: Laws["gauss"]; join: Join; /** absorption of the new regime (Trials 23, 24) */ loss?: number; /** information loss per unit length in wells after the change (Trial 24) */ noise?: number; /** length exponent of the new regime's absorption (1 = additive; Trial 25) */ lossPow?: number; /** length exponent of its information loss (Trial 25) */ noisePow?: number }
+export interface PostGuess { dim: number; gauss: Laws["gauss"]; join: Join; /** absorption of the new regime (Trials 23, 24) */ loss?: number; /** information loss per unit length in wells after the change (Trial 24) */ noise?: number; /** length exponent of the new regime's absorption (1 = additive; Trial 25) */ lossPow?: number; /** length exponent of its information loss (Trial 25) */ noisePow?: number; /** flux exponent of the new regime, free of its dimension (Trial 26) */ spread?: number }
 
 export interface TrialCtx { guess: Laws | null; /** attempt seed, for seeded trials */ seed?: number; /** post-change guess (Trial 22) */ post?: PostGuess | null }
 
@@ -377,6 +377,15 @@ export const TRIALS: Trial[] = [
     world: (seed = 1) => longWorld(longOf(seed)),
     thenHidden: (seed) => longHidden(longOf(seed)),
     check: (lab, ctx) => longCheck(lab, longOf(ctx?.seed ?? 1), ctx?.post ?? null),
+  },
+  {
+    id: "free", name: "The Free Aftermath",
+    brief: "The laws changed at a set time and the new flux exponent is no longer tied to its dimension. Read THEN and AUDIT, then set THEN·DIM, THEN·SPREAD and JOIN.",
+    briefFor: (seed) => freeBrief(freeOf(seed)),
+    t: 30,
+    world: (seed = 1) => freeWorld(freeOf(seed)),
+    thenHidden: (seed) => freeHidden(freeOf(seed)),
+    check: (lab, ctx) => freeCheck(lab, freeOf(ctx?.seed ?? 1), ctx?.post ?? null),
   },
 ];
 
@@ -931,5 +940,49 @@ export function longCheck(lab: Lab, s: Long, guess: PostGuess | null): TrialStat
   const truth = longHidden(s);
   const ok = g.dim === truth.dim && g.gauss === truth.gauss && g.join === truth.join && Math.abs(loss - s.loss) < 1e-9 && Math.abs(noise - s.noise) < 1e-9
     && Math.abs(lp - s.lossPow) < 1e-9 && Math.abs(np - s.noisePow) < 1e-9;
+  return { ok, status: ok ? `✓ ${tag}: the aftermath reads exactly so` : `✗ guess ${tag} · measure, then set the knobs` };
+}
+
+/**
+ * Trial 26 "The Free Aftermath": after the change the flux exponent is a number of its own (`Laws.spread`), no longer derived from
+ * the dimension and a Gauss law. Three numbers are hidden: the new dimension b, the new spread exponent n, and the join. There is
+ * no Gauss knob: the Gauss law is whatever the pair (b, n) implies. The THEN line fits n (`r^-n`, exact); it also lists the whole
+ * (dimension, law) pairs that spread that way, which for a free n are mostly decoys. AUDIT on a pulse launched after the change
+ * reports the energy residual, rel = r^(b - 1 - n) - 1, which fixes b once n is known (conserved only when n = b - 1). The pairs are
+ * drawn so |b - 1 - n| <= 1.5: beyond that a destroyed pulse reads -100.0% and the dimension could not be told. Join as in Trial 22.
+ * Own hash stream "free". Honest scope: the model's own bookkeeping, loss and noise stay zero, one epoch.
+ */
+export interface Free { a: number; b: number; t: number; spread: number; join: Join }
+
+export function freeOf(seed: number): Free {
+  const r = rng(hashSeed("free", seed));
+  const a = 2 + Math.floor(r() * 3);
+  const others = [2, 3, 4, 5].filter((d) => d !== a);
+  const b = others[Math.floor(r() * others.length)];
+  const t = 4 * (8 + Math.floor(r() * 16)) + 2;
+  const join: Join = r() < 0.5 ? "flux" : "energy";
+  const ns = SPREAD_STEPS.filter((n) => Math.abs(b - 1 - n) <= 1.5);
+  return { a, b, t, spread: ns[Math.floor(r() * ns.length)], join };
+}
+
+export function freeWorld(s: Free): WorldSpec {
+  const w = aftermathWorld({ a: s.a, b: s.b, t: s.t, gauss: "holds", join: s.join });
+  return { ...w, epoch: { t: s.t, join: s.join, post: fluxPart({ ...LAWFUL, dim: s.b, spread: s.spread }) } };
+}
+
+export const freeHidden = (s: Free): PostGuess => ({ dim: s.b, gauss: "holds", join: s.join, spread: s.spread });
+/** the guess starts on the old, balanced law: never the answer, because b != a */
+export const freeStart = (a: number): PostGuess => ({ dim: a, gauss: "holds", join: "energy", spread: a - 1 });
+
+export const freeBrief = (s: Free): string =>
+  `D${s.a} until t ${s.t}; the new flux exponent is free of dimension. Read THEN and AUDIT. Set DIM, SPREAD, JOIN.`;
+
+export function freeCheck(lab: Lab, s: Free, guess: PostGuess | null): TrialState {
+  const ep = lab.spec.epoch;
+  if (!ep || lawsOf(lab.spec).dim !== s.a || Math.round(ep.t) !== s.t) return { ok: false, status: "the world is not the one measured" };
+  const g = guess ?? freeStart(s.a);
+  const n = g.spread ?? s.a - 1;
+  const tag = `D${g.dim}·spread ${n}·${g.join} join`;
+  const ok = g.dim === s.b && Math.abs(n - s.spread) < 1e-9 && g.join === s.join;
   return { ok, status: ok ? `✓ ${tag}: the aftermath reads exactly so` : `✗ guess ${tag} · measure, then set the knobs` };
 }

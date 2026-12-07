@@ -119,8 +119,8 @@ test("flat goals carry their witness too (the sightline trial)", () => {
 });
 
 test("trial list: Out of Order and Shadow of the Well are trials 10 and 11, ids stay unique, Hung Court is 12", () => {
-  assert.equal(TRIALS.length, 25);
-  assert.equal(new Set(TRIALS.map((x) => x.id)).size, 25);
+  assert.equal(TRIALS.length, 26);
+  assert.equal(new Set(TRIALS.map((x) => x.id)).size, 26);
   assert.equal(TRIALS[9].id, "order");
   assert.equal(TRIALS[10].id, "shadow");
 });
