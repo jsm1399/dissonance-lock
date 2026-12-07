@@ -5,6 +5,10 @@ export const FRONT_SPEED_MIN = 0.1;
 export const FRONT_SPEED_MAX = 1000;
 export const EPOCH_TMIN = 5;
 export const EPOCH_TMAX = 240;
+/** A world carries its first change plus at most this many later ones (v1.55: regimes in sequence). */
+export const EPOCH_LATER_MAX = 3;
+/** Consecutive changes are at least this many root seconds apart. */
+export const EPOCH_GAP = 1;
 /** The flux-side part of a lawbook. */
 export const fluxPart = (l) => ({
     dim: l.dim, loss: l.loss, noise: l.noise, gauss: l.gauss,
@@ -212,6 +216,73 @@ export function validateEpoch(ep) {
             if (!fin(f.speed) || f.speed < FRONT_SPEED_MIN || f.speed > FRONT_SPEED_MAX)
                 e.push(`epoch front speed must be in [${FRONT_SPEED_MIN},${FRONT_SPEED_MAX}]`);
         }
+    }
+    return e;
+}
+/**
+ * Audit one pulse through SEVERAL regimes in sequence. `regimes[0]` is the base lawbook, `regimes[i]` the laws after
+ * change i, `joins[i]` the rule at the seam between regimes i and i+1. The pulse is born in regime `start` (the
+ * number of changes already struck at its launch) and crosses `cuts` (ascending radii) one seam after another.
+ * With two regimes this is exactly `auditCuts`: the generalisation changes nothing for a single epoch.
+ */
+export function auditRegimes(regimes, joins, start, cuts, segments, wells, emitted, r) {
+    const pts = cuts.filter((c) => c > 0 && c < r).sort((a, b) => a - b);
+    const absorbed = {}, noiseBy = {};
+    let idx = start, e = emitted, fid = 1, s0 = 0, rest = segments;
+    let laws = regimes[idx];
+    let flux = fluxDensity(laws, emitted, 0);
+    const seams = [];
+    const leg = (to) => {
+        const [a, b] = splitSegments(rest, to - s0);
+        const w = walk(laws, a, wells, e, fid, absorbed, noiseBy);
+        const survive = e > 0 ? w.e / e : 0;
+        flux = flux * (fluxDensity(laws, 1, to) / fluxDensity(laws, 1, s0)) * survive;
+        e = w.e;
+        fid = w.fid;
+        rest = b;
+        s0 = to;
+    };
+    for (const c of pts) {
+        if (idx + 1 >= regimes.length)
+            break;
+        leg(c);
+        const next = regimes[idx + 1], join = joins[idx] ?? "flux";
+        const shellA = shellEnergy(laws, flux, c);
+        const fluxNew = join === "flux" ? flux : shellA / shellEnergy(next, 1, c);
+        const shellB = shellEnergy(next, fluxNew, c);
+        seams.push({ rc: c, join, jump: emitted > 0 ? (shellB - shellA) / emitted : 0, from: laws.dim, to: next.dim });
+        flux = fluxNew;
+        laws = next;
+        idx++;
+    }
+    leg(r);
+    const delivered = shellEnergy(laws, flux, r);
+    const absorbedTotal = emitted - e;
+    const residual = delivered + absorbedTotal - emitted;
+    const rel = emitted > 0 ? residual / emitted : 0;
+    const first = seams[0];
+    return {
+        r, emitted, delivered, absorbed, absorbedTotal, residual, relResidual: rel,
+        verdict: Math.abs(rel) <= TOL ? "conserved" : rel > 0 ? "created" : "destroyed",
+        intensity: flux, fidelity: fid, noiseBy,
+        ...(first ? { epoch: {
+                rc: first.rc, join: first.join, before: 0, after: 0, jump: seams.reduce((a, q) => a + q.jump, 0),
+                ...(seams.length > 1 ? { crossings: seams.length } : {}), seams,
+            } } : {}),
+    };
+}
+/** The whole list of changes of a world, first one first: times strictly ascending (>= EPOCH_GAP apart), no front once there are several. */
+export function validateEpochList(eps) {
+    const e = [];
+    if (eps.length > 1 + EPOCH_LATER_MAX)
+        e.push(`too many law changes (at most ${1 + EPOCH_LATER_MAX})`);
+    for (let i = 0; i < eps.length; i++) {
+        const m = validateEpoch(eps[i]);
+        e.push(...(eps.length > 1 ? m.map((x) => `change ${i + 1}: ${x}`) : m));
+        if (m.length === 0 && eps.length > 1 && eps[i].front !== undefined)
+            e.push(`change ${i + 1}: a front needs a single law change`);
+        if (i > 0 && m.length === 0 && Number.isFinite(eps[i - 1]?.t) && !(eps[i].t >= eps[i - 1].t + EPOCH_GAP))
+            e.push(`change ${i + 1}: must come at least ${EPOCH_GAP} s after change ${i}`);
     }
     return e;
 }

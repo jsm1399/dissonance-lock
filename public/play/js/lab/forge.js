@@ -7,8 +7,8 @@ export const GOAL_KINDS = ["damped", "marginal", "passive", "conserved", "baseli
 export const isProbeGoal = (g) => g.kind === "flat" || g.kind === "ordered" || g.kind === "causal";
 /** "ordered": the probe must hear at least this many pulses, with no inversions among them (a silent probe is not in order). */
 export const ORDER_MIN_HEARD = ORDER_HEARD;
-function postKeepOf(spec) {
-    const p = spec.epoch?.post;
+function postKeepOf(spec, ep = spec.epoch) {
+    const p = ep?.post;
     if (!p)
         return undefined;
     const k = {};
@@ -30,6 +30,7 @@ function epochKeepOf(spec) {
     return {
         t: Math.round(ep.t * 10) / 10, dimBefore: lawsOf(spec).dim, dimAfter: ep.post.dim,
         ...(post ? { post } : {}),
+        ...(spec.later && spec.later.length > 0 ? { later: spec.later.map((q) => ({ t: Math.round(q.t * 10) / 10, dimAfter: q.post.dim, ...(postKeepOf(spec, q) ? { post: postKeepOf(spec, q) } : {}) })) } : {}),
         ...(ep.front ? { front: { x: ep.front.x, y: ep.front.y, minSpeed: Math.min(ep.front.speed, spec.rootSpeed) } } : {}),
     };
 }
@@ -54,18 +55,38 @@ export function epochKeepBroken(lab, k) {
     }
     else if (ep.front)
         return "the change was simultaneous: a front is not a repair";
-    const pk = k.post;
-    if (pk) {
-        if (pk.spread !== undefined && ep.post.spread !== pk.spread)
-            return `the new regime's measured flux law stays: THEN·SPREAD must be r^-${pk.spread}`;
-        if (pk.loss !== undefined && ep.post.loss < pk.loss)
-            return `the new regime's LOSS is measured at ${pk.loss}: keep it, fix its ABSORB law instead`;
+    const wellCount = lab.spec.domains.filter((d) => d.shearMin !== null).length;
+    const postBroken = (post, pk, who) => {
+        if (!pk)
+            return null;
+        if (pk.spread !== undefined && post.spread !== pk.spread)
+            return `${who} measured flux law stays: THEN·SPREAD must be r^-${pk.spread}`;
+        if (pk.loss !== undefined && post.loss < pk.loss)
+            return `${who} LOSS is measured at ${pk.loss}: keep it, fix its ABSORB law instead`;
         if (pk.noise !== undefined) {
-            if (ep.post.noise < pk.noise)
-                return `the new regime's NOISE is measured at ${pk.noise}: keep it, fix its FADE law instead`;
-            if (lab.spec.domains.filter((d) => d.shearMin !== null).length < (pk.wells ?? 0))
-                return "keep the well: the new regime's noise lives in it";
+            if (post.noise < pk.noise)
+                return `${who} NOISE is measured at ${pk.noise}: keep it, fix its FADE law instead`;
+            if (wellCount < (pk.wells ?? 0))
+                return `keep the well: ${who} noise lives in it`;
         }
+        return null;
+    };
+    const first = postBroken(ep.post, k.post, "the new regime's");
+    if (first)
+        return first;
+    const laters = k.later ?? [];
+    const have = lab.spec.later ?? [];
+    if (have.length !== laters.length)
+        return `${1 + laters.length} law changes were measured: keep all of them, repair their joins and laws instead`;
+    for (let i = 0; i < laters.length; i++) {
+        const w = laters[i], q = have[i], name = `change ${i + 2}`;
+        if (Math.abs(q.t - w.t) > 0.05)
+            return `${name} happens at t ${w.t}: that time is measured`;
+        if (q.post.dim !== w.dimAfter)
+            return `${name} brings in D${w.dimAfter}: that dimension is measured`;
+        const m = postBroken(q.post, w.post, `the regime after ${name}'s`);
+        if (m)
+            return m;
     }
     return null;
 }
@@ -284,7 +305,7 @@ export function briefOf(goal, keep) {
         case "flat": return `The sky bends the echoes of ${goal.target}, so the probe array misreads it. Move the probe until TRI reads FLAT. Leave the sky alone.`;
         case "causal": return `The probe hears some relayed effects before the pulse that caused them. Move it to where every cause arrives first: 0 reversals among at least ${CAUSE_PAIRS} cause-effect pairs. Leave the sky alone.`;
         case "ordered": return `The probe hears these emitters out of order. Move it until every pulse arrives in the order it was sent: 0 inversions among at least ${ORDER_MIN_HEARD} pulses. Leave the sky alone.`;
-        case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}${keep.laws ? " The measured laws are data and stay: repair the laws that break the principles." : ""}${keep.epoch ? ` The measured change D${keep.epoch.dimBefore}→D${keep.epoch.dimAfter} at t ${keep.epoch.t}${keep.epoch.front ? " and its origin" : ""} stays: repair its join and laws.${keep.epoch.post ? " What was measured of the new regime stays too." : ""}` : ""}`;
+        case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}${keep.laws ? " The measured laws are data and stay: repair the laws that break the principles." : ""}${keep.epoch ? ` The measured change D${keep.epoch.dimBefore}→D${keep.epoch.dimAfter} at t ${keep.epoch.t}${keep.epoch.front ? " and its origin" : ""} stays: repair its join and laws.${keep.epoch.post ? " What was measured of the new regime stays too." : ""}${keep.epoch.later && keep.epoch.later.length > 0 ? ` So do the ${keep.epoch.later.length} later change${keep.epoch.later.length === 1 ? "" : "s"} (${keep.epoch.later.map((q) => `t ${q.t} →D${q.dimAfter}`).join(", ")}).` : ""}` : ""}`;
         default: return "";
     }
 }

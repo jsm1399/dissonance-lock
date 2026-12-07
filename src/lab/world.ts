@@ -1,6 +1,6 @@
 import { StrataTree } from "../core/strata/index.js";
 import { LAWFUL, cloneLaws, isLawful, parseLaws, validateLaws } from "../core/laws/index.js";
-import { postLaws, validateEpoch } from "../core/laws/index.js";
+import { postLaws, validateEpochList } from "../core/laws/index.js";
 import type { EpochDef, Laws } from "../core/laws/index.js";
 export type { EpochDef } from "../core/laws/index.js";
 
@@ -63,6 +63,8 @@ export interface WorldSpec {
   bulk2?: boolean;
   /** A regime change at one root time: the flux-side laws switch (see core/laws/epoch.ts). Absent = the laws never change. */
   epoch?: EpochDef;
+  /** Further law changes after `epoch`, in time order (each at least EPOCH_GAP later, no fronts). Absent = the world has at most one change. */
+  later?: EpochDef[];
 }
 
 /** Number of hidden axes (0, 1 or 2): the world has 2 + this many dimensions. */
@@ -83,10 +85,12 @@ export function validate(spec: WorldSpec): string[] {
   if (spec.domains.length > LIMITS.domains) errs.push("too many domains");
   if (spec.emitters.length > LIMITS.emitters) errs.push("too many emitters");
   if (spec.laws) errs.push(...validateLaws(spec.laws));
-  if (spec.epoch !== undefined) {
-    const ee = validateEpoch(spec.epoch);
+  if (spec.later !== undefined && (!Array.isArray(spec.later) || spec.epoch === undefined)) errs.push("later law changes need a first epoch");
+  else if (spec.epoch !== undefined) {
+    const eps = [spec.epoch, ...(spec.later ?? [])]; // not epochsOf: a malformed (null) first change must still be reported
+    const ee = validateEpochList(eps);
     errs.push(...ee);
-    if (ee.length === 0) errs.push(...validateLaws(postLaws(lawsOf(spec), spec.epoch)).map((m) => `epoch: ${m}`));
+    if (ee.length === 0) for (const ep of eps) errs.push(...validateLaws(postLaws(lawsOf(spec), ep)).map((m) => `epoch: ${m}`));
   }
   const ids = new Set<string>(["root"]);
   for (const d of spec.domains) {
@@ -212,8 +216,14 @@ function parseEpoch(raw: unknown): EpochDef | null {
   };
 }
 
-/** The laws that rule after the epoch (the base laws if the world has none). */
-export const lawsAfter = (spec: WorldSpec): Laws => (spec.epoch ? postLaws(lawsOf(spec), spec.epoch) : lawsOf(spec));
+/** Every law change of the world, first one first (empty = the laws never change). */
+export const epochsOf = (spec: WorldSpec): EpochDef[] => (spec.epoch ? [spec.epoch, ...(spec.later ?? [])] : []);
+
+/** The lawbooks in force, in order: the base laws, then the laws after each change. */
+export const regimesOf = (spec: WorldSpec): Laws[] => [lawsOf(spec), ...epochsOf(spec).map((ep) => postLaws(lawsOf(spec), ep))];
+
+/** The laws that rule after the LAST change (the base laws if the world has none). */
+export const lawsAfter = (spec: WorldSpec): Laws => { const r = regimesOf(spec); return r[r.length - 1]; };
 
 /** Strict structural parse + validate; null on any problem. */
 export function parseWorld(raw: unknown): WorldSpec | null {
@@ -241,6 +251,7 @@ export function parseWorld(raw: unknown): WorldSpec | null {
       ...(j.bulk === undefined ? {} : { bulk: j.bulk as true }),
       ...(j.bulk2 === undefined ? {} : { bulk2: j.bulk2 as true }),
       ...(j.epoch === undefined ? {} : { epoch: parseEpoch(j.epoch) as EpochDef }),
+      ...(j.later === undefined ? {} : { later: (Array.isArray(j.later) ? j.later.map((x) => parseEpoch(x) as EpochDef) : (j.later as never)) }),
       ...(Array.isArray(j.cuts) && j.cuts.length > 0 ? { cuts: j.cuts.map((c) => ({ emitter: String(c?.emitter), k: c?.k as number })) } : {}),
     };
     if (validate(spec).length > 0) return null;
@@ -291,6 +302,7 @@ export function roundWorld(spec: WorldSpec): WorldSpec {
       ...(e.fb ? { fb: { from: e.fb.from, delay: r2(e.fb.delay), gain: r2(e.fb.gain) } } : {}),
     })),
     ...(spec.epoch ? { epoch: { t: r2(spec.epoch.t), join: spec.epoch.join, post: roundPost(spec.epoch.post), ...(spec.epoch.front ? { front: { x: r2(spec.epoch.front.x), y: r2(spec.epoch.front.y), speed: r2(spec.epoch.front.speed) } } : {}) } } : {}),
+    ...(spec.epoch && spec.later && spec.later.length > 0 ? { later: spec.later.map((ep) => ({ t: r2(ep.t), join: ep.join, post: roundPost(ep.post) })) } : {}),
     ...(spec.bulk ? { bulk: true as const } : {}),
     ...(spec.bulk && spec.bulk2 ? { bulk2: true as const } : {}),
     ...(spec.cuts && spec.cuts.length > 0 ? { cuts: spec.cuts.map((c) => ({ emitter: c.emitter, k: c.k })) } : {}),

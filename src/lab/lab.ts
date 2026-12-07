@@ -1,8 +1,8 @@
 import { reach, FB_BASE, analyzeFeedback, arrivalField, countInversions, calibrateBeacon, fermatField, lagSpread, locateND, locateSource, march, runFeedback, sampleField, zeroCountUpTo, zetaZero } from "../core/strata/index.js";
 import type { Arrival, ArrivalField, BeaconFix, LocateFix, FbAudit, FbEdge, FbNode, FbPulse, FbResult, FbSeed, StrataTree, Vec } from "../core/strata/index.js";
-import { DIM_MAX, DIM_MIN, EPOCH_TMIN, LAWFUL, auditCuts, auditEpoch, frontCuts, fluxPart, LOSS_STEPS, NOISE_STEPS, NOISEPOW_STEPS, SPREAD_STEPS, LOSSPOW_STEPS, LIMIT_STEPS, auditRay, consistentLaws, fitAbsorption, fitDelay, fitNoisePow } from "../core/laws/index.js";
-import type { DelayFit, EpochAudit, LawGuess, Laws, SpreadFit } from "../core/laws/index.js";
-import { LIMITS, buildTree, defaultWorld, hiddenAxes, lawsAfter, lawsOf, wellIds } from "./world.js";
+import { DIM_MAX, DIM_MIN, EPOCH_GAP, EPOCH_LATER_MAX, EPOCH_TMIN, LAWFUL, auditCuts, auditEpoch, auditRegimes, frontCuts, fluxPart, LOSS_STEPS, NOISE_STEPS, NOISEPOW_STEPS, SPREAD_STEPS, LOSSPOW_STEPS, LIMIT_STEPS, auditRay, consistentLaws, fitAbsorption, fitDelay, fitNoisePow } from "../core/laws/index.js";
+import type { DelayFit, EpochAudit, EpochDef, LawGuess, Laws, SpreadFit } from "../core/laws/index.js";
+import { LIMITS, buildTree, defaultWorld, epochsOf, hiddenAxes, lawsAfter, lawsOf, regimesOf, wellIds } from "./world.js";
 import { isLawful } from "../core/laws/index.js";
 import type { DomainDef, EmitterDef, WorldSpec } from "./world.js";
 
@@ -782,17 +782,54 @@ export function setEpoch(lab: Lab): void {
   lab.spec.epoch = { t: Math.max(EPOCH_TMIN, Math.min(TMAX, Math.round(lab.t))), join: "flux", post };
   rebuild(lab);
 }
-export function clearEpoch(lab: Lab): void {
+/** Which change the THEN knobs edit: the last one already struck at the scrub time (the first one before that). One change: always 0. */
+export function epochIndex(lab: Lab): number {
+  const eps = epochsOf(lab.spec);
+  let k = 0;
+  for (let i = 0; i < eps.length; i++) if (eps[i].t <= lab.t + 1e-9) k = i;
+  return k;
+}
+
+/** Remove one law change (default: the one the scrub time is in). Later changes keep their own complete lawbooks. */
+export function clearEpoch(lab: Lab, index: number = epochIndex(lab)): void {
+  const eps = epochsOf(lab.spec);
+  if (index < 0 || index >= eps.length) return;
+  eps.splice(index, 1);
   delete lab.spec.epoch;
+  delete lab.spec.later;
+  if (eps.length > 0) {
+    lab.spec.epoch = eps[0];
+    if (eps.length > 1) lab.spec.later = eps.slice(1);
+  }
   rebuild(lab);
+}
+
+/**
+ * Strike a FURTHER change at the scrub time: it must come at least EPOCH_GAP after the last one, the world may carry
+ * at most EPOCH_LATER_MAX of them, and a front (one spreading change) cannot be followed by another. The new regime
+ * starts as a copy of the last one with the dimension stepped up and a flux join. Returns why not, or null when done.
+ */
+export function addEpoch(lab: Lab): string | null {
+  const eps = epochsOf(lab.spec);
+  if (eps.length === 0) return "press EPOCH first";
+  if (eps[0].front) return "a front stands alone: remove the front (FRONT until OFF) before adding a second change";
+  if (eps.length >= 1 + EPOCH_LATER_MAX) return `at most ${1 + EPOCH_LATER_MAX} law changes per world`;
+  const t = Math.round(lab.t), last = eps[eps.length - 1];
+  if (t > TMAX) return "no room after the end of the timeline";
+  if (!(t >= last.t + EPOCH_GAP)) return `scrub past t ${Math.round(last.t)} first: changes come in time order`;
+  const prev = lawsAfter(lab.spec);
+  const post = fluxPart({ ...prev, dim: prev.dim >= DIM_MAX ? DIM_MIN : prev.dim + 1 });
+  lab.spec.later = [...(lab.spec.later ?? []), { t, join: "flux", post }];
+  rebuild(lab);
+  return null;
 }
 /** The knobs of the regime after an epoch. dim/gauss/join as before; the rest complete the flux-side lawbook (v1.52). */
 export type EpochKnob = "dim" | "gauss" | "join" | "loss" | "noise" | "spread" | "lossPow" | "noisePow";
 export const EPOCH_KNOBS: readonly EpochKnob[] = ["dim", "gauss", "join", "loss", "noise", "spread", "lossPow", "noisePow"];
 
 /** Cycle the regime after the epoch: "dim" 2..6, "gauss" holds -> leaky -> runaway, "join" flux <-> energy, "loss" and "noise" through their steps, "spread", "lossPow", "noisePow" AUTO -> steps -> AUTO. */
-export function cycleEpoch(lab: Lab, what: EpochKnob): void {
-  const ep = lab.spec.epoch;
+export function cycleEpoch(lab: Lab, what: EpochKnob, index?: number): void {
+  const ep: EpochDef | undefined = epochsOf(lab.spec)[index ?? epochIndex(lab)];
   if (!ep) return;
   if (what === "join") ep.join = ep.join === "flux" ? "energy" : "flux";
   else if (what === "dim") ep.post = { ...ep.post, dim: ep.post.dim >= DIM_MAX ? DIM_MIN : ep.post.dim + 1 };
@@ -814,7 +851,7 @@ export const FRONT_STEPS = [0.5, 1, 2, 4, 8];
 /** FRONT: OFF -> the change starts at the probe and spreads at x0.5 root speed -> x1 -> x2 -> x4 -> x8 -> OFF (simultaneous again). */
 export function cycleFront(lab: Lab): void {
   const ep = lab.spec.epoch;
-  if (!ep) return;
+  if (!ep || (lab.spec.later && lab.spec.later.length > 0)) return;
   const root = lab.spec.rootSpeed;
   if (!ep.front) ep.front = { x: Math.round(lab.probe[0] * 10) / 10, y: Math.round(lab.probe[1] * 10) / 10, speed: root * FRONT_STEPS[0] };
   else {
@@ -845,6 +882,7 @@ export function moveFront(lab: Lab): boolean {
 
 export function resetLaws(lab: Lab): void {
   delete lab.spec.epoch;
+  delete lab.spec.later;
   lab.spec.laws = { ...LAWFUL };
   rebuild(lab);
 }
@@ -872,6 +910,15 @@ export function auditEmitter(lab: Lab, emitterId?: string): { emitter: string; a
   const r = dist(from, probeSite(lab));
   const to = probeSite(lab);
   const ep = lab.spec.epoch;
+  if (ep && lab.spec.later && lab.spec.later.length > 0) {
+    // several regimes: where the shell stood at each change decides the regime of every stretch of the chord
+    const eps = epochsOf(lab.spec), dir = from.map((v, i) => ((to[i] ?? 0) - v) / (r || 1));
+    let start = 0;
+    while (start < eps.length && em.launchRoot >= eps[start].t) start++;
+    const cuts: number[] = [];
+    for (let i = start; i < eps.length; i++) cuts.push(reach(lab.tree, from, dir, em.launchRoot, eps[i].t, r, 1));
+    return { emitter: e.id, audit: auditRegimes(regimesOf(lab.spec), eps.map((q) => q.join), start, cuts, ray.segments, wellIds(lab.spec), ENERGY, r) };
+  }
   if (ep?.front) {
     // a finite front: the pulse's own clock against each chord point's change time decides the regimes it lived in
     const tr = tracedRay(lab, em);

@@ -1,7 +1,7 @@
 import { march } from "../core/strata/index.js";
 import { auditRay, balancingDims, joinJump, retain, spreadExponent, transmit } from "../core/laws/index.js";
 import { arrivalAt, emissionsUpTo, emitterPos, feedbackAudit, launchOf, moveSel, newLab, probeHidden } from "./lab.js";
-import { hiddenAxes, lawsAfter, lawsOf, wellIds } from "./world.js";
+import { epochsOf, hiddenAxes, lawsOf, regimesOf, wellIds } from "./world.js";
 export const PRINCIPLES = ["energy", "loops", "order", "medium", "info"];
 export const GRID = [10, 26, 42, 58, 74, 90];
 export const REVERSE_MARGIN = 0.25;
@@ -10,28 +10,36 @@ const pct = (x) => `${(x * 100).toFixed(x >= 0.995 || x === 0 ? 0 : 1)}%`;
 const cache = new WeakMap();
 /** judged at a snapshot time (clocks drift): at least 40 s, in 20 s steps, so pulses exist and play does not recompute every frame */
 export const courtTime = (t) => Math.max(40, Math.round(t / 20) * 20);
-/** A broken law change (EPOCH), or null: the new regime must itself balance, and the energy in flight must survive the join. */
+/** How a seam is named: `EPOCH t60` for the only change, `EPOCH 2/3 t120` when the world has several (the verdict names the seam). */
+const seamTag = (i, n, t) => (n > 1 ? `EPOCH ${i + 1}/${n} t${Math.round(t)}` : `EPOCH t${Math.round(t)}`);
+/**
+ * A broken law change (EPOCH), or null. Every consecutive pair of regimes is judged in time order: the regime a change
+ * brings in must itself balance, and the energy in flight must survive the join. The first violated seam is named.
+ */
 function epochFault(lab) {
-    const ep = lab.spec.epoch;
-    if (!ep)
+    const eps = epochsOf(lab.spec);
+    if (eps.length === 0)
         return null;
-    const base = lawsOf(lab.spec), post = lawsAfter(lab.spec), axes = 2 + hiddenAxes(lab.spec);
-    const tag = `EPOCH t${Math.round(ep.t)}`;
-    if (post.dim < axes)
-        return `${tag}: DIM ${post.dim} holds only ${post.dim} axes; this world has ${axes}`;
-    const bad = [3, 10, 30, 70].map((r) => auditRay(post, [], new Set(), 100, r)).find((a) => a.verdict !== "conserved");
-    if (bad) {
-        const n = spreadExponent(post), free = post.spread !== undefined;
-        return `${tag}: after it ${free ? `D${post.dim}·r^-${n}` : `D${post.dim}·${post.gauss}`} ${bad.relResidual > 0 ? "CREATES +" : "DESTROYS "}${Math.abs(bad.relResidual * 100).toFixed(0)}% at r ${bad.r}`;
-    }
-    if (post.loss > 0 && post.lossPow !== undefined && post.lossPow !== 1)
-        return `${tag}: absorption is not additive after it (ABSORB ${post.lossPow})`;
-    if (lab.spec.emitters.length === 0 || ep.join === "energy")
-        return null;
-    for (const rc of [3, 10, 30, 70]) {
-        const j = joinJump(base, post, "flux", rc);
-        if (Math.abs(j) > 1e-9)
-            return `${tag} D${base.dim}→D${post.dim}: flux join ${j > 0 ? "adds +" : "loses "}${Math.abs(j * 100).toFixed(0)}% energy at r ${rc} · JOIN ENERGY fixes`;
+    const regimes = regimesOf(lab.spec), axes = 2 + hiddenAxes(lab.spec);
+    for (let i = 0; i < eps.length; i++) {
+        const ep = eps[i], base = regimes[i], post = regimes[i + 1];
+        const tag = seamTag(i, eps.length, ep.t);
+        if (post.dim < axes)
+            return `${tag}: DIM ${post.dim} holds only ${post.dim} axes; this world has ${axes}`;
+        const bad = [3, 10, 30, 70].map((r) => auditRay(post, [], new Set(), 100, r)).find((a) => a.verdict !== "conserved");
+        if (bad) {
+            const n = spreadExponent(post), free = post.spread !== undefined;
+            return `${tag}: after it ${free ? `D${post.dim}·r^-${n}` : `D${post.dim}·${post.gauss}`} ${bad.relResidual > 0 ? "CREATES +" : "DESTROYS "}${Math.abs(bad.relResidual * 100).toFixed(0)}% at r ${bad.r}`;
+        }
+        if (post.loss > 0 && post.lossPow !== undefined && post.lossPow !== 1)
+            return `${tag}: absorption is not additive after it (ABSORB ${post.lossPow})`;
+        if (lab.spec.emitters.length === 0 || ep.join === "energy")
+            continue;
+        for (const rc of [3, 10, 30, 70]) {
+            const j = joinJump(base, post, "flux", rc);
+            if (Math.abs(j) > 1e-9)
+                return `${tag} D${base.dim}→D${post.dim}: flux join ${j > 0 ? "adds +" : "loses "}${Math.abs(j * 100).toFixed(0)}% energy at r ${rc} · JOIN ENERGY fixes`;
+        }
     }
     return null;
 }
@@ -73,9 +81,11 @@ function energy(lab) {
                     hot = `${id} fans out ×${g.toFixed(2)}`;
         return { id: "energy", verdict: "violated", line: `✗ energy created: ${hot || "a tap multiplies energy"}` };
     }
-    const ep = lab.spec.epoch;
-    const post = lawsAfter(lab.spec);
-    const epNote = !ep ? "" : post.dim === laws.dim ? ` · EPOCH t${Math.round(ep.t)} keeps D${laws.dim}` : ` · EPOCH t${Math.round(ep.t)} D${laws.dim}→D${post.dim} ${ep.join === "energy" ? "conserves energy in flight" : "joins cleanly"}`;
+    const eps = epochsOf(lab.spec), regimes = regimesOf(lab.spec);
+    const epNote = eps.map((ep, i) => {
+        const before = regimes[i], post = regimes[i + 1], tag = seamTag(i, eps.length, ep.t);
+        return post.dim === before.dim ? ` · ${tag} keeps D${before.dim}` : ` · ${tag} D${before.dim}→D${post.dim} ${ep.join === "energy" ? "conserves energy in flight" : "joins cleanly"}`;
+    }).join("");
     return { id: "energy", verdict: "holds", line: `✓ Gauss holds at D${laws.dim}${laws.spread !== undefined ? ` (r^-${laws.spread})` : ""} · ${lab.spec.emitters.some((e) => e.fb) ? "no tap adds energy" : "no loops"}${epNote}` };
 }
 function loops(lab) {
@@ -204,9 +214,9 @@ function info(lab) {
     }
     // data processing: cutting a channel in two must not beat leaving it whole. Cascade of two 4-unit stretches vs one 8-unit stretch.
     // Judged for the first regime and, if the world has an epoch, again for the regime after it (a law change can introduce the fault).
-    const ep = lab.spec.epoch, post = lawsAfter(lab.spec);
+    const eps = epochsOf(lab.spec), regimes = regimesOf(lab.spec);
     const fades = [];
-    for (const [l, tag] of [[laws, ""], ...(ep ? [[post, `EPOCH t${Math.round(ep.t)}: after it `]] : [])]) {
+    for (const [l, tag] of [[laws, ""], ...eps.map((ep, i) => [regimes[i + 1], `${seamTag(i, eps.length, ep.t)}: after it `])]) {
         if (!(l.noise > 0 && wells.size > 0 && l.noisePow !== undefined && l.noisePow !== 1))
             continue;
         const two = retain(l, 4) ** 2, one = retain(l, 8);

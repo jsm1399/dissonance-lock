@@ -4,10 +4,10 @@ import { auditLine, echoLine, lawsLine, sci } from "./lines.js";
 import { contour, sliceWavefront, wavefront } from "../core/strata/index.js";
 import type { Vec } from "../core/strata/index.js";
 import { FONT, hsl, text } from "../game/render.js";
-import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS } from "../core/laws/index.js";
+import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS } from "../core/laws/index.js";
 import type { Laws } from "../core/laws/index.js";
 import {
-  LAW_KEYS, SIZE, setEpoch, clearEpoch, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo,
+  LAW_KEYS, SIZE, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo,
   fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws,
 } from "./lab.js";
 import type { EpochKnob, LawKey, Lab, Sel, Tool } from "./lab.js";
@@ -15,8 +15,8 @@ import { apparentDepth } from "./bulk.js";
 import { causalCone, spacetime } from "./spacetime.js";
 import { planesOf, rangeOf, setProbeOn, sliceOf } from "./slice.js";
 import type { Plane } from "./slice.js";
-import { defaultWorld, hiddenAxes, lawsOf } from "./world.js";
-import { POW_CHOICES, TRIALS, aftermathStart, coldStart, designOf, hushedStart, longStart } from "./trials.js";
+import { defaultWorld, epochsOf, hiddenAxes, lawsOf } from "./world.js";
+import { POW_CHOICES, TRIALS, aftermathStart, coldStart, designOf, freeStart, hushedStart, longStart } from "./trials.js";
 import { GOAL_KINDS, asTrial, forge, goalProblems, goalTitle, judge, keepOf, placeProbe, probeOf } from "./forge.js";
 import type { ProbePos } from "./forge.js";
 import type { CustomTrial, Goal, GoalKind } from "./forge.js";
@@ -144,7 +144,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       { id: "lawful", label: "LAWFUL", g: "laws" },
       ...(trial && inAfter() && l.spec.epoch && trial.post ? [
         { id: "epoch:dim", label: `THEN·DIM·${trial.post.dim}`, brk: true, g: "laws" },
-        { id: "epoch:gauss", label: `THEN·${trial.post.gauss.toUpperCase()}`, g: "laws" },
+        ...(inFree() ? [{ id: "epoch:spread", label: `THEN·SPREAD·${trial.post.spread ?? 1}`, g: "laws" }] : [{ id: "epoch:gauss", label: `THEN·${trial.post.gauss.toUpperCase()}`, g: "laws" }]),
         ...(inCold() || inHushed() ? [{ id: "epoch:loss", label: `THEN·LOSS·${trial.post.loss ?? 0}`, g: "laws" }] : []),
         ...(inHushed() ? [{ id: "epoch:noise", label: `THEN·NOISE·${trial.post.noise ?? 0}`, g: "laws" }] : []),
         ...(inLong() ? [{ id: "epoch:lossPow", label: `THEN·ABSORB·${trial.post.lossPow ?? 1}`, g: "laws" }, { id: "epoch:noisePow", label: `THEN·FADE·${trial.post.noisePow ?? 1}`, g: "laws" }] : []),
@@ -154,21 +154,25 @@ export function createObservatory(hooks: Hooks): Observatory {
         { id: "epoch:join", label: `JOIN·${l.spec.epoch.join.toUpperCase()}`, g: "laws" },
       ] : trial && inFront() && l.spec.epoch?.front ? [
         { id: "epoch:front", label: `FRONT·×${+(l.spec.epoch.front.speed / l.spec.rootSpeed).toFixed(2)}`, brk: true, g: "laws" },
-      ] : trial ? [] : [
-        { id: "epoch", label: l.spec.epoch ? `EPOCH·t${Math.round(l.spec.epoch.t)}` : "EPOCH", brk: true, g: "laws" },
-        ...(l.spec.epoch ? [
-          { id: "epoch:dim", label: `THEN·DIM·${l.spec.epoch.post.dim}`, g: "laws" },
-          { id: "epoch:gauss", label: `THEN·${l.spec.epoch.post.gauss.toUpperCase()}`, g: "laws" },
-          { id: "epoch:join", label: `JOIN·${l.spec.epoch.join.toUpperCase()}`, g: "laws" },
-          { id: "epoch:front", label: l.spec.epoch.front ? `FRONT·×${+(l.spec.epoch.front.speed / l.spec.rootSpeed).toFixed(2)}` : "FRONT", g: "laws" },
-          ...(l.spec.epoch.front ? [{ id: "epoch:origin", label: "ORIGIN", g: "laws" }] : []),
-          { id: "epoch:loss", label: `THEN·LOSS·${l.spec.epoch.post.loss}`, g: "laws" },
-          { id: "epoch:noise", label: `THEN·NOISE·${l.spec.epoch.post.noise}`, g: "laws" },
-          { id: "epoch:spread", label: `THEN·SPREAD·${l.spec.epoch.post.spread ?? "AUTO"}`, g: "laws" },
-          { id: "epoch:lossPow", label: `THEN·ABSORB·${l.spec.epoch.post.lossPow ?? "AUTO"}`, g: "laws" },
-          { id: "epoch:noisePow", label: `THEN·FADE·${l.spec.epoch.post.noisePow ?? "AUTO"}`, g: "laws" },
-        ] : []),
-      ]),
+      ] : trial ? [] : (() => {
+        const eps = epochsOf(l.spec), cur = eps[epochIndex(l)], several = eps.length > 1;
+        return [
+          { id: "epoch", label: cur ? (several ? `EPOCH·${epochIndex(l) + 1}/${eps.length}·t${Math.round(cur.t)}` : `EPOCH·t${Math.round(cur.t)}`) : "EPOCH", brk: true, g: "laws" },
+          ...(cur ? [
+            { id: "epoch:dim", label: `THEN·DIM·${cur.post.dim}`, g: "laws" },
+            { id: "epoch:gauss", label: `THEN·${cur.post.gauss.toUpperCase()}`, g: "laws" },
+            { id: "epoch:join", label: `JOIN·${cur.join.toUpperCase()}`, g: "laws" },
+            { id: "epoch:front", label: cur.front ? `FRONT·×${+(cur.front.speed / l.spec.rootSpeed).toFixed(2)}` : "FRONT", g: "laws" },
+            ...(cur.front ? [{ id: "epoch:origin", label: "ORIGIN", g: "laws" }] : []),
+            { id: "epoch:loss", label: `THEN·LOSS·${cur.post.loss}`, g: "laws" },
+            { id: "epoch:noise", label: `THEN·NOISE·${cur.post.noise}`, g: "laws" },
+            { id: "epoch:spread", label: `THEN·SPREAD·${cur.post.spread ?? "AUTO"}`, g: "laws" },
+            { id: "epoch:lossPow", label: `THEN·ABSORB·${cur.post.lossPow ?? "AUTO"}`, g: "laws" },
+            { id: "epoch:noisePow", label: `THEN·FADE·${cur.post.noisePow ?? "AUTO"}`, g: "laws" },
+            ...(!eps[0].front ? [{ id: "epoch:add", label: "+EPOCH", g: "laws" }] : []),
+          ] : []),
+        ];
+      })()),
     ];
     const narrow = w < 640;
     const groups = ["build", "run", "laws", ...(trial ? [] : ["forge"])];
@@ -220,7 +224,7 @@ export function createObservatory(hooks: Hooks): Observatory {
     if (t.probe) placeProbe(lab, t.probe);
     lastRev = -1; view = "map"; planeIdx = 0; sliceDrag = false; drag = null; scrubbing = false; loopFrom = null; toast = null; wf.clear();
     trial = { idx: i, held: 0, secs: 0, edits: 0, done: false, res: { ok: false, status: "" }, seed, hidden: t.hidden !== undefined || t.thenHidden !== undefined, guess: t.hidden ? { ...LAWFUL } : null,
-      post: t.thenHidden ? (t.id === "long" ? longStart(lawsOf(lab.spec).dim) : t.id === "hushed" ? hushedStart(lawsOf(lab.spec).dim) : t.id === "cold" ? coldStart(lawsOf(lab.spec).dim) : aftermathStart(lawsOf(lab.spec).dim)) : null };
+      post: t.thenHidden ? (t.id === "free" ? freeStart(lawsOf(lab.spec).dim) : t.id === "long" ? longStart(lawsOf(lab.spec).dim) : t.id === "hushed" ? hushedStart(lawsOf(lab.spec).dim) : t.id === "cold" ? coldStart(lawsOf(lab.spec).dim) : aftermathStart(lawsOf(lab.spec).dim)) : null };
     fg.goal = null; fg.start = null; fg.startProbe = null;
   }
 
@@ -346,20 +350,22 @@ export function createObservatory(hooks: Hooks): Observatory {
   const inCold = (): boolean => !custom && !!trial && TRIALS[trial.idx]?.id === "cold";
   const inLong = (): boolean => !custom && !!trial && TRIALS[trial.idx]?.id === "long";
   const inHushed = (): boolean => !custom && !!trial && (TRIALS[trial.idx]?.id === "hushed" || inLong());
-  const inAfter = (): boolean => !custom && !!trial && (TRIALS[trial.idx]?.id === "aftermath" || inCold() || inHushed());
+  const inFree = (): boolean => !custom && !!trial && TRIALS[trial.idx]?.id === "free";
+  const inAfter = (): boolean => !custom && !!trial && (TRIALS[trial.idx]?.id === "aftermath" || inCold() || inHushed() || inFree());
 
   function epochStep(l: Lab, id: string): void {
     if (trial && inAfter() && trial.post && l.spec.epoch) {
-      if (id === "epoch:dim" || id === "epoch:gauss" || id === "epoch:join" || ((id === "epoch:loss") && (inCold() || inHushed())) || (id === "epoch:noise" && inHushed()) || ((id === "epoch:lossPow" || id === "epoch:noisePow") && inLong())) {
+      if (id === "epoch:dim" || (id === "epoch:gauss" && !inFree()) || (id === "epoch:spread" && inFree()) || id === "epoch:join" || ((id === "epoch:loss") && (inCold() || inHushed())) || (id === "epoch:noise" && inHushed()) || ((id === "epoch:lossPow" || id === "epoch:noisePow") && inLong())) {
         const g = trial.post;
         if (id === "epoch:lossPow") g.lossPow = POW_CHOICES[(Math.max(0, POW_CHOICES.indexOf(g.lossPow ?? 1)) + 1) % POW_CHOICES.length];
         else if (id === "epoch:noisePow") g.noisePow = POW_CHOICES[(Math.max(0, POW_CHOICES.indexOf(g.noisePow ?? 1)) + 1) % POW_CHOICES.length];
         else if (id === "epoch:noise") g.noise = NOISE_STEPS[(Math.max(0, NOISE_STEPS.indexOf(g.noise ?? 0)) + 1) % NOISE_STEPS.length];
         else if (id === "epoch:loss") g.loss = LOSS_STEPS[(Math.max(0, LOSS_STEPS.indexOf(g.loss ?? 0)) + 1) % LOSS_STEPS.length];
+        else if (id === "epoch:spread") g.spread = SPREAD_STEPS[(Math.max(0, SPREAD_STEPS.indexOf(g.spread ?? 1)) + 1) % SPREAD_STEPS.length];
         else if (id === "epoch:dim") g.dim = g.dim >= DIM_MAX ? DIM_MIN : g.dim + 1;
         else if (id === "epoch:gauss") g.gauss = g.gauss === "holds" ? "leaky" : g.gauss === "leaky" ? "runaway" : "holds";
         else g.join = g.join === "flux" ? "energy" : "flux";
-        say(`guess after t ${Math.round(l.spec.epoch.t)}: ${id === "epoch:dim" ? `D${g.dim}` : id === "epoch:gauss" ? g.gauss : id === "epoch:loss" ? `loss ${g.loss}` : id === "epoch:noise" ? `noise ${g.noise}` : id === "epoch:lossPow" ? `absorption length exponent ${g.lossPow}` : id === "epoch:noisePow" ? `fade length exponent ${g.noisePow}` : `${g.join} join`}`);
+        say(`guess after t ${Math.round(l.spec.epoch.t)}: ${id === "epoch:dim" ? `D${g.dim}` : id === "epoch:spread" ? `spread ${g.spread}` : id === "epoch:gauss" ? g.gauss : id === "epoch:loss" ? `loss ${g.loss}` : id === "epoch:noise" ? `noise ${g.noise}` : id === "epoch:lossPow" ? `absorption length exponent ${g.lossPow}` : id === "epoch:noisePow" ? `fade length exponent ${g.noisePow}` : `${g.join} join`}`);
         return;
       }
       say("the change is measured: only THEN·DIM, THEN·GAUSS and JOIN are knobs (they turn your guess)");
@@ -371,13 +377,27 @@ export function createObservatory(hooks: Hooks): Observatory {
     }
     if (id === "epoch") {
       const had = !!l.spec.epoch;
-      if (had) clearEpoch(l); else setEpoch(l);
-      say(had ? "epoch removed: one regime" : `epoch at t ${Math.round((l.spec as WorldSpec).epoch?.t ?? 0)}s: laws change there`);
+      if (had) {
+        const n = epochsOf(l.spec).length, i = epochIndex(l);
+        clearEpoch(l);
+        say(n > 1 ? `change ${i + 1} removed: ${n - 1} law change${n - 1 === 1 ? "" : "s"} remain` : "epoch removed: one regime");
+      } else {
+        setEpoch(l);
+        say(`epoch at t ${Math.round((l.spec as WorldSpec).epoch?.t ?? 0)}s: laws change there`);
+      }
       wf.clear();
       return;
     }
     if (!l.spec.epoch) { say("press EPOCH first (it strikes at the scrub time)"); return; }
+    if (id === "epoch:add") {
+      const why = addEpoch(l);
+      if (why) say(why);
+      else { const n = epochsOf(l.spec).length; say(`change ${n} at t ${Math.round(l.spec.later?.[n - 2]?.t ?? 0)}s: ${n + 1} regimes now (THEN knobs edit the one the scrub time is in)`); }
+      wf.clear();
+      return;
+    }
     if (id === "epoch:front") {
+      if (!trial && l.spec.later && l.spec.later.length > 0) { say("a front stands alone: remove the later changes first"); return; }
       if (trial) stepFront(l); else cycleFront(l);
       const f = l.spec.epoch.front;
       say(f ? `front from (${Math.round(f.x)},${Math.round(f.y)}) at ×${+(f.speed / l.spec.rootSpeed).toFixed(2)} root` : "no front: the change is simultaneous");
@@ -390,14 +410,15 @@ export function createObservatory(hooks: Hooks): Observatory {
     }
     const knob = id.slice(6) as EpochKnob;
     if (!EPOCH_KNOBS.includes(knob)) return;
-    cycleEpoch(l, knob);
-    const ep = l.spec.epoch, P = ep.post;
-    say(knob === "dim" ? `after the epoch: D${P.dim}` : knob === "gauss" ? `after the epoch: ${P.gauss}`
-      : knob === "loss" ? `after the epoch: loss ${P.loss}` : knob === "noise" ? `after the epoch: noise ${P.noise}`
-      : knob === "spread" ? `after the epoch: flux ${P.spread === undefined ? "follows dim and gauss" : `r^-${P.spread}`}`
-      : knob === "lossPow" ? `after the epoch: absorption ${P.lossPow === undefined ? "additive" : `length exponent ${P.lossPow}`}`
-      : knob === "noisePow" ? `after the epoch: fade ${P.noisePow === undefined ? "additive" : `length exponent ${P.noisePow}`}`
-      : `join: ${ep.join}-continuous`);
+    const idx = epochIndex(l), many = (l.spec.later?.length ?? 0) > 0;
+    cycleEpoch(l, knob, idx);
+    const ep = epochsOf(l.spec)[idx], P = ep.post, w = many ? `after change ${idx + 1}` : "after the epoch";
+    say(knob === "dim" ? `${w}: D${P.dim}` : knob === "gauss" ? `${w}: ${P.gauss}`
+      : knob === "loss" ? `${w}: loss ${P.loss}` : knob === "noise" ? `${w}: noise ${P.noise}`
+      : knob === "spread" ? `${w}: flux ${P.spread === undefined ? "follows dim and gauss" : `r^-${P.spread}`}`
+      : knob === "lossPow" ? `${w}: absorption ${P.lossPow === undefined ? "additive" : `length exponent ${P.lossPow}`}`
+      : knob === "noisePow" ? `${w}: fade ${P.noisePow === undefined ? "additive" : `length exponent ${P.noisePow}`}`
+      : `join${many ? ` ${idx + 1}` : ""}: ${ep.join}-continuous`);
   }
 
   function lawStep(k: LawKey): void {
@@ -899,6 +920,12 @@ export function createObservatory(hooks: Hooks): Observatory {
       const rootT = l.tree.toRootTime(d.parent, pt);
       const mx = trackX0 + (rootT / TMAX) * (trackX1 - trackX0);
       c.fillStyle = "rgba(160,90,255,0.9)"; c.fillRect(mx - 1, trackY - 8, 2, 16);
+    }
+    // law changes on the timeline (sandbox only: a trial may hide when its laws change); label = the dimension each change brings in
+    if (!trial) for (const ep of epochsOf(l.spec)) {
+      const mx = trackX0 + (ep.t / TMAX) * (trackX1 - trackX0);
+      c.fillStyle = "rgba(255,180,84,0.95)"; c.fillRect(mx - 1, trackY - 9, 2, 18);
+      text(c, `D${ep.post.dim}`, mx, trackY - 15, 9, "rgba(255,200,120,0.95)", "center", "700");
     }
     text(c, `t ${l.t.toFixed(1)}s`, trackX1, trackY + 16, 11, "#e8f1ff", "right", "700");
 
