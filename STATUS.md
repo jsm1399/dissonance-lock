@@ -110,3 +110,8 @@ A. (v1.56) Objective 1 slice one is done (one ARRIVE change). Next in that vein,
 - Built: the Court's ORDER sweep now judges both sides of an ARRIVE change (T-20, T, T+40 and the scrub snapshot) and names the era of the worst reversal (pre/post-ARRIVE, by effect launch time). Wording without ARRIVE is unchanged. This is a sampled sweep, not a proof. 410 tests pass (57 files), 2 new in tests/arrive-order.test.ts.
 - Not built: ARRIVE front, several arrival changes per world, ARRIVE trial, PATH·BENT-aware instruments.
 - Re-sent from v1.56 (rolling window, in case an upload missed them): src/lab and src/core/laws sources and compiled twins, strata/tree, sw.js, STATUS.md, tests arrive, regimes, free-aftermath.
+
+## v1.58
+- Fixed: ORDER's era tag went by effect launch time, so a reversal heard after the change could read pre-ARRIVE. Now pre = both heard before T, post = cause launched at/after T, across = otherwise. 2 new tests (tests/arrive-era.test.ts); 179 court/arrive tests pass; full suite not rerun (only court.ts changed).
+- Not built: no dedicated test of the across tag or of TIME/LIMIT changes; phone clipping of the long ORDER line; ARRIVE front; several arrival changes; PATH·BENT instruments.
+- Re-sent from v1.57 (rolling window, in case an upload missed them): src/lab and src/core/laws sources and compiled twins, strata/tree, sw.js, STATUS.md, tests arrive, regimes, free-aftermath, arrive-order.

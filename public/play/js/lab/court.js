@@ -110,6 +110,13 @@ function lead(s, eff, srcId) {
     const cause = { emitter: srcId, hue: e.hue, k: eff.k, domain: e.domain, pos: emitterPos(s, e), launchLocal: L.launchLocal, launchRoot: L.launchRoot };
     return arrivalAt(s, cause) - arrivalAt(s, eff);
 }
+/** pre: both signals heard before the change; post: both launched after it; across: the change caught one in flight or between them. */
+function eraOf(s, eff, srcId, d, T) {
+    const heard = arrivalAt(s, eff);
+    if (Math.max(heard, heard + d) < T)
+        return "pre";
+    return launchOf(s, srcId, eff.k).launchRoot >= T ? "post" : "across";
+}
 function order(lab, t) {
     const relays = lab.spec.emitters.filter((e) => e.relay);
     if (relays.length === 0)
@@ -142,7 +149,7 @@ function order(lab, t) {
                         worst = d;
                         at = `(${x},${y})`;
                         who = `${r.id} before ${r.relay.from}`;
-                        era = ar ? ` · ${em.launchRoot < ar.t ? "pre" : "post"}-ARRIVE` : "";
+                        era = ar ? ` · ${eraOf(s, em, r.relay.from, d, ar.t)}-ARRIVE` : "";
                     }
                 }
             }

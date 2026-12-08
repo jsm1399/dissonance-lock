@@ -119,6 +119,13 @@ function lead(s: Lab, eff: Emission, srcId: string): number | null {
   return arrivalAt(s, cause) - arrivalAt(s, eff);
 }
 
+/** pre: both signals heard before the change; post: both launched after it; across: the change caught one in flight or between them. */
+function eraOf(s: Lab, eff: Emission, srcId: string, d: number, T: number): "pre" | "post" | "across" {
+  const heard = arrivalAt(s, eff);
+  if (Math.max(heard, heard + d) < T) return "pre";
+  return launchOf(s, srcId, eff.k)!.launchRoot >= T ? "post" : "across";
+}
+
 function order(lab: Lab, t: number): Finding {
   const relays = lab.spec.emitters.filter((e) => e.relay);
   if (relays.length === 0) return { id: "order", verdict: "holds", line: "✓ no relays: nothing to reverse" };
@@ -142,7 +149,7 @@ function order(lab: Lab, t: number): Finding {
       const d = lead(s, em, r.relay.from);
       if (d !== null && d > REVERSE_MARGIN) {
         reversed = true;
-        if (d > worst) { worst = d; at = `(${x},${y})`; who = `${r.id} before ${r.relay.from}`; era = ar ? ` · ${em.launchRoot < ar.t ? "pre" : "post"}-ARRIVE` : ""; }
+        if (d > worst) { worst = d; at = `(${x},${y})`; who = `${r.id} before ${r.relay.from}`; era = ar ? ` · ${eraOf(s, em, r.relay.from, d, ar.t)}-ARRIVE` : ""; }
       }
     }
     if (reversed) hit++;
