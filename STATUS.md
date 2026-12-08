@@ -105,3 +105,8 @@ A. (v1.56) Objective 1 slice one is done (one ARRIVE change). Next in that vein,
 4. PATH·BENT-aware instruments (relays, cones, feedback, TRI, ORDERED, CAUSAL).
 
 **v1.56 changes zip (rolling window).** Re-sent from earlier releases: every `src/lab/*.ts`, `src/core/laws/*.ts` and their compiled `public/play/js` twins (so a file missed in any earlier upload is repaired), plus `sw.js`, `STATUS.md`, `tests/regimes.test.ts` (v1.55) and `tests/free-aftermath.test.ts` (v1.54). Reason: the exact file list of the v1.55 changes zip was not part of the baseline, so the window is a superset of it.
+
+## v1.57
+- Built: the Court's ORDER sweep now judges both sides of an ARRIVE change (T-20, T, T+40 and the scrub snapshot) and names the era of the worst reversal (pre/post-ARRIVE, by effect launch time). Wording without ARRIVE is unchanged. This is a sampled sweep, not a proof. 410 tests pass (57 files), 2 new in tests/arrive-order.test.ts.
+- Not built: ARRIVE front, several arrival changes per world, ARRIVE trial, PATH·BENT-aware instruments.
+- Re-sent from v1.56 (rolling window, in case an upload missed them): src/lab and src/core/laws sources and compiled twins, strata/tree, sw.js, STATUS.md, tests arrive, regimes, free-aftermath.

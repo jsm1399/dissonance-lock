@@ -118,6 +118,10 @@ function order(lab, t) {
     const laws = lawsOf(lab.spec);
     const spec = laws.path === "bent" ? { ...lab.spec, laws: { ...laws, path: "straight" } } : lab.spec;
     const s = newLab(spec);
+    // under ARRIVE one snapshot would miss a regime: also judge before, at and well after the change
+    const ar = lab.spec.arrive;
+    const times = ar ? [...new Set([ar.t - 20, ar.t, ar.t + 40, t])].filter((x) => x > 0) : [t];
+    let era = "";
     s.t = t;
     s.probeZ = lab.probeZ;
     s.probeW = lab.probeW;
@@ -127,7 +131,7 @@ function order(lab, t) {
             moveSel(s, { kind: "probe", id: "probe" }, [x, y]);
             cells++;
             let reversed = false;
-            for (const em of emissionsUpTo(s, t, 3)) {
+            for (const em of times.flatMap((q) => emissionsUpTo(s, q, 3))) {
                 const r = relays.find((q) => q.id === em.emitter);
                 if (!r || !r.relay)
                     continue;
@@ -138,6 +142,7 @@ function order(lab, t) {
                         worst = d;
                         at = `(${x},${y})`;
                         who = `${r.id} before ${r.relay.from}`;
+                        era = ar ? ` · ${em.launchRoot < ar.t ? "pre" : "post"}-ARRIVE` : "";
                     }
                 }
             }
@@ -146,7 +151,7 @@ function order(lab, t) {
         }
     if (hit === 0)
         return { id: "order", verdict: "holds", line: `✓ every cause first at all ${cells} positions` };
-    return { id: "order", verdict: "permits", line: `△ ${hit}/${cells} positions hear effects first · ${at} hears ${who} by ${worst.toFixed(1)}s` };
+    return { id: "order", verdict: "permits", line: `△ ${hit}/${cells} positions hear effects first · ${at} hears ${who} by ${worst.toFixed(1)}s${era}` };
 }
 /** Lowest and highest signal speed (root length per root time) anywhere in the medium at time t. */
 export function speedRange(lab, t) {
