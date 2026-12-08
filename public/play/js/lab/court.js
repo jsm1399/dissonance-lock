@@ -127,7 +127,7 @@ function order(lab, t) {
     const s = newLab(spec);
     // under ARRIVE one snapshot would miss a regime: also judge before, at and well after the change
     const ar = lab.spec.arrive;
-    const times = ar ? [...new Set([ar.t - 20, ar.t, ar.t + 40, t])].filter((x) => x > 0) : [t];
+    const times = ar ? [...new Set([ar.t - 20, ar.t, ar.t + 40, ...(ar.until === undefined ? [] : [ar.until, ar.until + 40]), t])].filter((x) => x > 0) : [t];
     let era = "";
     s.t = t;
     s.probeZ = lab.probeZ;
@@ -192,6 +192,8 @@ function sampleTimes(lab) {
     const a = lab.spec.arrive;
     if (a)
         ts.push(a.t - 0.01, a.t);
+    if (a?.until !== undefined)
+        ts.push(a.until - 0.01, a.until);
     return ts.sort((x, y) => x - y);
 }
 /** First lane that carries signals over the speed limit in force AT THAT TIME (the limit may be changed by ARRIVE). */
@@ -216,7 +218,7 @@ function medium(lab, t) {
     const root = lab.spec.rootSpeed;
     // a medium or clock change mid-run: a pulse in flight crosses both regimes, so the speeds of both count
     if (ar)
-        for (const tt of [ar.t - 0.01, ar.t]) {
+        for (const tt of [ar.t - 0.01, ar.t, ...(ar.until === undefined ? [] : [ar.until - 0.01, ar.until])]) {
             const q = speedRange(lab, tt);
             lo = Math.min(lo, q.lo);
             hi = Math.max(hi, q.hi);

@@ -10,6 +10,8 @@ export function validateArrive(a, base) {
     const e = [];
     if (!fin(x.t) || x.t < ARRIVE_TMIN || x.t > ARRIVE_TMAX)
         e.push(`arrive: t must be in [${ARRIVE_TMIN},${ARRIVE_TMAX}]`);
+    if (x.until !== undefined && (!fin(x.until) || x.until < x.t + 1 || x.until > ARRIVE_TMAX))
+        e.push(`arrive: until must be in [t+1,${ARRIVE_TMAX}]`);
     if (x.time !== undefined && x.time !== "local" && x.time !== "global")
         e.push("arrive: time must be local|global");
     if (x.medium !== undefined && x.medium !== "strata" && x.medium !== "uniform")
@@ -39,7 +41,7 @@ export function arriveRegimes(base, a) {
 /** The declared speed ceiling in force at root time t (undefined = none). */
 export const limitAt = (base, a, t) => {
     const r = arriveRegimes(base, a);
-    return a && t >= a.t ? r[1].limit : r[0].limit;
+    return a && t >= a.t && (a.until === undefined || t < a.until) ? r[1].limit : r[0].limit;
 };
 export const ARRIVE_LIMIT_STEPS = [1.5, 2, 4];
 /** Short tag for a change, e.g. "TIME→GLOBAL · LIMIT ×2". */
@@ -51,5 +53,7 @@ export function arriveTag(a) {
         p.push(`MEDIUM→${a.medium.toUpperCase()}`);
     if (a.limit !== undefined)
         p.push(a.limit === null ? "LIMIT→OFF" : `LIMIT→×${a.limit}`);
+    if (a.until !== undefined)
+        p.push(`undone t${Math.round(a.until)}`);
     return p.join(" · ");
 }

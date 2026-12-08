@@ -135,7 +135,7 @@ function order(lab: Lab, t: number): Finding {
   const s = newLab(spec);
   // under ARRIVE one snapshot would miss a regime: also judge before, at and well after the change
   const ar = lab.spec.arrive;
-  const times = ar ? [...new Set([ar.t - 20, ar.t, ar.t + 40, t])].filter((x) => x > 0) : [t];
+  const times = ar ? [...new Set([ar.t - 20, ar.t, ar.t + 40, ...(ar.until === undefined ? [] : [ar.until, ar.until + 40]), t])].filter((x) => x > 0) : [t];
   let era = "";
   s.t = t; s.probeZ = lab.probeZ; s.probeW = lab.probeW;
   let cells = 0, hit = 0, worst = 0, at = "", who = "";
@@ -187,6 +187,7 @@ function sampleTimes(lab: Lab): number[] {
   for (let t = 0; t <= 240; t += 20) ts.push(t);
   const a = lab.spec.arrive;
   if (a) ts.push(a.t - 0.01, a.t);
+  if (a?.until !== undefined) ts.push(a.until - 0.01, a.until);
   return ts.sort((x, y) => x - y);
 }
 
@@ -209,7 +210,7 @@ function medium(lab: Lab, t: number): Finding {
   let { lo, hi } = speedRange(lab, t);
   const root = lab.spec.rootSpeed;
   // a medium or clock change mid-run: a pulse in flight crosses both regimes, so the speeds of both count
-  if (ar) for (const tt of [ar.t - 0.01, ar.t]) { const q = speedRange(lab, tt); lo = Math.min(lo, q.lo); hi = Math.max(hi, q.hi); }
+  if (ar) for (const tt of [ar.t - 0.01, ar.t, ...(ar.until === undefined ? [] : [ar.until - 0.01, ar.until])]) { const q = speedRange(lab, tt); lo = Math.min(lo, q.lo); hi = Math.max(hi, q.hi); }
   const limit = limitAt(base, ar, lab.spec.epoch?.front ? lab.spec.epoch.t : t);
   const arriveNote = ar ? ` · ARRIVE t${Math.round(ar.t)} ${arriveTag(ar)}` : "";
   const fr = lab.spec.epoch?.front;

@@ -155,19 +155,31 @@ export function buildTree(spec) {
         });
     }
     if (gated) {
-        const T = ar.t;
-        t.uniformAt = med0 === "uniform" ? (tr) => tr < T : (tr) => tr >= T;
+        const { t: T, until: U = Infinity } = ar;
+        const on = (tr) => tr >= T && tr < U;
+        t.uniformAt = med0 === "uniform" ? (tr) => !on(tr) : on;
     }
     if (ar !== undefined && time1 !== time0) {
         // the clock regime switches at root time T = at parent time toLocalTime(parent, T): parents precede children, so it is final
         const T = ar.t;
         for (const d of spec.domains) {
             const pT = t.toLocalTime(d.parent, T);
+            const pU = ar.until === undefined ? Infinity : t.toLocalTime(d.parent, ar.until);
             if (time0 === "local") {
                 for (const [tm, rt] of d.changes)
                     if (tm < pT)
                         t.setRate(d.id, tm, rt);
                 t.setRate(d.id, pT, 1);
+                if (pU !== Infinity) {
+                    let r = d.rate;
+                    for (const [tm, rt] of d.changes)
+                        if (tm <= pU)
+                            r = rt;
+                    t.setRate(d.id, pU, r);
+                    for (const [tm, rt] of d.changes)
+                        if (tm > pU)
+                            t.setRate(d.id, tm, rt);
+                }
             }
             else {
                 // the drift schedule is a function of parent time: global time only masked it, so the clock resumes at the rate then in force
@@ -177,8 +189,10 @@ export function buildTree(spec) {
                         r0 = rt;
                 t.setRate(d.id, pT, r0);
                 for (const [tm, rt] of d.changes)
-                    if (tm > pT)
+                    if (tm > pT && tm < pU)
                         t.setRate(d.id, tm, rt);
+                if (pU !== Infinity)
+                    t.setRate(d.id, pU, 1);
             }
         }
     }
@@ -231,6 +245,7 @@ function parseArrive(raw) {
     const a = raw;
     return {
         t: a.t,
+        ...(a.until === undefined ? {} : { until: a.until }),
         ...(a.time === undefined ? {} : { time: a.time }),
         ...(a.medium === undefined ? {} : { medium: a.medium }),
         ...(a.limit === undefined ? {} : { limit: a.limit }),
@@ -324,7 +339,7 @@ export function roundWorld(spec) {
         })),
         ...(spec.epoch ? { epoch: { t: r2(spec.epoch.t), join: spec.epoch.join, post: roundPost(spec.epoch.post), ...(spec.epoch.front ? { front: { x: r2(spec.epoch.front.x), y: r2(spec.epoch.front.y), speed: r2(spec.epoch.front.speed) } } : {}) } } : {}),
         ...(spec.epoch && spec.later && spec.later.length > 0 ? { later: spec.later.map((ep) => ({ t: r2(ep.t), join: ep.join, post: roundPost(ep.post) })) } : {}),
-        ...(spec.arrive ? { arrive: { t: r2(spec.arrive.t), ...(spec.arrive.time !== undefined ? { time: spec.arrive.time } : {}), ...(spec.arrive.medium !== undefined ? { medium: spec.arrive.medium } : {}), ...(spec.arrive.limit !== undefined ? { limit: spec.arrive.limit === null ? null : r2(spec.arrive.limit) } : {}) } } : {}),
+        ...(spec.arrive ? { arrive: { t: r2(spec.arrive.t), ...(spec.arrive.until !== undefined ? { until: r2(spec.arrive.until) } : {}), ...(spec.arrive.time !== undefined ? { time: spec.arrive.time } : {}), ...(spec.arrive.medium !== undefined ? { medium: spec.arrive.medium } : {}), ...(spec.arrive.limit !== undefined ? { limit: spec.arrive.limit === null ? null : r2(spec.arrive.limit) } : {}) } } : {}),
         ...(spec.bulk ? { bulk: true } : {}),
         ...(spec.bulk && spec.bulk2 ? { bulk2: true } : {}),
         ...(spec.cuts && spec.cuts.length > 0 ? { cuts: spec.cuts.map((c) => ({ emitter: c.emitter, k: c.k })) } : {}),

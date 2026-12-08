@@ -69,6 +69,7 @@ function arriveKeepOf(spec: WorldSpec): ArriveKeep | undefined {
   const lab0 = newLab(spec), base = lawsOf(spec), ts: number[] = [];
   for (let t = 0; t <= 240; t += 20) ts.push(t);
   ts.push(a.t - 0.01, a.t);
+  if (a.until !== undefined) ts.push(a.until - 0.01, a.until);
   const lanes = lab0.tree.domains().filter((d) => ts.some((t) => { const lim = limitAt(base, a, t); return lim !== undefined && lab0.tree.laneSpeed(d, t) > lim * spec.rootSpeed * (1 + 1e-9); })).map((d) => d.id);
   return { def: { ...a, t: Math.round(a.t * 10) / 10 }, ...(lanes.length > 0 ? { lanes } : {}) };
 }
@@ -79,7 +80,7 @@ export function arriveKeepBroken(lab: Lab, k: ArriveKeep | undefined): string | 
   const a = lab.spec.arrive;
   if (!a) return `the arrival-side change at t ${k.def.t} (${arriveTag(k.def)}) was measured: keep it, repair the lanes and laws instead`;
   if (Math.abs(a.t - k.def.t) > 0.05) return `the arrival change happens at t ${k.def.t}: that time is measured`;
-  if (a.time !== k.def.time || a.medium !== k.def.medium || a.limit !== k.def.limit) return `the measured change ${arriveTag(k.def)} stays`;
+  if (a.until !== k.def.until || a.time !== k.def.time || a.medium !== k.def.medium || a.limit !== k.def.limit) return `the measured change ${arriveTag(k.def)} stays`;
   for (const id of k.lanes ?? []) {
     const d = lab.tree.domains().find((x) => x.id === id);
     if (!d) return `keep lane ${id}: it is part of the measurement`;

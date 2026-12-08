@@ -1,5 +1,11 @@
 # STATUS — Dissonance-Lock v1.56
 
+## v1.59: reversible ARRIVE
+- An arrival change can be undone later (`arrive.until`, ARR·REVERT knob); saved in links; Court samples all three spans. 413/413 tests.
+- Reorder: reversal ships first as the first slice of the reality-edit timeline, keeping old links valid.
+- Next: named, ordered lists of several edits, then unify with Epochs.
+- Limits: ORDER era tags ignore the revert; MEDIUM reverts and revert+LIMIT enforcement paths lack dedicated tests.
+
 ## Live capabilities
 - **DELIVERY PROTOCOL (from v1.35).** Every release ships TWO zips: `dissonance-lock-vX_YY-changes.zip` (changed files only, the ONLY zip the user uploads to GitHub, under 100 files) and `dissonance-lock-vX_YY-full.zip` (the complete project; the ONLY baseline a handoff needs, never a chain of changes zips). Next session: unzip the single latest full zip and work on it; after the build produce both zips again, diffing against that full zip.
 - **NEW v1.56 ARRIVAL-SIDE LAW CHANGE (objective 1, first slice: ONE change per world; sandbox + Court + Forge keep; no new trial).** `WorldSpec.arrive?: { t, time?, medium?, limit? }` (t 5..240, core/laws/arrive.ts): at root time t any subset of TIME (local <-> global), MEDIUM (strata <-> uniform) and LIMIT (a number, or `null` = ceiling lifted) switches. DESIGN FINDING: no cache redesign was needed. Every arrival already runs through `StrataTree.speedAt(p, t)`, which is time-dependent through the clock maps, so the change lives in the tree: TIME rewrites each domain's clock knots at parent time `toLocalTime(parent, T)` (local time stays continuous, only the rate switches; global -> local RESUMES the drift schedule as a function of parent time, global time only masked it), MEDIUM is a gate `tree.uniformAt(t)` (uniform regime = root speed x clock rate, shear off), LIMIT is `limitAt`. `rebuild` already rebuilds the tree and clears every cache, and no instrument had to change. A world with no medium change builds exactly as in v1.55; `tree.laneSpeed(d, t)` replaces the three hand-copied speed formulas (Court speedRange/fastestEver, Forge laneSpeed).

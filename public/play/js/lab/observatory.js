@@ -4,7 +4,7 @@ import { auditLine, echoLine, lawsLine } from "./lines.js";
 import { contour, sliceWavefront, wavefront } from "../core/strata/index.js";
 import { FONT, hsl, text } from "../game/render.js";
 import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, arriveTag } from "../core/laws/index.js";
-import { LAW_KEYS, SIZE, setArrive, clearArrive, cycleArrive, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
+import { LAW_KEYS, SIZE, setArrive, clearArrive, cycleArrive, toggleRevert, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
 import { apparentDepth } from "./bulk.js";
 import { causalCone, spacetime } from "./spacetime.js";
 import { planesOf, rangeOf, setProbeOn, sliceOf } from "./slice.js";
@@ -73,6 +73,7 @@ export function createObservatory(hooks) {
                 { id: "arrive:time", label: `ARR·TIME·${(a.time ?? base.time).toUpperCase()}`, g: "laws" },
                 { id: "arrive:medium", label: `ARR·MEDIUM·${(a.medium ?? base.medium).toUpperCase()}`, g: "laws" },
                 { id: "arrive:limit", label: `ARR·LIMIT·${lim}`, g: "laws" },
+                { id: "arrive:until", label: `ARR·REVERT·${a.until === undefined ? "NEVER" : `t${Math.round(a.until)}`}`, g: "laws" },
             ];
         };
         const items = [
@@ -437,7 +438,15 @@ export function createObservatory(hooks) {
             say("press ARRIVE first (it strikes at the scrub time)");
             return;
         }
-        cycleArrive(l, id.slice(7));
+        if (id === "arrive:until") {
+            const why = toggleRevert(l);
+            if (why) {
+                say(why);
+                return;
+            }
+        }
+        else
+            cycleArrive(l, id.slice(7));
         wf.clear();
         const a = l.spec.arrive;
         say(a ? `ARRIVE t${Math.round(a.t)}: ${arriveTag(a)}` : "nothing changes any more: ARRIVE removed");
@@ -1350,6 +1359,11 @@ export function createObservatory(hooks) {
             c.fillStyle = "rgba(90,230,255,0.95)";
             c.fillRect(mx - 1, trackY - 9, 2, 18);
             text(c, "ARR", mx, trackY + 17, 9, "rgba(130,235,255,0.95)", "center", "700");
+            if (l.spec.arrive.until !== undefined) {
+                const ux = trackX0 + (l.spec.arrive.until / TMAX) * (trackX1 - trackX0);
+                c.fillRect(ux - 1, trackY - 9, 2, 18);
+                c.fillRect(mx, trackY - 9, ux - mx, 2);
+            }
         }
         text(c, `t ${l.t.toFixed(1)}s`, trackX1, trackY + 16, 11, "#e8f1ff", "right", "700");
         const m = metrics(l);

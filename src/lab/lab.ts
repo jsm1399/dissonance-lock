@@ -760,7 +760,7 @@ export function cycleLaw(lab: Lab, key: LawKey): Laws {
 export function pruneArrive(spec: WorldSpec): void {
   const a = spec.arrive, base = lawsOf(spec);
   if (!a) return;
-  const n: ArriveDef = { t: a.t };
+  const n: ArriveDef = { t: a.t, ...(a.until === undefined ? {} : { until: a.until }) };
   if (a.time !== undefined && a.time !== base.time) n.time = a.time;
   if (a.medium !== undefined && a.medium !== base.medium) n.medium = a.medium;
   if (a.limit !== undefined && (a.limit === null ? base.limit !== undefined : a.limit !== base.limit)) n.limit = a.limit;
@@ -780,6 +780,19 @@ export function setArrive(lab: Lab): string | null {
 export function clearArrive(lab: Lab): void {
   delete lab.spec.arrive;
   rebuild(lab);
+}
+/** Undo the change at the scrub time, or make it permanent again. */
+export function toggleRevert(lab: Lab): string | null {
+  const a = lab.spec.arrive;
+  if (!a) return "press ARRIVE first";
+  if (a.until !== undefined) delete a.until;
+  else {
+    const u = Math.min(ARRIVE_TMAX, Math.round(lab.t));
+    if (u < a.t + 1) return "scrub past the change, then press REVERT";
+    a.until = u;
+  }
+  rebuild(lab);
+  return null;
 }
 export type ArriveKnob = "time" | "medium" | "limit";
 export const ARRIVE_KNOBS: readonly ArriveKnob[] = ["time", "medium", "limit"];

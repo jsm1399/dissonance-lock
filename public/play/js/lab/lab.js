@@ -741,7 +741,7 @@ export function pruneArrive(spec) {
     const a = spec.arrive, base = lawsOf(spec);
     if (!a)
         return;
-    const n = { t: a.t };
+    const n = { t: a.t, ...(a.until === undefined ? {} : { until: a.until }) };
     if (a.time !== undefined && a.time !== base.time)
         n.time = a.time;
     if (a.medium !== undefined && a.medium !== base.medium)
@@ -766,6 +766,22 @@ export function setArrive(lab) {
 export function clearArrive(lab) {
     delete lab.spec.arrive;
     rebuild(lab);
+}
+/** Undo the change at the scrub time, or make it permanent again. */
+export function toggleRevert(lab) {
+    const a = lab.spec.arrive;
+    if (!a)
+        return "press ARRIVE first";
+    if (a.until !== undefined)
+        delete a.until;
+    else {
+        const u = Math.min(ARRIVE_TMAX, Math.round(lab.t));
+        if (u < a.t + 1)
+            return "scrub past the change, then press REVERT";
+        a.until = u;
+    }
+    rebuild(lab);
+    return null;
 }
 export const ARRIVE_KNOBS = ["time", "medium", "limit"];
 /** Cycle one knob of the change: TIME and MEDIUM  SAME -> flipped -> SAME; LIMIT SAME -> ×1.5 -> ×2 -> ×4 -> (OFF if a limit is declared) -> SAME. A change that changes nothing is removed. */
