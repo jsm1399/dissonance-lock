@@ -1,6 +1,7 @@
 import { StrataTree } from "../core/strata/index.js";
 import { LAWFUL, cloneLaws, isLawful, parseLaws, validateLaws } from "../core/laws/index.js";
 import { postLaws, validateEpochList } from "../core/laws/index.js";
+import { validateArrive } from "../core/laws/index.js";
 /** Number of hidden axes (0, 1 or 2): the world has 2 + this many dimensions. */
 export const hiddenAxes = (spec) => (spec.bulk ? 1 : 0) + (spec.bulk && spec.bulk2 ? 1 : 0);
 export const lawsOf = (spec) => spec.laws ?? LAWFUL;
@@ -30,6 +31,8 @@ export function validate(spec) {
             for (const ep of eps)
                 errs.push(...validateLaws(postLaws(lawsOf(spec), ep)).map((m) => `epoch: ${m}`));
     }
+    if (spec.arrive !== undefined)
+        errs.push(...validateArrive(spec.arrive, lawsOf(spec)));
     const ids = new Set(["root"]);
     for (const d of spec.domains) {
         if (!d.id || ids.has(d.id))
@@ -134,7 +137,12 @@ export function buildTree(spec) {
     const laws = lawsOf(spec);
     const hid = hiddenAxes(spec), pad = Array.from({ length: hid }, () => 0);
     const t = new StrataTree(2 + hid, spec.rootSpeed);
-    const globalTime = laws.time === "global", uniform = laws.medium === "uniform";
+    const ar = spec.arrive;
+    const time0 = laws.time, time1 = ar?.time ?? time0;
+    const med0 = laws.medium, med1 = ar?.medium ?? med0;
+    // a world whose medium never changes keeps the v1.55 construction exactly; a medium change is a GATE on the tree
+    const gated = ar !== undefined && ar.medium !== undefined && med1 !== med0;
+    const globalTime = time0 === "global", uniform = !gated && med0 === "uniform";
     for (const d of spec.domains) {
         const radLocal = d.extent * d.scale;
         const sm = uniform ? null : d.shearMin;
@@ -146,7 +154,35 @@ export function buildTree(spec) {
             shear: sm === null ? undefined : (p) => sm + (1 - sm) * Math.min(1, Math.hypot(...p) / radLocal),
         });
     }
-    if (!globalTime)
+    if (gated) {
+        const T = ar.t;
+        t.uniformAt = med0 === "uniform" ? (tr) => tr < T : (tr) => tr >= T;
+    }
+    if (ar !== undefined && time1 !== time0) {
+        // the clock regime switches at root time T = at parent time toLocalTime(parent, T): parents precede children, so it is final
+        const T = ar.t;
+        for (const d of spec.domains) {
+            const pT = t.toLocalTime(d.parent, T);
+            if (time0 === "local") {
+                for (const [tm, rt] of d.changes)
+                    if (tm < pT)
+                        t.setRate(d.id, tm, rt);
+                t.setRate(d.id, pT, 1);
+            }
+            else {
+                // the drift schedule is a function of parent time: global time only masked it, so the clock resumes at the rate then in force
+                let r0 = d.rate;
+                for (const [tm, rt] of d.changes)
+                    if (tm <= pT)
+                        r0 = rt;
+                t.setRate(d.id, pT, r0);
+                for (const [tm, rt] of d.changes)
+                    if (tm > pT)
+                        t.setRate(d.id, tm, rt);
+            }
+        }
+    }
+    else if (time0 !== "global")
         for (const d of spec.domains)
             for (const [tm, rt] of d.changes)
                 t.setRate(d.id, tm, rt);
@@ -188,6 +224,18 @@ function parseEpoch(raw) {
         },
     };
 }
+/** Untrusted arrive -> a clean ArriveDef (known fields only); a malformed one stays malformed so validate() rejects it. */
+function parseArrive(raw) {
+    if (!raw || typeof raw !== "object")
+        return null;
+    const a = raw;
+    return {
+        t: a.t,
+        ...(a.time === undefined ? {} : { time: a.time }),
+        ...(a.medium === undefined ? {} : { medium: a.medium }),
+        ...(a.limit === undefined ? {} : { limit: a.limit }),
+    };
+}
 /** Every law change of the world, first one first (empty = the laws never change). */
 export const epochsOf = (spec) => (spec.epoch ? [spec.epoch, ...(spec.later ?? [])] : []);
 /** The lawbooks in force, in order: the base laws, then the laws after each change. */
@@ -223,6 +271,7 @@ export function parseWorld(raw) {
             ...(j.bulk2 === undefined ? {} : { bulk2: j.bulk2 }),
             ...(j.epoch === undefined ? {} : { epoch: parseEpoch(j.epoch) }),
             ...(j.later === undefined ? {} : { later: (Array.isArray(j.later) ? j.later.map((x) => parseEpoch(x)) : j.later) }),
+            ...(j.arrive === undefined ? {} : { arrive: parseArrive(j.arrive) }),
             ...(Array.isArray(j.cuts) && j.cuts.length > 0 ? { cuts: j.cuts.map((c) => ({ emitter: String(c?.emitter), k: c?.k })) } : {}),
         };
         if (validate(spec).length > 0)
@@ -275,6 +324,7 @@ export function roundWorld(spec) {
         })),
         ...(spec.epoch ? { epoch: { t: r2(spec.epoch.t), join: spec.epoch.join, post: roundPost(spec.epoch.post), ...(spec.epoch.front ? { front: { x: r2(spec.epoch.front.x), y: r2(spec.epoch.front.y), speed: r2(spec.epoch.front.speed) } } : {}) } } : {}),
         ...(spec.epoch && spec.later && spec.later.length > 0 ? { later: spec.later.map((ep) => ({ t: r2(ep.t), join: ep.join, post: roundPost(ep.post) })) } : {}),
+        ...(spec.arrive ? { arrive: { t: r2(spec.arrive.t), ...(spec.arrive.time !== undefined ? { time: spec.arrive.time } : {}), ...(spec.arrive.medium !== undefined ? { medium: spec.arrive.medium } : {}), ...(spec.arrive.limit !== undefined ? { limit: spec.arrive.limit === null ? null : r2(spec.arrive.limit) } : {}) } } : {}),
         ...(spec.bulk ? { bulk: true } : {}),
         ...(spec.bulk && spec.bulk2 ? { bulk2: true } : {}),
         ...(spec.cuts && spec.cuts.length > 0 ? { cuts: spec.cuts.map((c) => ({ emitter: c.emitter, k: c.k })) } : {}),

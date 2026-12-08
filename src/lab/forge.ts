@@ -2,7 +2,8 @@ import { TMAX, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, n
 import type { Lab } from "./lab.js";
 import { lawsOf, packJson, parseWorld, roundWorld, unpackJson } from "./world.js";
 import type { EpochDef, WorldSpec } from "./world.js";
-import { balancingDims, spreadExponent } from "../core/laws/index.js";
+import { arriveTag, balancingDims, limitAt, spreadExponent } from "../core/laws/index.js";
+import type { ArriveDef } from "../core/laws/index.js";
 import { CAUSE_PAIRS, LANE_MIN, NEAREST_TOL, ORDER_HEARD, courtCheck } from "./trials.js";
 import type { Trial, TrialState } from "./trials.js";
 
@@ -27,7 +28,7 @@ export interface Goal { kind: GoalKind; /** emitter the audit reads (conserved, 
  * Structure the solver must not simply delete: derived from the start world, never typed by the author.
  * `sky` (probe goals only) is the whole start world: the player may move the probe, not rewrite the universe.
  */
-export interface Keep { taps: number; dim: number; sky?: string; /** court goal: the start world's measured laws stay */ laws?: LawKeep; /** court goal: the start world's law change (epoch) stays */ epoch?: EpochKeep }
+export interface Keep { taps: number; dim: number; sky?: string; /** court goal: the start world's measured laws stay */ laws?: LawKeep; /** court goal: the start world's law change (epoch) stays */ epoch?: EpochKeep; /** court goal: the start world's arrival-side change (ARRIVE) stays, with the lanes it makes too fast */ arrive?: ArriveKeep }
 
 /**
  * A law change the start world carries is a MEASUREMENT, not a knob: its time, both dimensions and (for a front) its
@@ -57,6 +58,36 @@ function postKeepOf(spec: WorldSpec, ep: EpochDef | undefined = spec.epoch): Pos
   if (p.loss > 0 && p.lossPow !== undefined && p.lossPow !== 1) k.loss = p.loss;
   if (p.noise > 0 && p.noisePow !== undefined && p.noisePow !== 1) { k.noise = p.noise; k.wells = spec.domains.filter((d) => d.shearMin !== null).length; }
   return Object.keys(k).length > 0 ? k : undefined;
+}
+
+/** An arrival-side change (ARRIVE) is a measurement too: its time and every knob stay; a lane it pushes over the limit may be repaired, not deleted. */
+export interface ArriveKeep { def: ArriveDef; lanes?: string[] }
+
+function arriveKeepOf(spec: WorldSpec): ArriveKeep | undefined {
+  const a = spec.arrive;
+  if (!a) return undefined;
+  const lab0 = newLab(spec), base = lawsOf(spec), ts: number[] = [];
+  for (let t = 0; t <= 240; t += 20) ts.push(t);
+  ts.push(a.t - 0.01, a.t);
+  const lanes = lab0.tree.domains().filter((d) => ts.some((t) => { const lim = limitAt(base, a, t); return lim !== undefined && lab0.tree.laneSpeed(d, t) > lim * spec.rootSpeed * (1 + 1e-9); })).map((d) => d.id);
+  return { def: { ...a, t: Math.round(a.t * 10) / 10 }, ...(lanes.length > 0 ? { lanes } : {}) };
+}
+
+/** Which part of the measured arrival-side change did the player give up? Null = all kept. */
+export function arriveKeepBroken(lab: Lab, k: ArriveKeep | undefined): string | null {
+  if (!k) return null;
+  const a = lab.spec.arrive;
+  if (!a) return `the arrival-side change at t ${k.def.t} (${arriveTag(k.def)}) was measured: keep it, repair the lanes and laws instead`;
+  if (Math.abs(a.t - k.def.t) > 0.05) return `the arrival change happens at t ${k.def.t}: that time is measured`;
+  if (a.time !== k.def.time || a.medium !== k.def.medium || a.limit !== k.def.limit) return `the measured change ${arriveTag(k.def)} stays`;
+  for (const id of k.lanes ?? []) {
+    const d = lab.tree.domains().find((x) => x.id === id);
+    if (!d) return `keep lane ${id}: it is part of the measurement`;
+    let v = 0;
+    for (let t = 0; t <= 240; t += 20) v = Math.max(v, lab.tree.laneSpeed(d, t));
+    if (v < LANE_MIN * lab.spec.rootSpeed) return `keep lane ${id}: speed ×${LANE_MIN} or more`;
+  }
+  return null;
 }
 
 function epochKeepOf(spec: WorldSpec): EpochKeep | undefined {
@@ -136,7 +167,7 @@ function laneSpeed(tree: Lab["tree"], id: string): number {
   const d = tree.domains().find((x) => x.id === id);
   if (!d) return 0;
   let v = 0;
-  for (let t = 0; t <= 240; t += 20) v = Math.max(v, d.echoSpeed * d.rootPerLocal * tree.rateToRoot(d, t));
+  for (let t = 0; t <= 240; t += 20) v = Math.max(v, tree.laneSpeed(d, t));
   return v;
 }
 
@@ -199,7 +230,7 @@ export const goalTitle = (k: GoalKind): string => GOAL_TITLE[k];
 export const keepOf = (spec: WorldSpec, goal?: Goal): Keep => ({
   taps: spec.emitters.filter((e) => e.fb).length, dim: lawsOf(spec).dim,
   ...(goal && isProbeGoal(goal) ? { sky: packJson(roundWorld(spec)) } : {}),
-  ...(goal?.kind === "court" ? (() => { const laws = lawKeepOf(spec), epoch = epochKeepOf(spec); return { ...(laws ? { laws } : {}), ...(epoch ? { epoch } : {}) }; })() : {}),
+  ...(goal?.kind === "court" ? (() => { const laws = lawKeepOf(spec), epoch = epochKeepOf(spec), arrive = arriveKeepOf(spec); return { ...(laws ? { laws } : {}), ...(epoch ? { epoch } : {}), ...(arrive ? { arrive } : {}) }; })() : {}),
 });
 
 /** Why a goal cannot be set on this world (empty = it can). */
@@ -210,8 +241,12 @@ export function goalProblems(spec: WorldSpec, g: Goal): string[] {
     case "damped": case "marginal": return taps > 0 ? [] : ["needs a feedback loop (LOOP tool)"];
     case "passive": return taps > 0 ? [] : ["needs at least one feedback tap (LOOP tool)"];
     case "conserved": return target ? [] : ["select the emitter whose energy is audited"];
-    case "baseline": return target && target.zeta !== undefined ? [] : ["select a zeta beacon (ZETA)"];
-    case "flat": return target ? [] : ["select the emitter the array locates"];
+    case "baseline":
+      if (spec.arrive && (spec.arrive.medium !== undefined || spec.arrive.time !== undefined)) return ["the zeta baseline assumes one signal speed: refused while ARRIVE changes the medium or clocks"];
+      return target && target.zeta !== undefined ? [] : ["select a zeta beacon (ZETA)"];
+    case "flat":
+      if (spec.arrive && (spec.arrive.medium !== undefined || spec.arrive.time !== undefined)) return ["TRI assumes the nominal signal speed: refused while ARRIVE changes the medium or clocks"];
+      return target ? [] : ["select the emitter the array locates"];
     case "ordered":
       if (spec.emitters.length < 3) return ["needs at least three emitters to put in order"];
       return lawsOf(spec).path === "bent" ? ["order is judged on straight chords: set PATH to straight"] : [];
@@ -273,7 +308,7 @@ export function checkGoal(lab: Lab, goal: Goal, keep: Keep): TrialState {
       return { ok: c.pairs >= CAUSE_PAIRS && c.reversed === 0, status: `${c.reversed} of ${c.pairs} effects heard before their cause${c.reversed ? ` · worst lead ${c.worst.toFixed(1)}s` : ""} · need 0 among ≥ ${CAUSE_PAIRS}` };
     }
     case "court": {
-      const broken = lawKeepBroken(lab, keep.laws) ?? epochKeepBroken(lab, keep.epoch);
+      const broken = lawKeepBroken(lab, keep.laws) ?? epochKeepBroken(lab, keep.epoch) ?? arriveKeepBroken(lab, keep.arrive);
       return broken !== null ? { ok: false, status: broken } : courtCheck(lab, keep.taps);
     }
     default: return { ok: false, status: "unknown goal" };
@@ -306,7 +341,7 @@ export function briefOf(goal: Goal, keep: Keep): string {
     case "flat": return `The sky bends the echoes of ${goal.target}, so the probe array misreads it. Move the probe until TRI reads FLAT. Leave the sky alone.`;
     case "causal": return `The probe hears some relayed effects before the pulse that caused them. Move it to where every cause arrives first: 0 reversals among at least ${CAUSE_PAIRS} cause-effect pairs. Leave the sky alone.`;
     case "ordered": return `The probe hears these emitters out of order. Move it until every pulse arrives in the order it was sent: 0 inversions among at least ${ORDER_MIN_HEARD} pulses. Leave the sky alone.`;
-    case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}${keep.laws ? " The measured laws are data and stay: repair the laws that break the principles." : ""}${keep.epoch ? ` The measured change D${keep.epoch.dimBefore}→D${keep.epoch.dimAfter} at t ${keep.epoch.t}${keep.epoch.front ? " and its origin" : ""} stays: repair its join and laws.${keep.epoch.post ? " What was measured of the new regime stays too." : ""}${keep.epoch.later && keep.epoch.later.length > 0 ? ` So do the ${keep.epoch.later.length} later change${keep.epoch.later.length === 1 ? "" : "s"} (${keep.epoch.later.map((q) => `t ${q.t} →D${q.dimAfter}`).join(", ")}).` : ""}` : ""}`;
+    case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}${keep.laws ? " The measured laws are data and stay: repair the laws that break the principles." : ""}${keep.arrive ? ` The measured arrival-side change at t ${keep.arrive.def.t} (${arriveTag(keep.arrive.def)}) stays: repair the lanes and laws around it.` : ""}${keep.epoch ? ` The measured change D${keep.epoch.dimBefore}→D${keep.epoch.dimAfter} at t ${keep.epoch.t}${keep.epoch.front ? " and its origin" : ""} stays: repair its join and laws.${keep.epoch.post ? " What was measured of the new regime stays too." : ""}${keep.epoch.later && keep.epoch.later.length > 0 ? ` So do the ${keep.epoch.later.length} later change${keep.epoch.later.length === 1 ? "" : "s"} (${keep.epoch.later.map((q) => `t ${q.t} →D${q.dimAfter}`).join(", ")}).` : ""}` : ""}`;
     default: return "";
   }
 }

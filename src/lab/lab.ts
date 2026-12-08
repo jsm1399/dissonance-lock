@@ -3,7 +3,8 @@ import type { Arrival, ArrivalField, BeaconFix, LocateFix, FbAudit, FbEdge, FbNo
 import { DIM_MAX, DIM_MIN, EPOCH_GAP, EPOCH_LATER_MAX, EPOCH_TMIN, LAWFUL, auditCuts, auditEpoch, auditRegimes, frontCuts, fluxPart, LOSS_STEPS, NOISE_STEPS, NOISEPOW_STEPS, SPREAD_STEPS, LOSSPOW_STEPS, LIMIT_STEPS, auditRay, consistentLaws, fitAbsorption, fitDelay, fitNoisePow } from "../core/laws/index.js";
 import type { DelayFit, EpochAudit, EpochDef, LawGuess, Laws, SpreadFit } from "../core/laws/index.js";
 import { LIMITS, buildTree, defaultWorld, epochsOf, hiddenAxes, lawsAfter, lawsOf, regimesOf, wellIds } from "./world.js";
-import { isLawful } from "../core/laws/index.js";
+import { isLawful, ARRIVE_LIMIT_STEPS, ARRIVE_TMAX, ARRIVE_TMIN, validateArrive } from "../core/laws/index.js";
+import type { ArriveDef } from "../core/laws/index.js";
 import type { DomainDef, EmitterDef, WorldSpec } from "./world.js";
 
 export const SIZE = 100;
@@ -749,9 +750,56 @@ const optCycle = (cur: number | undefined, steps: number[]): number | undefined 
 export function cycleLaw(lab: Lab, key: LawKey): Laws {
   const next = nextLaw(lawsOf(lab.spec), key);
   lab.spec.laws = next;
+  pruneArrive(lab.spec);
   rebuild(lab);
   return next;
 }
+
+// ---------- ARRIVE: one change of the arrival-side laws (TIME / MEDIUM / LIMIT) at a root time ----------
+/** Drop whatever an ARRIVE change no longer changes (the base laws moved under it); the change vanishes if nothing is left. */
+export function pruneArrive(spec: WorldSpec): void {
+  const a = spec.arrive, base = lawsOf(spec);
+  if (!a) return;
+  const n: ArriveDef = { t: a.t };
+  if (a.time !== undefined && a.time !== base.time) n.time = a.time;
+  if (a.medium !== undefined && a.medium !== base.medium) n.medium = a.medium;
+  if (a.limit !== undefined && (a.limit === null ? base.limit !== undefined : a.limit !== base.limit)) n.limit = a.limit;
+  if (n.time === undefined && n.medium === undefined && n.limit === undefined) delete spec.arrive;
+  else spec.arrive = n;
+}
+
+/** Strike an ARRIVE change at the scrub time (5..240): TIME flips at that moment. Refuses when one already exists. */
+export function setArrive(lab: Lab): string | null {
+  if (lab.spec.arrive) return "one arrival-side change per world: ARRIVE again removes it";
+  const base = lawsOf(lab.spec);
+  const t = Math.max(ARRIVE_TMIN, Math.min(ARRIVE_TMAX, Math.round(lab.t)));
+  lab.spec.arrive = { t, time: base.time === "local" ? "global" : "local" };
+  rebuild(lab);
+  return null;
+}
+export function clearArrive(lab: Lab): void {
+  delete lab.spec.arrive;
+  rebuild(lab);
+}
+export type ArriveKnob = "time" | "medium" | "limit";
+export const ARRIVE_KNOBS: readonly ArriveKnob[] = ["time", "medium", "limit"];
+/** Cycle one knob of the change: TIME and MEDIUM  SAME -> flipped -> SAME; LIMIT SAME -> ×1.5 -> ×2 -> ×4 -> (OFF if a limit is declared) -> SAME. A change that changes nothing is removed. */
+export function cycleArrive(lab: Lab, knob: ArriveKnob): void {
+  const a = lab.spec.arrive;
+  if (!a) return;
+  const base = lawsOf(lab.spec), n: ArriveDef = { ...a };
+  if (knob === "time") { if (n.time === undefined) n.time = base.time === "local" ? "global" : "local"; else delete n.time; }
+  else if (knob === "medium") { if (n.medium === undefined) n.medium = base.medium === "strata" ? "uniform" : "strata"; else delete n.medium; }
+  else {
+    const seq: (number | null | undefined)[] = [undefined, ...ARRIVE_LIMIT_STEPS.filter((v) => v !== base.limit), ...(base.limit !== undefined ? [null] : [])];
+    const i = seq.indexOf(n.limit);
+    const nx = seq[(i + 1) % seq.length];
+    if (nx === undefined) delete n.limit; else n.limit = nx;
+  }
+  if (n.time === undefined && n.medium === undefined && n.limit === undefined) delete lab.spec.arrive; else lab.spec.arrive = n;
+  rebuild(lab);
+}
+export const arriveProblems = (spec: WorldSpec): string[] => (spec.arrive ? validateArrive(spec.arrive, lawsOf(spec)) : []);
 
 /** The laws after one click of a knob (pure: the Which-Universe trial turns knobs on a guess, not on the world). */
 export function nextLaw(cur: Laws, key: LawKey): Laws {
@@ -881,6 +929,7 @@ export function moveFront(lab: Lab): boolean {
 }
 
 export function resetLaws(lab: Lab): void {
+  delete lab.spec.arrive;
   delete lab.spec.epoch;
   delete lab.spec.later;
   lab.spec.laws = { ...LAWFUL };

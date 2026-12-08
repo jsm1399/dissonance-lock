@@ -1,5 +1,5 @@
 import { march } from "../core/strata/index.js";
-import { auditRay, balancingDims, joinJump, retain, spreadExponent, transmit } from "../core/laws/index.js";
+import { arriveTag, auditRay, balancingDims, joinJump, limitAt, retain, spreadExponent, transmit } from "../core/laws/index.js";
 import { arrivalAt, emissionsUpTo, emitterPos, feedbackAudit, launchOf, moveSel, newLab, probeHidden } from "./lab.js";
 import type { Emission, Lab } from "./lab.js";
 import { epochsOf, hiddenAxes, lawsOf, regimesOf, wellIds } from "./world.js";
@@ -151,9 +151,10 @@ function order(lab: Lab, t: number): Finding {
 export function speedRange(lab: Lab, t: number): { lo: number; hi: number; root: number } {
   const root = lab.spec.rootSpeed;
   let lo = root, hi = root;
+  const uni = lab.tree.uniformAt !== null && lab.tree.uniformAt(t);
   for (const d of lab.tree.domains()) {
-    const v = d.echoSpeed * d.rootPerLocal * lab.tree.rateToRoot(d, t);
-    const sh = d.shear ? d.shear(Array.from({ length: lab.tree.dim }, () => 0)) : 1;
+    const v = lab.tree.laneSpeed(d, t);
+    const sh = d.shear && !uni ? d.shear(Array.from({ length: lab.tree.dim }, () => 0)) : 1;
     hi = Math.max(hi, v); lo = Math.min(lo, v * Math.min(1, sh));
   }
   return { lo, hi, root };
@@ -163,14 +164,43 @@ export function speedRange(lab: Lab, t: number): { lo: number; hi: number; root:
 export function fastestEver(lab: Lab): { id: string; v: number } {
   let best = { id: "root", v: lab.spec.rootSpeed };
   for (let t = 0; t <= 240; t += 20) for (const d of lab.tree.domains()) {
-    const v = d.echoSpeed * d.rootPerLocal * lab.tree.rateToRoot(d, t);
+    const v = lab.tree.laneSpeed(d, t);
     if (v > best.v) best = { id: d.id, v };
   }
   return best;
 }
+
+/** The times the Court samples: a 20 s grid, plus the instants just before and at an ARRIVE change. */
+function sampleTimes(lab: Lab): number[] {
+  const ts: number[] = [];
+  for (let t = 0; t <= 240; t += 20) ts.push(t);
+  const a = lab.spec.arrive;
+  if (a) ts.push(a.t - 0.01, a.t);
+  return ts.sort((x, y) => x - y);
+}
+
+/** First lane that carries signals over the speed limit in force AT THAT TIME (the limit may be changed by ARRIVE). */
+export function overLimit(lab: Lab): { id: string; v: number; t: number; limit: number } | null {
+  const base = lawsOf(lab.spec), root = lab.spec.rootSpeed;
+  let worst: { id: string; v: number; t: number; limit: number } | null = null;
+  for (const t of sampleTimes(lab)) {
+    const limit = limitAt(base, lab.spec.arrive, t);
+    if (limit === undefined) continue;
+    for (const d of lab.tree.domains()) {
+      const v = lab.tree.laneSpeed(d, t);
+      if (v > limit * root * (1 + 1e-9) && (worst === null || v > worst.v)) worst = { id: d.id, v, t, limit };
+    }
+  }
+  return worst;
+}
 function medium(lab: Lab, t: number): Finding {
-  const { lo, hi, root } = speedRange(lab, t);
-  const limit = lawsOf(lab.spec).limit;
+  const ar = lab.spec.arrive, base = lawsOf(lab.spec);
+  let { lo, hi } = speedRange(lab, t);
+  const root = lab.spec.rootSpeed;
+  // a medium or clock change mid-run: a pulse in flight crosses both regimes, so the speeds of both count
+  if (ar) for (const tt of [ar.t - 0.01, ar.t]) { const q = speedRange(lab, tt); lo = Math.min(lo, q.lo); hi = Math.max(hi, q.hi); }
+  const limit = limitAt(base, ar, lab.spec.epoch?.front ? lab.spec.epoch.t : t);
+  const arriveNote = ar ? ` · ARRIVE t${Math.round(ar.t)} ${arriveTag(ar)}` : "";
   const fr = lab.spec.epoch?.front;
   let frontNote = "";
   if (fr) {
@@ -181,14 +211,14 @@ function medium(lab: Lab, t: number): Finding {
     }
     frontNote = ` · EPOCH front ×${(fr.speed / root).toFixed(2)} within the ceiling`;
   }
-  if (limit !== undefined) {
-    const fast = fastestEver(lab);
-    if (fast.v > limit * root * (1 + 1e-9)) {
-      return { id: "medium", verdict: "violated", line: `✗ ${fast.id} carries signals ×${(fast.v / root).toFixed(2)} of root: over the limit ×${limit}` };
-    }
+  const over = overLimit(lab);
+  if (over) {
+    return { id: "medium", verdict: "violated", line: ar
+      ? `✗ ${over.id} carries signals ×${(over.v / root).toFixed(2)} of root at t${Math.round(over.t)}: over the limit ×${over.limit} then${arriveNote}`
+      : `✗ ${over.id} carries signals ×${(over.v / root).toFixed(2)} of root: over the limit ×${over.limit}` };
   }
-  if (hi - lo <= 1e-9 * root) return { id: "medium", verdict: "holds", line: `✓ one signal speed: order cannot scramble${frontNote}` };
-  return { id: "medium", verdict: "permits", line: `△ signals ×${(lo / root).toFixed(2)}–×${(hi / root).toFixed(2)} of root: order can scramble${limit !== undefined ? ` · limit ×${limit} respected` : ""}${frontNote}` };
+  if (hi - lo <= 1e-9 * root) return { id: "medium", verdict: "holds", line: `✓ one signal speed: order cannot scramble${frontNote}${arriveNote}` };
+  return { id: "medium", verdict: "permits", line: `△ signals ×${(lo / root).toFixed(2)}–×${(hi / root).toFixed(2)} of root: order can scramble${limit !== undefined ? ` · limit ×${limit} respected` : ""}${frontNote}${arriveNote}` };
 }
 
 const PROBES: [number, number][] = [[12, 12], [88, 12], [50, 50], [12, 88], [88, 88]];

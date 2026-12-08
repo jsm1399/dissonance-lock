@@ -4,13 +4,13 @@ import { auditLine, echoLine, lawsLine, sci } from "./lines.js";
 import { contour, sliceWavefront, wavefront } from "../core/strata/index.js";
 import type { Vec } from "../core/strata/index.js";
 import { FONT, hsl, text } from "../game/render.js";
-import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS } from "../core/laws/index.js";
+import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, arriveTag } from "../core/laws/index.js";
 import type { Laws } from "../core/laws/index.js";
 import {
-  LAW_KEYS, SIZE, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo,
+  LAW_KEYS, SIZE, setArrive, clearArrive, cycleArrive, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo,
   fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws,
 } from "./lab.js";
-import type { EpochKnob, LawKey, Lab, Sel, Tool } from "./lab.js";
+import type { ArriveKnob, EpochKnob, LawKey, Lab, Sel, Tool } from "./lab.js";
 import { apparentDepth } from "./bulk.js";
 import { causalCone, spacetime } from "./spacetime.js";
 import { planesOf, rangeOf, setProbeOn, sliceOf } from "./slice.js";
@@ -128,6 +128,17 @@ export function createObservatory(hooks: Hooks): Observatory {
     type Item = { id: string; label: string; brk?: boolean; g: string };
     const B = (id: string, label: string): Item => ({ id, label, g: "build" });
     const R = (id: string, label: string): Item => ({ id, label, g: "run" });
+    const arriveItems = (): Item[] => {
+      const a = l.spec.arrive, base = lawsOf(l.spec);
+      if (!a) return [{ id: "arrive", label: "ARRIVE", brk: true, g: "laws" }];
+      const lim = a.limit === undefined ? "SAME" : a.limit === null ? "OFF" : `×${a.limit}`;
+      return [
+        { id: "arrive", label: `ARRIVE·t${Math.round(a.t)}`, brk: true, g: "laws" },
+        { id: "arrive:time", label: `ARR·TIME·${(a.time ?? base.time).toUpperCase()}`, g: "laws" },
+        { id: "arrive:medium", label: `ARR·MEDIUM·${(a.medium ?? base.medium).toUpperCase()}`, g: "laws" },
+        { id: "arrive:limit", label: `ARR·LIMIT·${lim}`, g: "laws" },
+      ];
+    };
     const items: Item[] = [
       ...TOOLS.map((t) => B(t.id, t.label)),
       R("play", l.playing ? "PAUSE" : "PLAY"),
@@ -173,6 +184,7 @@ export function createObservatory(hooks: Hooks): Observatory {
           ] : []),
         ];
       })()),
+      ...(trial ? [] : arriveItems()),
     ];
     const narrow = w < 640;
     const groups = ["build", "run", "laws", ...(trial ? [] : ["forge"])];
@@ -294,6 +306,7 @@ export function createObservatory(hooks: Hooks): Observatory {
     }
     else if (id.startsWith("law:")) lawStep(id.slice(4) as LawKey);
     else if (id === "epoch" || id.startsWith("epoch:")) epochStep(l, id);
+    else if (id === "arrive" || id.startsWith("arrive:")) arriveStep(l, id);
     else l.tool = id as Tool;
   }
 
@@ -352,6 +365,25 @@ export function createObservatory(hooks: Hooks): Observatory {
   const inHushed = (): boolean => !custom && !!trial && (TRIALS[trial.idx]?.id === "hushed" || inLong());
   const inFree = (): boolean => !custom && !!trial && TRIALS[trial.idx]?.id === "free";
   const inAfter = (): boolean => !custom && !!trial && (TRIALS[trial.idx]?.id === "aftermath" || inCold() || inHushed() || inFree());
+
+  /** ARRIVE: one change of the arrival-side laws (TIME / MEDIUM / LIMIT) at the scrub time. Sandbox only. */
+  function arriveStep(l: Lab, id: string): void {
+    if (trial) { say("arrival-side changes are not part of a trial"); return; }
+    if (id === "arrive") {
+      if (l.spec.arrive) { clearArrive(l); say("ARRIVE removed: the arrival laws never change"); }
+      else {
+        const why = setArrive(l);
+        if (why) say(why); else say(`ARRIVE at t ${Math.round((l.spec as WorldSpec).arrive?.t ?? 0)}s: TIME flips there (ARR knobs choose what changes)`);
+      }
+      wf.clear();
+      return;
+    }
+    if (!l.spec.arrive) { say("press ARRIVE first (it strikes at the scrub time)"); return; }
+    cycleArrive(l, id.slice(7) as ArriveKnob);
+    wf.clear();
+    const a = l.spec.arrive;
+    say(a ? `ARRIVE t${Math.round(a.t)}: ${arriveTag(a)}` : "nothing changes any more: ARRIVE removed");
+  }
 
   function epochStep(l: Lab, id: string): void {
     if (trial && inAfter() && trial.post && l.spec.epoch) {
@@ -926,6 +958,12 @@ export function createObservatory(hooks: Hooks): Observatory {
       const mx = trackX0 + (ep.t / TMAX) * (trackX1 - trackX0);
       c.fillStyle = "rgba(255,180,84,0.95)"; c.fillRect(mx - 1, trackY - 9, 2, 18);
       text(c, `D${ep.post.dim}`, mx, trackY - 15, 9, "rgba(255,200,120,0.95)", "center", "700");
+    }
+    // the arrival-side change (TIME / MEDIUM / LIMIT) on the timeline, in cyan
+    if (!trial && l.spec.arrive) {
+      const mx = trackX0 + (l.spec.arrive.t / TMAX) * (trackX1 - trackX0);
+      c.fillStyle = "rgba(90,230,255,0.95)"; c.fillRect(mx - 1, trackY - 9, 2, 18);
+      text(c, "ARR", mx, trackY + 17, 9, "rgba(130,235,255,0.95)", "center", "700");
     }
     text(c, `t ${l.t.toFixed(1)}s`, trackX1, trackY + 16, 11, "#e8f1ff", "right", "700");
 
