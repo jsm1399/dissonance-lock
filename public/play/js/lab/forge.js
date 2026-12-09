@@ -1,6 +1,6 @@
 import { TMAX, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, newLab, triangulate, zetaFix } from "./lab.js";
-import { lawsOf, packJson, parseWorld, roundWorld, unpackJson } from "./world.js";
-import { arriveTag, balancingDims, limitAt, spreadExponent } from "../core/laws/index.js";
+import { arrivesOf, lawsOf, packJson, parseWorld, roundWorld, unpackJson } from "./world.js";
+import { arriveBoundaries, arriveTag, balancingDims, limitAt, spreadExponent } from "../core/laws/index.js";
 import { CAUSE_PAIRS, LANE_MIN, NEAREST_TOL, ORDER_HEARD, courtCheck } from "./trials.js";
 export const GOAL_KINDS = ["damped", "marginal", "passive", "conserved", "baseline", "flat", "ordered", "causal", "court"];
 /** Goals about WHERE the probe stands: the sky is locked, only the probe may move, and the start probe travels in the link. */
@@ -26,26 +26,32 @@ function arriveKeepOf(spec) {
     const a = spec.arrive;
     if (!a)
         return undefined;
+    const list = arrivesOf(spec);
     const lab0 = newLab(spec), base = lawsOf(spec), ts = [];
     for (let t = 0; t <= 240; t += 20)
         ts.push(t);
-    ts.push(a.t - 0.01, a.t);
-    if (a.until !== undefined)
-        ts.push(a.until - 0.01, a.until);
-    const lanes = lab0.tree.domains().filter((d) => ts.some((t) => { const lim = limitAt(base, a, t); return lim !== undefined && lab0.tree.laneSpeed(d, t) > lim * spec.rootSpeed * (1 + 1e-9); })).map((d) => d.id);
-    return { def: { ...a, t: Math.round(a.t * 10) / 10 }, ...(lanes.length > 0 ? { lanes } : {}) };
+    for (const b of arriveBoundaries(list))
+        ts.push(b - 0.01, b);
+    const lanes = lab0.tree.domains().filter((d) => ts.some((t) => { const lim = limitAt(base, list, t); return lim !== undefined && lab0.tree.laneSpeed(d, t) > lim * spec.rootSpeed * (1 + 1e-9); })).map((d) => d.id);
+    const rnd = (x) => ({ ...x, t: Math.round(x.t * 10) / 10 });
+    return { def: rnd(a), ...(list.length > 1 ? { later: list.slice(1).map(rnd) } : {}), ...(lanes.length > 0 ? { lanes } : {}) };
 }
 /** Which part of the measured arrival-side change did the player give up? Null = all kept. */
 export function arriveKeepBroken(lab, k) {
     if (!k)
         return null;
-    const a = lab.spec.arrive;
-    if (!a)
-        return `the arrival-side change at t ${k.def.t} (${arriveTag(k.def)}) was measured: keep it, repair the lanes and laws instead`;
-    if (Math.abs(a.t - k.def.t) > 0.05)
-        return `the arrival change happens at t ${k.def.t}: that time is measured`;
-    if (a.until !== k.def.until || a.time !== k.def.time || a.medium !== k.def.medium || a.limit !== k.def.limit)
-        return `the measured change ${arriveTag(k.def)} stays`;
+    const have = arrivesOf(lab.spec), want = [k.def, ...(k.later ?? [])];
+    for (let i = 0; i < want.length; i++) {
+        const w = want[i], a = have[i];
+        if (!a)
+            return `the arrival-side change at t ${w.t} (${arriveTag(w)}) was measured: keep it, repair the lanes and laws instead`;
+        if (Math.abs(a.t - w.t) > 0.05)
+            return `the arrival change happens at t ${w.t}: that time is measured`;
+        if (a.until !== w.until || a.time !== w.time || a.medium !== w.medium || a.limit !== w.limit)
+            return `the measured change ${arriveTag(w)} stays`;
+    }
+    if (have.length > want.length)
+        return "the measured arrival-side changes are all there is: do not add another";
     for (const id of k.lanes ?? []) {
         const d = lab.tree.domains().find((x) => x.id === id);
         if (!d)
@@ -228,11 +234,11 @@ export function goalProblems(spec, g) {
         case "passive": return taps > 0 ? [] : ["needs at least one feedback tap (LOOP tool)"];
         case "conserved": return target ? [] : ["select the emitter whose energy is audited"];
         case "baseline":
-            if (spec.arrive && (spec.arrive.medium !== undefined || spec.arrive.time !== undefined))
+            if (arrivesOf(spec).some((a) => a.medium !== undefined || a.time !== undefined))
                 return ["the zeta baseline assumes one signal speed: refused while ARRIVE changes the medium or clocks"];
             return target && target.zeta !== undefined ? [] : ["select a zeta beacon (ZETA)"];
         case "flat":
-            if (spec.arrive && (spec.arrive.medium !== undefined || spec.arrive.time !== undefined))
+            if (arrivesOf(spec).some((a) => a.medium !== undefined || a.time !== undefined))
                 return ["TRI assumes the nominal signal speed: refused while ARRIVE changes the medium or clocks"];
             return target ? [] : ["select the emitter the array locates"];
         case "ordered":
@@ -347,7 +353,7 @@ export function briefOf(goal, keep) {
         case "flat": return `The sky bends the echoes of ${goal.target}, so the probe array misreads it. Move the probe until TRI reads FLAT. Leave the sky alone.`;
         case "causal": return `The probe hears some relayed effects before the pulse that caused them. Move it to where every cause arrives first: 0 reversals among at least ${CAUSE_PAIRS} cause-effect pairs. Leave the sky alone.`;
         case "ordered": return `The probe hears these emitters out of order. Move it until every pulse arrives in the order it was sent: 0 inversions among at least ${ORDER_MIN_HEARD} pulses. Leave the sky alone.`;
-        case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}${keep.laws ? " The measured laws are data and stay: repair the laws that break the principles." : ""}${keep.arrive ? ` The measured arrival-side change at t ${keep.arrive.def.t} (${arriveTag(keep.arrive.def)}) stays: repair the lanes and laws around it.` : ""}${keep.epoch ? ` The measured change D${keep.epoch.dimBefore}→D${keep.epoch.dimAfter} at t ${keep.epoch.t}${keep.epoch.front ? " and its origin" : ""} stays: repair its join and laws.${keep.epoch.post ? " What was measured of the new regime stays too." : ""}${keep.epoch.later && keep.epoch.later.length > 0 ? ` So do the ${keep.epoch.later.length} later change${keep.epoch.later.length === 1 ? "" : "s"} (${keep.epoch.later.map((q) => `t ${q.t} →D${q.dimAfter}`).join(", ")}).` : ""}` : ""}`;
+        case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}${keep.laws ? " The measured laws are data and stay: repair the laws that break the principles." : ""}${keep.arrive ? ` The measured arrival-side change at t ${keep.arrive.def.t} (${arriveTag(keep.arrive.def)}) stays${keep.arrive.later && keep.arrive.later.length > 0 ? `, and so ${keep.arrive.later.length === 1 ? "does" : "do"} the ${keep.arrive.later.length} later one${keep.arrive.later.length === 1 ? "" : "s"} (${keep.arrive.later.map((q) => `t ${q.t} ${arriveTag(q)}`).join(", ")})` : ""}: repair the lanes and laws around it.` : ""}${keep.epoch ? ` The measured change D${keep.epoch.dimBefore}→D${keep.epoch.dimAfter} at t ${keep.epoch.t}${keep.epoch.front ? " and its origin" : ""} stays: repair its join and laws.${keep.epoch.post ? " What was measured of the new regime stays too." : ""}${keep.epoch.later && keep.epoch.later.length > 0 ? ` So do the ${keep.epoch.later.length} later change${keep.epoch.later.length === 1 ? "" : "s"} (${keep.epoch.later.map((q) => `t ${q.t} →D${q.dimAfter}`).join(", ")}).` : ""}` : ""}`;
         default: return "";
     }
 }

@@ -1,7 +1,7 @@
 import { StrataTree } from "../core/strata/index.js";
 import { LAWFUL, cloneLaws, isLawful, parseLaws, validateLaws } from "../core/laws/index.js";
 import { postLaws, validateEpochList } from "../core/laws/index.js";
-import { validateArrive } from "../core/laws/index.js";
+import { arriveSpans, validateArrives } from "../core/laws/index.js";
 import type { ArriveDef, EpochDef, Laws } from "../core/laws/index.js";
 export type { ArriveDef, EpochDef } from "../core/laws/index.js";
 
@@ -68,6 +68,8 @@ export interface WorldSpec {
   later?: EpochDef[];
   /** One change of the ARRIVAL-side laws (TIME / MEDIUM / LIMIT) at a root time (see core/laws/arrive.ts). Absent = they never change. */
   arrive?: ArriveDef;
+  /** Further arrival-side edits after `arrive`, in time order (each undone before the next strikes, at least ARRIVE_GAP apart). Absent = at most one edit. */
+  arriveLater?: ArriveDef[];
 }
 
 /** Number of hidden axes (0, 1 or 2): the world has 2 + this many dimensions. */
@@ -95,7 +97,8 @@ export function validate(spec: WorldSpec): string[] {
     errs.push(...ee);
     if (ee.length === 0) for (const ep of eps) errs.push(...validateLaws(postLaws(lawsOf(spec), ep)).map((m) => `epoch: ${m}`));
   }
-  if (spec.arrive !== undefined) errs.push(...validateArrive(spec.arrive, lawsOf(spec)));
+  if (spec.arriveLater !== undefined && (!Array.isArray(spec.arriveLater) || spec.arrive === undefined)) errs.push("later arrival edits need a first one");
+  else if (spec.arrive !== undefined) errs.push(...validateArrives([spec.arrive, ...(spec.arriveLater ?? [])], lawsOf(spec)));
   const ids = new Set<string>(["root"]);
   for (const d of spec.domains) {
     if (!d.id || ids.has(d.id)) errs.push(`bad/duplicate domain id ${d.id}`);
@@ -167,11 +170,12 @@ export function buildTree(spec: WorldSpec): StrataTree {
   const laws = lawsOf(spec);
   const hid = hiddenAxes(spec), pad = Array.from({ length: hid }, () => 0);
   const t = new StrataTree(2 + hid, spec.rootSpeed);
-  const ar = spec.arrive;
-  const time0 = laws.time, time1 = ar?.time ?? time0;
-  const med0 = laws.medium, med1 = ar?.medium ?? med0;
+  const edits = arrivesOf(spec);
+  const spans = arriveSpans(laws, edits);
+  const time0 = laws.time, med0 = laws.medium;
   // a world whose medium never changes keeps the v1.55 construction exactly; a medium change is a GATE on the tree
-  const gated = ar !== undefined && ar.medium !== undefined && med1 !== med0;
+  const gated = spans.some((sp) => sp.regime.medium !== med0);
+  const timeMoves = spans.some((sp) => sp.regime.time !== time0);
   const globalTime = time0 === "global", uniform = !gated && med0 === "uniform";
   for (const d of spec.domains) {
     const radLocal = d.extent * d.scale;
@@ -185,32 +189,20 @@ export function buildTree(spec: WorldSpec): StrataTree {
     });
   }
   if (gated) {
-    const { t: T, until: U = Infinity } = ar as ArriveDef;
-    const on = (tr: number): boolean => tr >= T && tr < U;
-    t.uniformAt = med0 === "uniform" ? (tr) => !on(tr) : on;
+    const uni = spans.map((sp) => ({ from: sp.from, u: sp.regime.medium === "uniform" }));
+    t.uniformAt = (tr) => { let u = uni[0].u; for (const q of uni) if (tr >= q.from) u = q.u; return u; };
   }
-  if (ar !== undefined && time1 !== time0) {
-    // the clock regime switches at root time T = at parent time toLocalTime(parent, T): parents precede children, so it is final
-    const T = ar.t;
+  if (timeMoves) {
+    // each clock regime is a stretch of root time; in PARENT time it is [toLocalTime(parent, from), toLocalTime(parent, to)).
+    // Parents precede children, so the parent's clock is final. Within a local stretch the drift schedule (a function of
+    // parent time) runs; within a global stretch the rate is 1 and the schedule only waits (it resumes at the rate then in force).
     for (const d of spec.domains) {
-      const pT = t.toLocalTime(d.parent, T);
-      const pU = ar.until === undefined ? Infinity : t.toLocalTime(d.parent, ar.until);
-      if (time0 === "local") {
-        for (const [tm, rt] of d.changes) if (tm < pT) t.setRate(d.id, tm, rt);
-        t.setRate(d.id, pT, 1);
-        if (pU !== Infinity) {
-          let r = d.rate;
-          for (const [tm, rt] of d.changes) if (tm <= pU) r = rt;
-          t.setRate(d.id, pU, r);
-          for (const [tm, rt] of d.changes) if (tm > pU) t.setRate(d.id, tm, rt);
-        }
-      } else {
-        // the drift schedule is a function of parent time: global time only masked it, so the clock resumes at the rate then in force
-        let r0 = d.rate;
-        for (const [tm, rt] of d.changes) if (tm <= pT) r0 = rt;
-        t.setRate(d.id, pT, r0);
-        for (const [tm, rt] of d.changes) if (tm > pT && tm < pU) t.setRate(d.id, tm, rt);
-        if (pU !== Infinity) t.setRate(d.id, pU, 1);
+      const sched = (pt: number): number => { let r = d.rate; for (const [tm, rt] of d.changes) if (tm <= pt) r = rt; return r; };
+      for (let k = 0; k < spans.length; k++) {
+        const sp = spans[k], local = sp.regime.time === "local";
+        const pFrom = t.toLocalTime(d.parent, sp.from), pTo = sp.to === Infinity ? Infinity : t.toLocalTime(d.parent, sp.to);
+        if (k > 0) t.setRate(d.id, pFrom, local ? sched(pFrom) : 1);
+        if (local) for (const [tm, rt] of d.changes) if ((k === 0 ? tm >= pFrom : tm > pFrom) && tm < pTo) t.setRate(d.id, tm, rt);
       }
     }
   } else if (time0 !== "global") for (const d of spec.domains) for (const [tm, rt] of d.changes) t.setRate(d.id, tm, rt);
@@ -259,12 +251,26 @@ function parseArrive(raw: unknown): ArriveDef | null {
   if (!raw || typeof raw !== "object") return null;
   const a = raw as ArriveDef;
   return {
+    ...(a.name === undefined ? {} : { name: a.name }),
     t: a.t,
     ...(a.until === undefined ? {} : { until: a.until }),
     ...(a.time === undefined ? {} : { time: a.time }),
     ...(a.medium === undefined ? {} : { medium: a.medium }),
     ...(a.limit === undefined ? {} : { limit: a.limit }),
   };
+}
+
+/** Every arrival-side edit of the world, first one first (empty = the arrival laws never change). */
+export const arrivesOf = (spec: WorldSpec): ArriveDef[] => (spec.arrive ? [spec.arrive, ...(spec.arriveLater ?? [])] : []);
+
+/** One ordered timeline of every edit of reality: flux-side law changes (epochs) and arrival-side edits, by strike time. */
+export interface RealityEdit { kind: "flux" | "arrival"; t: number; until?: number; label: string }
+export function timelineOf(spec: WorldSpec): RealityEdit[] {
+  const out: RealityEdit[] = [
+    ...epochsOf(spec).map((ep) => ({ kind: "flux" as const, t: ep.t, label: `D${ep.post.dim}` })),
+    ...arrivesOf(spec).map((a) => ({ kind: "arrival" as const, t: a.t, ...(a.until !== undefined ? { until: a.until } : {}), label: a.name ?? "ARR" })),
+  ];
+  return out.sort((x, y) => x.t - y.t);
 }
 
 /** Every law change of the world, first one first (empty = the laws never change). */
@@ -304,6 +310,7 @@ export function parseWorld(raw: unknown): WorldSpec | null {
       ...(j.epoch === undefined ? {} : { epoch: parseEpoch(j.epoch) as EpochDef }),
       ...(j.later === undefined ? {} : { later: (Array.isArray(j.later) ? j.later.map((x) => parseEpoch(x) as EpochDef) : (j.later as never)) }),
       ...(j.arrive === undefined ? {} : { arrive: parseArrive(j.arrive) as ArriveDef }),
+      ...(j.arriveLater === undefined ? {} : { arriveLater: (Array.isArray(j.arriveLater) ? j.arriveLater.map((x) => parseArrive(x) as ArriveDef) : (j.arriveLater as never)) }),
       ...(Array.isArray(j.cuts) && j.cuts.length > 0 ? { cuts: j.cuts.map((c) => ({ emitter: String(c?.emitter), k: c?.k as number })) } : {}),
     };
     if (validate(spec).length > 0) return null;
@@ -355,12 +362,19 @@ export function roundWorld(spec: WorldSpec): WorldSpec {
     })),
     ...(spec.epoch ? { epoch: { t: r2(spec.epoch.t), join: spec.epoch.join, post: roundPost(spec.epoch.post), ...(spec.epoch.front ? { front: { x: r2(spec.epoch.front.x), y: r2(spec.epoch.front.y), speed: r2(spec.epoch.front.speed) } } : {}) } } : {}),
     ...(spec.epoch && spec.later && spec.later.length > 0 ? { later: spec.later.map((ep) => ({ t: r2(ep.t), join: ep.join, post: roundPost(ep.post) })) } : {}),
-    ...(spec.arrive ? { arrive: { t: r2(spec.arrive.t), ...(spec.arrive.until !== undefined ? { until: r2(spec.arrive.until) } : {}), ...(spec.arrive.time !== undefined ? { time: spec.arrive.time } : {}), ...(spec.arrive.medium !== undefined ? { medium: spec.arrive.medium } : {}), ...(spec.arrive.limit !== undefined ? { limit: spec.arrive.limit === null ? null : r2(spec.arrive.limit) } : {}) } } : {}),
+    ...(spec.arrive ? { arrive: roundArrive(spec.arrive) } : {}),
+    ...(spec.arrive && spec.arriveLater && spec.arriveLater.length > 0 ? { arriveLater: spec.arriveLater.map(roundArrive) } : {}),
     ...(spec.bulk ? { bulk: true as const } : {}),
     ...(spec.bulk && spec.bulk2 ? { bulk2: true as const } : {}),
     ...(spec.cuts && spec.cuts.length > 0 ? { cuts: spec.cuts.map((c) => ({ emitter: c.emitter, k: c.k })) } : {}),
   };
 }
+
+const roundArrive = (a: ArriveDef): ArriveDef => ({
+  ...(a.name !== undefined ? { name: a.name } : {}), t: r2(a.t),
+  ...(a.until !== undefined ? { until: r2(a.until) } : {}), ...(a.time !== undefined ? { time: a.time } : {}), ...(a.medium !== undefined ? { medium: a.medium } : {}),
+  ...(a.limit !== undefined ? { limit: a.limit === null ? null : r2(a.limit) } : {}),
+});
 
 export function encodeWorld(spec: WorldSpec): string {
   return b64(new TextEncoder().encode(JSON.stringify(roundWorld(spec))));

@@ -2,9 +2,9 @@ import { reach, FB_BASE, analyzeFeedback, arrivalField, countInversions, calibra
 import type { Arrival, ArrivalField, BeaconFix, LocateFix, FbAudit, FbEdge, FbNode, FbPulse, FbResult, FbSeed, StrataTree, Vec } from "../core/strata/index.js";
 import { DIM_MAX, DIM_MIN, EPOCH_GAP, EPOCH_LATER_MAX, EPOCH_TMIN, LAWFUL, auditCuts, auditEpoch, auditRegimes, frontCuts, fluxPart, LOSS_STEPS, NOISE_STEPS, NOISEPOW_STEPS, SPREAD_STEPS, LOSSPOW_STEPS, LIMIT_STEPS, auditRay, consistentLaws, fitAbsorption, fitDelay, fitNoisePow } from "../core/laws/index.js";
 import type { DelayFit, EpochAudit, EpochDef, LawGuess, Laws, SpreadFit } from "../core/laws/index.js";
-import { LIMITS, buildTree, defaultWorld, epochsOf, hiddenAxes, lawsAfter, lawsOf, regimesOf, wellIds } from "./world.js";
-import { isLawful, ARRIVE_LIMIT_STEPS, ARRIVE_TMAX, ARRIVE_TMIN, validateArrive } from "../core/laws/index.js";
-import type { ArriveDef } from "../core/laws/index.js";
+import { LIMITS, arrivesOf, buildTree, defaultWorld, epochsOf, hiddenAxes, lawsAfter, lawsOf, regimesOf, wellIds } from "./world.js";
+import { isLawful, ARRIVE_GAP, ARRIVE_LIMIT_STEPS, ARRIVE_MAX, ARRIVE_NAMES, ARRIVE_TMAX, ARRIVE_TMIN, applyEdit, baseRegime, regimeAt, validateArrives } from "../core/laws/index.js";
+import type { ArriveDef, ArriveRegime } from "../core/laws/index.js";
 import type { DomainDef, EmitterDef, WorldSpec } from "./world.js";
 
 export const SIZE = 100;
@@ -755,20 +755,49 @@ export function cycleLaw(lab: Lab, key: LawKey): Laws {
   return next;
 }
 
-// ---------- ARRIVE: one change of the arrival-side laws (TIME / MEDIUM / LIMIT) at a root time ----------
-/** Drop whatever an ARRIVE change no longer changes (the base laws moved under it); the change vanishes if nothing is left. */
-export function pruneArrive(spec: WorldSpec): void {
-  const a = spec.arrive, base = lawsOf(spec);
-  if (!a) return;
-  const n: ArriveDef = { t: a.t, ...(a.until === undefined ? {} : { until: a.until }) };
-  if (a.time !== undefined && a.time !== base.time) n.time = a.time;
-  if (a.medium !== undefined && a.medium !== base.medium) n.medium = a.medium;
-  if (a.limit !== undefined && (a.limit === null ? base.limit !== undefined : a.limit !== base.limit)) n.limit = a.limit;
-  if (n.time === undefined && n.medium === undefined && n.limit === undefined) delete spec.arrive;
-  else spec.arrive = n;
+// ---------- ARRIVE: ordered, named edits of the arrival-side laws (TIME / MEDIUM / LIMIT) at root times ----------
+/** Store an edit list: the first in `arrive`, the rest in `arriveLater`. Several edits get stable designations (ALPHA, BETA ...). */
+function putArrives(spec: WorldSpec, list: ArriveDef[]): void {
+  if (list.length >= 2) {
+    const used = new Set(list.flatMap((a) => (a.name === undefined ? [] : [a.name])));
+    const free = ARRIVE_NAMES.filter((n) => !used.has(n));
+    for (const a of list) if (a.name === undefined) a.name = free.shift() ?? `E${list.indexOf(a) + 1}`;
+  }
+  if (list.length === 0) { delete spec.arrive; delete spec.arriveLater; return; }
+  spec.arrive = list[0];
+  if (list.length > 1) spec.arriveLater = list.slice(1); else delete spec.arriveLater;
 }
 
-/** Strike an ARRIVE change at the scrub time (5..240): TIME flips at that moment. Refuses when one already exists. */
+/** The regime in force just before edit i strikes (what that edit is measured against). */
+export const regimeBefore = (spec: WorldSpec, i: number): ArriveRegime => regimeAt(lawsOf(spec), arrivesOf(spec).slice(0, i), Infinity);
+
+/** Drop whatever an edit no longer changes (the laws it strikes on moved under it); an edit with nothing left vanishes. Folds in time order. */
+export function pruneArrive(spec: WorldSpec): void {
+  const list = arrivesOf(spec);
+  if (list.length === 0) return;
+  let reg = baseRegime(lawsOf(spec));
+  const kept: ArriveDef[] = [];
+  for (const a of list) {
+    const n: ArriveDef = { ...(a.name === undefined ? {} : { name: a.name }), t: a.t, ...(a.until === undefined ? {} : { until: a.until }) };
+    if (a.time !== undefined && a.time !== reg.time) n.time = a.time;
+    if (a.medium !== undefined && a.medium !== reg.medium) n.medium = a.medium;
+    if (a.limit !== undefined && (a.limit === null ? reg.limit !== undefined : a.limit !== reg.limit)) n.limit = a.limit;
+    if (n.time === undefined && n.medium === undefined && n.limit === undefined) continue;
+    kept.push(n);
+    if (a.until === undefined) reg = applyEdit(reg, n);
+  }
+  putArrives(spec, kept);
+}
+
+/** Index of the edit the scrub time is in the era of (the last one that has struck; the first before any strikes); -1 = no edits. */
+export function arriveIndex(lab: Lab): number {
+  const list = arrivesOf(lab.spec);
+  let k = list.length === 0 ? -1 : 0;
+  list.forEach((a, i) => { if (a.t <= lab.t) k = i; });
+  return k;
+}
+
+/** Strike the first ARRIVE change at the scrub time (5..240): TIME flips at that moment. Refuses when one already exists (+ARR adds further ones). */
 export function setArrive(lab: Lab): string | null {
   if (lab.spec.arrive) return "one arrival-side change per world: ARRIVE again removes it";
   const base = lawsOf(lab.spec);
@@ -777,42 +806,72 @@ export function setArrive(lab: Lab): string | null {
   rebuild(lab);
   return null;
 }
-export function clearArrive(lab: Lab): void {
-  delete lab.spec.arrive;
+
+/** Strike a further change after the last one (and its revert): TIME flips again, relative to the regime then in force. */
+export function addArrive(lab: Lab): string | null {
+  const list = arrivesOf(lab.spec);
+  if (list.length === 0) return "press ARRIVE first";
+  if (list.length >= ARRIVE_MAX) return `at most ${ARRIVE_MAX} arrival changes`;
+  const last = list[list.length - 1], end = last.until ?? last.t;
+  const t = Math.max(ARRIVE_TMIN, Math.min(ARRIVE_TMAX, Math.round(lab.t)));
+  if (t < end + ARRIVE_GAP) return `scrub past t${end} (the last change), then press +ARR`;
+  const reg = regimeAt(lawsOf(lab.spec), list, t);
+  putArrives(lab.spec, [...list.map((a) => ({ ...a })), { t, time: reg.time === "local" ? "global" : "local" }]);
+  rebuild(lab);
+  return null;
+}
+
+/** Remove the change the scrub time is in the era of (with one change: that one). Later changes are re-checked against what they now strike on. */
+export function clearArrive(lab: Lab, index?: number): void {
+  const list = arrivesOf(lab.spec).map((a) => ({ ...a }));
+  const i = index ?? arriveIndex(lab);
+  if (i >= 0 && i < list.length) list.splice(i, 1);
+  putArrives(lab.spec, list);
+  pruneArrive(lab.spec);
   rebuild(lab);
 }
-/** Undo the change at the scrub time, or make it permanent again. */
+
+/** Undo the change at the scrub time, or make it permanent again. A later change that becomes redundant is removed (said in the result). */
 export function toggleRevert(lab: Lab): string | null {
-  const a = lab.spec.arrive;
-  if (!a) return "press ARRIVE first";
+  const list = arrivesOf(lab.spec), i = arriveIndex(lab);
+  if (i < 0) return "press ARRIVE first";
+  const a = list[i];
+  let note: string | null = null;
   if (a.until !== undefined) delete a.until;
   else {
     const u = Math.min(ARRIVE_TMAX, Math.round(lab.t));
     if (u < a.t + 1) return "scrub past the change, then press REVERT";
+    const next = list[i + 1];
+    if (next && u + ARRIVE_GAP > next.t) return `scrub before the next change (t${next.t}), then press REVERT`;
     a.until = u;
   }
+  const n = list.length;
+  pruneArrive(lab.spec);
+  if (arrivesOf(lab.spec).length < n) note = "a later change became redundant and was removed";
   rebuild(lab);
-  return null;
+  return note;
 }
 export type ArriveKnob = "time" | "medium" | "limit";
 export const ARRIVE_KNOBS: readonly ArriveKnob[] = ["time", "medium", "limit"];
-/** Cycle one knob of the change: TIME and MEDIUM  SAME -> flipped -> SAME; LIMIT SAME -> ×1.5 -> ×2 -> ×4 -> (OFF if a limit is declared) -> SAME. A change that changes nothing is removed. */
+/** Cycle one knob of the change in force: TIME and MEDIUM  SAME -> flipped -> SAME; LIMIT SAME -> ×1.5 -> ×2 -> ×4 -> (OFF if a limit is declared) -> SAME. "Same" means the regime the change strikes on. A change that changes nothing is removed. */
 export function cycleArrive(lab: Lab, knob: ArriveKnob): void {
-  const a = lab.spec.arrive;
-  if (!a) return;
-  const base = lawsOf(lab.spec), n: ArriveDef = { ...a };
-  if (knob === "time") { if (n.time === undefined) n.time = base.time === "local" ? "global" : "local"; else delete n.time; }
-  else if (knob === "medium") { if (n.medium === undefined) n.medium = base.medium === "strata" ? "uniform" : "strata"; else delete n.medium; }
+  const list = arrivesOf(lab.spec), i = arriveIndex(lab);
+  if (i < 0) return;
+  const reg = regimeBefore(lab.spec, i), n: ArriveDef = { ...list[i] };
+  if (knob === "time") { if (n.time === undefined) n.time = reg.time === "local" ? "global" : "local"; else delete n.time; }
+  else if (knob === "medium") { if (n.medium === undefined) n.medium = reg.medium === "strata" ? "uniform" : "strata"; else delete n.medium; }
   else {
-    const seq: (number | null | undefined)[] = [undefined, ...ARRIVE_LIMIT_STEPS.filter((v) => v !== base.limit), ...(base.limit !== undefined ? [null] : [])];
-    const i = seq.indexOf(n.limit);
-    const nx = seq[(i + 1) % seq.length];
+    const seq: (number | null | undefined)[] = [undefined, ...ARRIVE_LIMIT_STEPS.filter((v) => v !== reg.limit), ...(reg.limit !== undefined ? [null] : [])];
+    const k = seq.indexOf(n.limit);
+    const nx = seq[(k + 1) % seq.length];
     if (nx === undefined) delete n.limit; else n.limit = nx;
   }
-  if (n.time === undefined && n.medium === undefined && n.limit === undefined) delete lab.spec.arrive; else lab.spec.arrive = n;
+  const next = list.map((a, k) => (k === i ? n : { ...a }));
+  putArrives(lab.spec, next);
+  pruneArrive(lab.spec);
   rebuild(lab);
 }
-export const arriveProblems = (spec: WorldSpec): string[] => (spec.arrive ? validateArrive(spec.arrive, lawsOf(spec)) : []);
+export const arriveProblems = (spec: WorldSpec): string[] => (spec.arrive ? validateArrives(arrivesOf(spec), lawsOf(spec)) : []);
 
 /** The laws after one click of a knob (pure: the Which-Universe trial turns knobs on a guess, not on the world). */
 export function nextLaw(cur: Laws, key: LawKey): Laws {
@@ -943,6 +1002,7 @@ export function moveFront(lab: Lab): boolean {
 
 export function resetLaws(lab: Lab): void {
   delete lab.spec.arrive;
+  delete lab.spec.arriveLater;
   delete lab.spec.epoch;
   delete lab.spec.later;
   lab.spec.laws = { ...LAWFUL };

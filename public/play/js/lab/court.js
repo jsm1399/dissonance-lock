@@ -1,7 +1,7 @@
 import { march } from "../core/strata/index.js";
-import { arriveTag, auditRay, balancingDims, joinJump, limitAt, retain, spreadExponent, transmit } from "../core/laws/index.js";
+import { arriveBoundaries, arriveEra, arriveNote, arriveSpans, auditRay, balancingDims, joinJump, limitAt, retain, spreadExponent, transmit } from "../core/laws/index.js";
 import { arrivalAt, emissionsUpTo, emitterPos, feedbackAudit, launchOf, moveSel, newLab, probeHidden } from "./lab.js";
-import { epochsOf, hiddenAxes, lawsOf, regimesOf, wellIds } from "./world.js";
+import { arrivesOf, epochsOf, hiddenAxes, lawsOf, regimesOf, wellIds } from "./world.js";
 export const PRINCIPLES = ["energy", "loops", "order", "medium", "info"];
 export const GRID = [10, 26, 42, 58, 74, 90];
 export const REVERSE_MARGIN = 0.25;
@@ -110,12 +110,29 @@ function lead(s, eff, srcId) {
     const cause = { emitter: srcId, hue: e.hue, k: eff.k, domain: e.domain, pos: emitterPos(s, e), launchLocal: L.launchLocal, launchRoot: L.launchRoot };
     return arrivalAt(s, cause) - arrivalAt(s, eff);
 }
-/** pre: both signals heard before the change; post: both launched after it; across: the change caught one in flight or between them. */
-function eraOf(s, eff, srcId, d, T) {
+/**
+ * Which edit's era a reversal belongs to, from the cause's launch to the last of the pair being heard:
+ * across-X when edit X strikes or is undone inside that window, else pre-X / post-X / undone-X (X named; plain ARRIVE for one unnamed edit).
+ */
+function eraOf(s, eff, srcId, d) {
     const heard = arrivalAt(s, eff);
-    if (Math.max(heard, heard + d) < T)
-        return "pre";
-    return launchOf(s, srcId, eff.k).launchRoot >= T ? "post" : "across";
+    return arriveEra(lawsOf(s.spec), arrivesOf(s.spec), launchOf(s, srcId, eff.k).launchRoot, Math.max(heard, heard + d));
+}
+/** Moments that put each regime under the Court's eye: before, at and well after every strike and undo, and the middle of every finite regime. */
+function eraTimes(lab, t) {
+    const edits = arrivesOf(lab.spec);
+    if (edits.length === 0)
+        return [t];
+    const out = new Set([t]);
+    for (const b of arriveBoundaries(edits)) {
+        out.add(b - 20);
+        out.add(b);
+        out.add(b + 40);
+    }
+    for (const sp of arriveSpans(lawsOf(lab.spec), edits))
+        if (sp.to !== Infinity)
+            out.add((sp.from + sp.to) / 2);
+    return [...out].filter((x) => x > 0).sort((x, y) => x - y);
 }
 function order(lab, t) {
     const relays = lab.spec.emitters.filter((e) => e.relay);
@@ -126,8 +143,8 @@ function order(lab, t) {
     const spec = laws.path === "bent" ? { ...lab.spec, laws: { ...laws, path: "straight" } } : lab.spec;
     const s = newLab(spec);
     // under ARRIVE one snapshot would miss a regime: also judge before, at and well after the change
-    const ar = lab.spec.arrive;
-    const times = ar ? [...new Set([ar.t - 20, ar.t, ar.t + 40, ...(ar.until === undefined ? [] : [ar.until, ar.until + 40]), t])].filter((x) => x > 0) : [t];
+    const ar = arrivesOf(lab.spec).length > 0;
+    const times = eraTimes(lab, t);
     let era = "";
     s.t = t;
     s.probeZ = lab.probeZ;
@@ -149,7 +166,7 @@ function order(lab, t) {
                         worst = d;
                         at = `(${x},${y})`;
                         who = `${r.id} before ${r.relay.from}`;
-                        era = ar ? ` · ${eraOf(s, em, r.relay.from, d, ar.t)}-ARRIVE` : "";
+                        era = ar ? ` · ${eraOf(s, em, r.relay.from, d)}` : "";
                     }
                 }
             }
@@ -189,11 +206,8 @@ function sampleTimes(lab) {
     const ts = [];
     for (let t = 0; t <= 240; t += 20)
         ts.push(t);
-    const a = lab.spec.arrive;
-    if (a)
-        ts.push(a.t - 0.01, a.t);
-    if (a?.until !== undefined)
-        ts.push(a.until - 0.01, a.until);
+    for (const b of arriveBoundaries(arrivesOf(lab.spec)))
+        ts.push(b - 0.01, b);
     return ts.sort((x, y) => x - y);
 }
 /** First lane that carries signals over the speed limit in force AT THAT TIME (the limit may be changed by ARRIVE). */
@@ -201,7 +215,7 @@ export function overLimit(lab) {
     const base = lawsOf(lab.spec), root = lab.spec.rootSpeed;
     let worst = null;
     for (const t of sampleTimes(lab)) {
-        const limit = limitAt(base, lab.spec.arrive, t);
+        const limit = limitAt(base, arrivesOf(lab.spec), t);
         if (limit === undefined)
             continue;
         for (const d of lab.tree.domains()) {
@@ -213,18 +227,18 @@ export function overLimit(lab) {
     return worst;
 }
 function medium(lab, t) {
-    const ar = lab.spec.arrive, base = lawsOf(lab.spec);
+    const ars = arrivesOf(lab.spec), ar = ars.length > 0, base = lawsOf(lab.spec);
     let { lo, hi } = speedRange(lab, t);
     const root = lab.spec.rootSpeed;
     // a medium or clock change mid-run: a pulse in flight crosses both regimes, so the speeds of both count
     if (ar)
-        for (const tt of [ar.t - 0.01, ar.t, ...(ar.until === undefined ? [] : [ar.until - 0.01, ar.until])]) {
+        for (const tt of arriveBoundaries(ars).flatMap((b) => [b - 0.01, b])) {
             const q = speedRange(lab, tt);
             lo = Math.min(lo, q.lo);
             hi = Math.max(hi, q.hi);
         }
-    const limit = limitAt(base, ar, lab.spec.epoch?.front ? lab.spec.epoch.t : t);
-    const arriveNote = ar ? ` · ARRIVE t${Math.round(ar.t)} ${arriveTag(ar)}` : "";
+    const limit = limitAt(base, ars, lab.spec.epoch?.front ? lab.spec.epoch.t : t);
+    const note = arriveNote(ars);
     const fr = lab.spec.epoch?.front;
     let frontNote = "";
     if (fr) {
@@ -238,12 +252,12 @@ function medium(lab, t) {
     const over = overLimit(lab);
     if (over) {
         return { id: "medium", verdict: "violated", line: ar
-                ? `✗ ${over.id} carries signals ×${(over.v / root).toFixed(2)} of root at t${Math.round(over.t)}: over the limit ×${over.limit} then${arriveNote}`
+                ? `✗ ${over.id} carries signals ×${(over.v / root).toFixed(2)} of root at t${Math.round(over.t)}: over the limit ×${over.limit} then${note}`
                 : `✗ ${over.id} carries signals ×${(over.v / root).toFixed(2)} of root: over the limit ×${over.limit}` };
     }
     if (hi - lo <= 1e-9 * root)
-        return { id: "medium", verdict: "holds", line: `✓ one signal speed: order cannot scramble${frontNote}${arriveNote}` };
-    return { id: "medium", verdict: "permits", line: `△ signals ×${(lo / root).toFixed(2)}–×${(hi / root).toFixed(2)} of root: order can scramble${limit !== undefined ? ` · limit ×${limit} respected` : ""}${frontNote}${arriveNote}` };
+        return { id: "medium", verdict: "holds", line: `✓ one signal speed: order cannot scramble${frontNote}${note}` };
+    return { id: "medium", verdict: "permits", line: `△ signals ×${(lo / root).toFixed(2)}–×${(hi / root).toFixed(2)} of root: order can scramble${limit !== undefined ? ` · limit ×${limit} respected` : ""}${frontNote}${note}` };
 }
 const PROBES = [[12, 12], [88, 12], [50, 50], [12, 88], [88, 88]];
 function info(lab) {

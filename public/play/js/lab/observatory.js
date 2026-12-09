@@ -3,12 +3,12 @@ import { court, courtHeader, PRINCIPLES } from "./court.js";
 import { auditLine, echoLine, lawsLine } from "./lines.js";
 import { contour, sliceWavefront, wavefront } from "../core/strata/index.js";
 import { FONT, hsl, text } from "../game/render.js";
-import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, arriveTag } from "../core/laws/index.js";
-import { LAW_KEYS, SIZE, setArrive, clearArrive, cycleArrive, toggleRevert, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
+import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, ARRIVE_MAX, arriveTag } from "../core/laws/index.js";
+import { LAW_KEYS, SIZE, setArrive, addArrive, arriveIndex, regimeBefore, clearArrive, cycleArrive, toggleRevert, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
 import { apparentDepth } from "./bulk.js";
 import { causalCone, spacetime } from "./spacetime.js";
 import { planesOf, rangeOf, setProbeOn, sliceOf } from "./slice.js";
-import { defaultWorld, epochsOf, hiddenAxes, lawsOf } from "./world.js";
+import { arrivesOf, defaultWorld, epochsOf, hiddenAxes, lawsOf, timelineOf } from "./world.js";
 import { POW_CHOICES, TRIALS, aftermathStart, coldStart, designOf, freeStart, hushedStart, longStart } from "./trials.js";
 import { GOAL_KINDS, asTrial, forge, goalProblems, goalTitle, judge, keepOf, placeProbe, probeOf } from "./forge.js";
 import { nextLaw } from "./lab.js";
@@ -64,16 +64,19 @@ export function createObservatory(hooks) {
         const B = (id, label) => ({ id, label, g: "build" });
         const R = (id, label) => ({ id, label, g: "run" });
         const arriveItems = () => {
-            const a = l.spec.arrive, base = lawsOf(l.spec);
-            if (!a)
+            const list = arrivesOf(l.spec), i = arriveIndex(l);
+            if (i < 0)
                 return [{ id: "arrive", label: "ARRIVE", brk: true, g: "laws" }];
+            // the knobs edit the change the scrub time is in the era of; what they show is measured against the regime that change strikes on
+            const a = list[i], reg = regimeBefore(l.spec, i);
             const lim = a.limit === undefined ? "SAME" : a.limit === null ? "OFF" : `×${a.limit}`;
             return [
-                { id: "arrive", label: `ARRIVE·t${Math.round(a.t)}`, brk: true, g: "laws" },
-                { id: "arrive:time", label: `ARR·TIME·${(a.time ?? base.time).toUpperCase()}`, g: "laws" },
-                { id: "arrive:medium", label: `ARR·MEDIUM·${(a.medium ?? base.medium).toUpperCase()}`, g: "laws" },
+                { id: "arrive", label: `ARRIVE·${a.name ? `${a.name}·` : ""}t${Math.round(a.t)}`, brk: true, g: "laws" },
+                { id: "arrive:time", label: `ARR·TIME·${(a.time ?? reg.time).toUpperCase()}`, g: "laws" },
+                { id: "arrive:medium", label: `ARR·MEDIUM·${(a.medium ?? reg.medium).toUpperCase()}`, g: "laws" },
                 { id: "arrive:limit", label: `ARR·LIMIT·${lim}`, g: "laws" },
                 { id: "arrive:until", label: `ARR·REVERT·${a.until === undefined ? "NEVER" : `t${Math.round(a.until)}`}`, g: "laws" },
+                ...(list.length < ARRIVE_MAX ? [{ id: "arrive:add", label: "+ARR", g: "laws" }] : []),
             ];
         };
         const items = [
@@ -413,7 +416,7 @@ export function createObservatory(hooks) {
     const inHushed = () => !custom && !!trial && (TRIALS[trial.idx]?.id === "hushed" || inLong());
     const inFree = () => !custom && !!trial && TRIALS[trial.idx]?.id === "free";
     const inAfter = () => !custom && !!trial && (TRIALS[trial.idx]?.id === "aftermath" || inCold() || inHushed() || inFree());
-    /** ARRIVE: one change of the arrival-side laws (TIME / MEDIUM / LIMIT) at the scrub time. Sandbox only. */
+    /** ARRIVE: ordered, named changes of the arrival-side laws (TIME / MEDIUM / LIMIT) at the scrub time. Sandbox only. */
     function arriveStep(l, id) {
         if (trial) {
             say("arrival-side changes are not part of a trial");
@@ -421,8 +424,9 @@ export function createObservatory(hooks) {
         }
         if (id === "arrive") {
             if (l.spec.arrive) {
+                const n = arrivesOf(l.spec).length, a = arrivesOf(l.spec)[arriveIndex(l)];
                 clearArrive(l);
-                say("ARRIVE removed: the arrival laws never change");
+                say(n === 1 ? "ARRIVE removed: the arrival laws never change" : `ARRIVE ${a.name ?? ""} removed (${n - 1} left)`.replace("  ", " "));
             }
             else {
                 const why = setArrive(l);
@@ -438,18 +442,32 @@ export function createObservatory(hooks) {
             say("press ARRIVE first (it strikes at the scrub time)");
             return;
         }
-        if (id === "arrive:until") {
-            const why = toggleRevert(l);
+        if (id === "arrive:add") {
+            const why = addArrive(l);
             if (why) {
                 say(why);
                 return;
             }
+            const list = arrivesOf(l.spec), a = list[list.length - 1];
+            say(`${a.name} at t ${Math.round(a.t)}s: TIME flips there (scrub to a change to edit it)`);
+            wf.clear();
+            return;
+        }
+        let note = "";
+        if (id === "arrive:until") {
+            const before = JSON.stringify(arrivesOf(l.spec)), why = toggleRevert(l);
+            if (why && JSON.stringify(arrivesOf(l.spec)) === before) {
+                say(why);
+                return;
+            }
+            if (why)
+                note = ` · ${why}`;
         }
         else
             cycleArrive(l, id.slice(7));
         wf.clear();
-        const a = l.spec.arrive;
-        say(a ? `ARRIVE t${Math.round(a.t)}: ${arriveTag(a)}` : "nothing changes any more: ARRIVE removed");
+        const a = arrivesOf(l.spec)[arriveIndex(l)];
+        say(a ? `ARRIVE ${a.name ? `${a.name} ` : ""}t${Math.round(a.t)}: ${arriveTag(a)}${note}` : "nothing changes any more: ARRIVE removed");
     }
     function epochStep(l, id) {
         if (trial && inAfter() && trial.post && l.spec.epoch) {
@@ -1346,25 +1364,26 @@ export function createObservatory(hooks) {
                 c.fillRect(mx - 1, trackY - 8, 2, 16);
             }
         // law changes on the timeline (sandbox only: a trial may hide when its laws change); label = the dimension each change brings in
+        // ONE timeline of the edits of reality: flux-side law changes (amber, labelled by the dimension they bring) and arrival-side edits (cyan, named once there are several; a revert is a closing tick and a bar)
         if (!trial)
-            for (const ep of epochsOf(l.spec)) {
-                const mx = trackX0 + (ep.t / TMAX) * (trackX1 - trackX0);
-                c.fillStyle = "rgba(255,180,84,0.95)";
-                c.fillRect(mx - 1, trackY - 9, 2, 18);
-                text(c, `D${ep.post.dim}`, mx, trackY - 15, 9, "rgba(255,200,120,0.95)", "center", "700");
+            for (const ed of timelineOf(l.spec)) {
+                const mx = trackX0 + (ed.t / TMAX) * (trackX1 - trackX0);
+                if (ed.kind === "flux") {
+                    c.fillStyle = "rgba(255,180,84,0.95)";
+                    c.fillRect(mx - 1, trackY - 9, 2, 18);
+                    text(c, ed.label, mx, trackY - 15, 9, "rgba(255,200,120,0.95)", "center", "700");
+                }
+                else {
+                    c.fillStyle = "rgba(90,230,255,0.95)";
+                    c.fillRect(mx - 1, trackY - 9, 2, 18);
+                    text(c, ed.label, mx, trackY + 17, 9, "rgba(130,235,255,0.95)", "center", "700");
+                    if (ed.until !== undefined) {
+                        const ux = trackX0 + (ed.until / TMAX) * (trackX1 - trackX0);
+                        c.fillRect(ux - 1, trackY - 9, 2, 18);
+                        c.fillRect(mx, trackY - 9, ux - mx, 2);
+                    }
+                }
             }
-        // the arrival-side change (TIME / MEDIUM / LIMIT) on the timeline, in cyan
-        if (!trial && l.spec.arrive) {
-            const mx = trackX0 + (l.spec.arrive.t / TMAX) * (trackX1 - trackX0);
-            c.fillStyle = "rgba(90,230,255,0.95)";
-            c.fillRect(mx - 1, trackY - 9, 2, 18);
-            text(c, "ARR", mx, trackY + 17, 9, "rgba(130,235,255,0.95)", "center", "700");
-            if (l.spec.arrive.until !== undefined) {
-                const ux = trackX0 + (l.spec.arrive.until / TMAX) * (trackX1 - trackX0);
-                c.fillRect(ux - 1, trackY - 9, 2, 18);
-                c.fillRect(mx, trackY - 9, ux - mx, 2);
-            }
-        }
         text(c, `t ${l.t.toFixed(1)}s`, trackX1, trackY + 16, 11, "#e8f1ff", "right", "700");
         const m = metrics(l);
         text(c, "PROBE", 14, botTop + 46, 10, "rgba(180,200,220,0.6)");
