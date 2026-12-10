@@ -1,9 +1,8 @@
 import { march } from "../core/strata/index.js";
 import { arriveAtPoint, arriveEra, arriveNote, arriveSpans, auditRay, balancingDims, frontReach, frontShift, joinJump, limitAt, limitAtPoint, retain, spreadExponent, transmit } from "../core/laws/index.js";
-import { arrivalAt, emissionsUpTo, emitterPos, feedbackAudit, launchOf, moveSel, newLab, probeHidden } from "./lab.js";
+import { arrivalAt, emissionsUpTo, emitterPos, feedbackAudit, fieldOf, isBent, launchOf, moveSel, newLab, probeHidden } from "./lab.js";
 import type { Emission, Lab } from "./lab.js";
 import { arrivesOf, epochsOf, hiddenAxes, lawsOf, regimesOf, wellIds } from "./world.js";
-import type { WorldSpec } from "./world.js";
 
 /**
  * The Court: does this world's own law set keep its own principles? Five principles, each judged by sweeping the
@@ -109,14 +108,19 @@ function loops(lab: Lab): Finding {
   return { id: "loops", verdict: "holds", line: `✓ bounded: ${path} ${w.verdict}` };
 }
 
-/** Effect lead over cause at a probe position: > 0 means the effect arrived first. */
-function lead(s: Lab, eff: Emission, srcId: string): number | null {
+/** The cause pulse of a relay effect (pulse k of its source), or null if the source is gone or the pulse was cut. */
+function causeOf(s: Lab, eff: Emission, srcId: string): Emission | null {
   const e = s.spec.emitters.find((x) => x.id === srcId);
   if (!e) return null;
   const L = launchOf(s, srcId, eff.k);
   if (!L) return null;
-  const cause: Emission = { emitter: srcId, hue: e.hue, k: eff.k, domain: e.domain, pos: emitterPos(s, e), launchLocal: L.launchLocal, launchRoot: L.launchRoot };
-  return arrivalAt(s, cause) - arrivalAt(s, eff);
+  return { emitter: srcId, hue: e.hue, k: eff.k, domain: e.domain, pos: emitterPos(s, e), launchLocal: L.launchLocal, launchRoot: L.launchRoot };
+}
+
+/** Effect lead over cause at a probe position: > 0 means the effect arrived first. Under PATH·BENT the lab's own bent arrivals are used (fields must be solved first). */
+function lead(s: Lab, eff: Emission, srcId: string): number | null {
+  const cause = causeOf(s, eff, srcId);
+  return cause ? arrivalAt(s, cause) - arrivalAt(s, eff) : null;
 }
 
 /**
@@ -146,21 +150,32 @@ function eraTimes(lab: Lab, t: number): number[] {
 function order(lab: Lab, t: number): Finding {
   const relays = lab.spec.emitters.filter((e) => e.relay);
   if (relays.length === 0) return { id: "order", verdict: "holds", line: "✓ no relays: nothing to reverse" };
-  // a scratch lab (straight chords: a bent world is judged on its chords) keeps the live probe untouched
-  const laws = lawsOf(lab.spec);
-  const spec: WorldSpec = laws.path === "bent" ? { ...lab.spec, laws: { ...laws, path: "straight" } } : lab.spec;
-  const s = newLab(spec);
+  // a scratch lab keeps the live probe untouched. Under PATH·BENT the probe hears through Fermat paths (the same
+  // arrivals the Observatory shows); a relay still launches when it hears its cause along the chord.
+  const s = newLab(lab.spec);
+  const bent = isBent(s);
   // under ARRIVE one snapshot would miss a regime: also judge before, at and well after the change
   const ar = arrivesOf(lab.spec).length > 0;
   const times = eraTimes(lab, t);
   let era = "";
   s.t = t; s.probeZ = lab.probeZ; s.probeW = lab.probeW;
   let cells = 0, hit = 0, worst = 0, at = "", who = "";
+  // one batch of relay effects for every position; a bent world solves each pulse's field once (the probe only samples it)
+  // and looks at the newest pulse of each relay at the era moments, three at the snapshot
+  const pulses = times.flatMap((q) => emissionsUpTo(s, q, bent && q !== t ? 1 : 3)).filter((em) => relays.some((q) => q.id === em.emitter));
+  if (bent) {
+    for (const em of pulses) {
+      fieldOf(s, em, true);
+      const r = relays.find((q) => q.id === em.emitter);
+      const c = r && r.relay ? causeOf(s, em, r.relay.from) : null;
+      if (c) fieldOf(s, c, true);
+    }
+  }
   for (const y of GRID) for (const x of GRID) {
     moveSel(s, { kind: "probe", id: "probe" }, [x, y]);
     cells++;
     let reversed = false;
-    for (const em of times.flatMap((q) => emissionsUpTo(s, q, 3))) {
+    for (const em of pulses) {
       const r = relays.find((q) => q.id === em.emitter);
       if (!r || !r.relay) continue;
       const d = lead(s, em, r.relay.from);
@@ -171,8 +186,9 @@ function order(lab: Lab, t: number): Finding {
     }
     if (reversed) hit++;
   }
-  if (hit === 0) return { id: "order", verdict: "holds", line: `✓ every cause first at all ${cells} positions` };
-  return { id: "order", verdict: "permits", line: `△ ${hit}/${cells} positions hear effects first · ${at} hears ${who} by ${worst.toFixed(1)}s${era}` };
+  const basis = bent ? " · bent paths" : "";
+  if (hit === 0) return { id: "order", verdict: "holds", line: `✓ every cause first at all ${cells} positions${basis}` };
+  return { id: "order", verdict: "permits", line: `△ ${hit}/${cells} positions hear effects first · ${at} hears ${who} by ${worst.toFixed(1)}s${era}${basis}` };
 }
 
 /** Lowest and highest signal speed (root length per root time) anywhere in the medium at time t. */

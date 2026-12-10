@@ -1,4 +1,13 @@
-# STATUS — Dissonance-Lock v1.61
+# STATUS — Dissonance-Lock v1.62
+
+## v1.62: Court ORDER follows PATH·BENT (first PATH·BENT-aware instrument)
+- Why this one first (the Court's ORDER was the instrument that most distorted its answer): it silently judged a bent world on chords. Now, under PATH·BENT (flat worlds only), the scratch lab solves one Fermat field per relay effect and per cause (40x40, the same grid and the same `arrivalAt` the Observatory probe uses) and the 36 probe positions only sample them. Line ends `· bent paths` when it applies; wording without PATH·BENT is unchanged.
+- Cost: about 40 ms per field; fields are shared across the 36 positions, so a 3-relay world takes well under a second at the snapshot (newest pulse only at the other ARRIVE era moments), cached per rev as before.
+- Pinned finding (tests/arrive-bent.test.ts): on chords a slow well makes one corner hear R before S ("permits"); with bent paths S's pulse goes round the well and every cause is first ("holds"). Negative result: a search over about 460 random one-well relay layouts found the chord Court over-warning but never under-warning (no case chord holds, bent permits).
+- ARRIVE under PATH·BENT, previously untested, now swept: for TIME, MEDIUM, a revert and a finite front, the Fermat field follows the regime in force (uniform after a strike = light line within the grid), a bent arrival never loses to the chord and never beats the fastest lane, and same-source pulses never reorder at the probe (tolerance 0.05 s of grid). No fix was needed in the core.
+- Limits: a relay still launches when it hears its cause along the CHORD (launchOf), so the bent verdict judges how the probe hears both pulses, not a bent relay delay; ORDERED/CAUSAL Forge goals still refuse PATH·BENT; relay launch, cones, feedback, zeta and TRI remain on chords; bulk worlds stay on chords (no label). A long ORDER line gets longer by 13 characters (phone clipping unchanged).
+- Tests: tests/arrive-bent.test.ts (7). Court/Forge/trials/ARRIVE/render files (121 tests) pass; typecheck clean; shared core untouched, so no full run. No UI change, no browser pass.
+- Next: (1) bent relay launch (then CAUSE/cones follow), (2) trial editor v2 + shelf, (3) 4D arrays through hidden axes. No reorder.
 
 ## v1.61: finite-speed ARRIVE front
 - An arrival edit may SPREAD instead of striking everywhere: `ArriveDef.front?: {x, y, speed}` (origin in the plane, root length per root time). A point at distance d (hidden axes count) meets the new regime at t + d/speed; the revert spreads from the same origin at the same speed. Statement used everywhere: regime at (p, t) = regime of a simultaneous change at the retarded time t - d/speed (`frontShift`, `arriveAtPoint`, `limitAtPoint`, `frontReach` in core/laws/arrive.ts).
