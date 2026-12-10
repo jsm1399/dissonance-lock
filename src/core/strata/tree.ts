@@ -142,18 +142,18 @@ export class StrataTree {
    * Medium gate (ARRIVE, v1.56): where it returns true at root time t the medium is UNIFORM at that time, whatever the
    * domains say: every point carries the root speed times its clock rate, and shear is off. Null = never gated.
    */
-  uniformAt: ((tRoot: number) => boolean) | null = null;
+  uniformAt: ((tRoot: number, p?: Vec) => boolean) | null = null;
 
   /** Nominal signal speed of domain d at root time t in ROOT units (shear 1), under the medium in force at t. */
   laneSpeed(d: Domain, tRoot: number): number {
-    const base = this.uniformAt !== null && this.uniformAt(tRoot) ? this.root.echoSpeed : d.echoSpeed * d.rootPerLocal;
+    const base = this.uniformAt !== null && this.uniformAt(tRoot, d.centerRoot) ? this.root.echoSpeed : d.echoSpeed * d.rootPerLocal;
     return base * this.rateToRoot(d, tRoot);
   }
 
   /** Echo speed in ROOT length per ROOT time at root position p, root time t. */
   speedAt(p: Vec, tRoot: number): number {
     const d = this.domainAt(p);
-    const uni = this.uniformAt !== null && this.uniformAt(tRoot);
+    const uni = this.uniformAt !== null && this.uniformAt(tRoot, p);
     let shear = 1;
     if (!uni) for (const n of d.chain) if (n.shear) shear *= n.shear(downPos(n, p));
     const v = (uni ? this.root.echoSpeed : d.echoSpeed * d.rootPerLocal) * this.rateToRoot(d, tRoot) * shear;

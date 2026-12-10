@@ -114,13 +114,13 @@ export class StrataTree {
     uniformAt = null;
     /** Nominal signal speed of domain d at root time t in ROOT units (shear 1), under the medium in force at t. */
     laneSpeed(d, tRoot) {
-        const base = this.uniformAt !== null && this.uniformAt(tRoot) ? this.root.echoSpeed : d.echoSpeed * d.rootPerLocal;
+        const base = this.uniformAt !== null && this.uniformAt(tRoot, d.centerRoot) ? this.root.echoSpeed : d.echoSpeed * d.rootPerLocal;
         return base * this.rateToRoot(d, tRoot);
     }
     /** Echo speed in ROOT length per ROOT time at root position p, root time t. */
     speedAt(p, tRoot) {
         const d = this.domainAt(p);
-        const uni = this.uniformAt !== null && this.uniformAt(tRoot);
+        const uni = this.uniformAt !== null && this.uniformAt(tRoot, p);
         let shear = 1;
         if (!uni)
             for (const n of d.chain)

@@ -1,4 +1,14 @@
-# STATUS — Dissonance-Lock v1.60
+# STATUS — Dissonance-Lock v1.61
+
+## v1.61: finite-speed ARRIVE front
+- An arrival edit may SPREAD instead of striking everywhere: `ArriveDef.front?: {x, y, speed}` (origin in the plane, root length per root time). A point at distance d (hidden axes count) meets the new regime at t + d/speed; the revert spreads from the same origin at the same speed. Statement used everywhere: regime at (p, t) = regime of a simultaneous change at the retarded time t - d/speed (`frontShift`, `arriveAtPoint`, `limitAtPoint`, `frontReach` in core/laws/arrive.ts).
+- Semantics: MEDIUM switches point by point (`tree.uniformAt(t, p)`); a clock domain is one clock, so TIME switches when the front reaches the domain centre (per-domain spans in `buildTree`); a LIMIT edit applies per domain at its centre. Same-source pulses still never reorder (same speed field, swept in tests).
+- Scope, as for the Epoch front: a front stands alone (one change, revert allowed; validation, ARR·FRONT and +ARR enforce it). Old links decode unchanged; a simultaneous world writes no `front` key.
+- Court: MEDIUM refuses a front faster than the ceiling of the world it spreads through (limit in force before it strikes, else the fastest signal); over-limit is judged per domain at its own time; ORDER takes the era tag at the probe (the edit strikes there late) and samples the strike/undo moments pushed back to every domain and the far corner. Forge court keep locks the front (origin fixed, speed may not fall below min(start, root); a front cannot be added or dropped as a repair).
+- UI: LAWS ARRIVE row gets ARR·FRONT (OFF → ×0.5 → ×1 → ×2 → ×4 → ×8 → OFF, origin = probe at first press) and ARR·ORIGIN (move origin to probe); +ARR hides under a front. The map draws the origin cross, the ring the new laws have reached, and a dotted ring for the undo.
+- Tests: tests/arrive-front.test.ts (12). Full run 436 in 61 files, all passing; typecheck clean; browser pass at 1000x760 and 390 px with real clicks.
+- Limits: ORDER under a front is a probe-side sampled sweep, not a proof (the era is judged at the probe, pulses cross regimes en route); a domain switches its clock at one instant even if the front crosses it; LIMIT is still audited, not enforced; straight chords only; front plus several edits is refused.
+- Next: (2) PATH·BENT-aware instruments, (3) trial editor v2 + shelf, (4) 4D arrays through hidden axes. No reorder.
 
 ## v1.60: several named arrival edits (reality-edit timeline, part 2)
 - A world carries up to FOUR arrival-side edits (TIME / MEDIUM / LIMIT), each optionally reverted, striking in time order at least 1 s apart and each undone before the next strikes. Representation (same split as v1.55 epochs, justified in one sentence: ~100 readers of `spec.arrive`): `arrive` stays the FIRST edit, `WorldSpec.arriveLater?: ArriveDef[]` holds the rest, `arrivesOf(spec)` lists all. Old links decode unchanged (tested); a one-edit world writes no new key.
@@ -8,7 +18,7 @@
 - Epoch unification, deliberately limited: epochs and arrival edits share one TIMELINE (`timelineOf`) for display only. They are not merged into one payload because flux-side laws never move an arrival, so ORDER/MEDIUM need no epoch regimes and a merged list would only add coupling. Revisit if a law ever needs both sides at one instant.
 - Tests: tests/arrive-timeline.test.ts (11): spans/limit/era naming, validation, clock continuity and drift resume, medium gate, links (old + multi + malformed), lab ops incl. cascade pruning and REVERT bounds, Court ORDER finds a reversal only inside BETA's window and names BETA, Court MEDIUM limit per era, Forge keep. Full suite 424 tests in 60 files, all passing; typecheck clean. Browser (real clicks, 1000x760 and 390, screenshot viewed): ARRIVE, +ARR, medium knob, first button removes its own edit, REVERT refusal toast, Court with two ticks on the track; no page errors. Court with 3 relays and 4 edits takes ~200 ms (cached per rev).
 - Limits: the revert of an edit needs its own scrub time inside (t, next t); an edit can only be added AFTER the last one; ORDER is still a sampled sweep; a long MEDIUM line still clips at 390 px; PATH·BENT under several edits is untested; relay/cone/feedback/zeta/TRI instruments still use straight chords.
-- Next: (2) finite-speed ARRIVE front, (3) PATH·BENT-aware instruments, (4) trial editor v2 + shelf, (5) 4D arrays through hidden axes. No reorder.
+- Next: (2) finite-speed ARRIVE front [done in v1.61], (3) PATH·BENT-aware instruments, (4) trial editor v2 + shelf, (5) 4D arrays through hidden axes. No reorder.
 
 ## v1.59: reversible ARRIVE
 - An arrival change can be undone later (`arrive.until`, ARR·REVERT knob); saved in links; Court samples all three spans. 413/413 tests.

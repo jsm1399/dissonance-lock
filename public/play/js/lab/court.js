@@ -1,5 +1,5 @@
 import { march } from "../core/strata/index.js";
-import { arriveBoundaries, arriveEra, arriveNote, arriveSpans, auditRay, balancingDims, joinJump, limitAt, retain, spreadExponent, transmit } from "../core/laws/index.js";
+import { arriveAtPoint, arriveEra, arriveNote, arriveSpans, auditRay, balancingDims, frontReach, frontShift, joinJump, limitAt, limitAtPoint, retain, spreadExponent, transmit } from "../core/laws/index.js";
 import { arrivalAt, emissionsUpTo, emitterPos, feedbackAudit, launchOf, moveSel, newLab, probeHidden } from "./lab.js";
 import { arrivesOf, epochsOf, hiddenAxes, lawsOf, regimesOf, wellIds } from "./world.js";
 export const PRINCIPLES = ["energy", "loops", "order", "medium", "info"];
@@ -116,7 +116,9 @@ function lead(s, eff, srcId) {
  */
 function eraOf(s, eff, srcId, d) {
     const heard = arrivalAt(s, eff);
-    return arriveEra(lawsOf(s.spec), arrivesOf(s.spec), launchOf(s, srcId, eff.k).launchRoot, Math.max(heard, heard + d));
+    // with a front the edit strikes at the probe LATE (distance from the origin over the front speed): the era is the probe's own
+    const edits = arriveAtPoint(arrivesOf(s.spec), [...s.probe, ...probeHidden(s)]);
+    return arriveEra(lawsOf(s.spec), edits, launchOf(s, srcId, eff.k).launchRoot, Math.max(heard, heard + d));
 }
 /** Moments that put each regime under the Court's eye: before, at and well after every strike and undo, and the middle of every finite regime. */
 function eraTimes(lab, t) {
@@ -124,10 +126,18 @@ function eraTimes(lab, t) {
     if (edits.length === 0)
         return [t];
     const out = new Set([t]);
-    for (const b of arriveBoundaries(edits)) {
-        out.add(b - 20);
-        out.add(b);
-        out.add(b + 40);
+    for (const a of edits) {
+        const reach = frontReach(a);
+        for (const b of a.until === undefined ? [a.t] : [a.t, a.until]) {
+            out.add(b - 20);
+            out.add(b);
+            out.add(b + 40);
+            if (reach > 0) {
+                out.add(b + reach / 2);
+                out.add(b + reach);
+                out.add(b + reach + 40);
+            }
+        }
     }
     for (const sp of arriveSpans(lawsOf(lab.spec), edits))
         if (sp.to !== Infinity)
@@ -181,8 +191,8 @@ function order(lab, t) {
 export function speedRange(lab, t) {
     const root = lab.spec.rootSpeed;
     let lo = root, hi = root;
-    const uni = lab.tree.uniformAt !== null && lab.tree.uniformAt(t);
     for (const d of lab.tree.domains()) {
+        const uni = lab.tree.uniformAt !== null && lab.tree.uniformAt(t, d.centerRoot);
         const v = lab.tree.laneSpeed(d, t);
         const sh = d.shear && !uni ? d.shear(Array.from({ length: lab.tree.dim }, () => 0)) : 1;
         hi = Math.max(hi, v);
@@ -201,12 +211,23 @@ export function fastestEver(lab) {
         }
     return best;
 }
+/** Every moment some domain's regime strikes or is undone: the edit times, each pushed back by a front's delay to every domain centre and to the farthest corner. */
+function edgeTimes(lab) {
+    const out = new Set();
+    for (const a of arrivesOf(lab.spec)) {
+        const shifts = a.front ? [0, frontReach(a), ...lab.tree.domains().map((d) => frontShift(a, d.centerRoot))] : [0];
+        for (const b of a.until === undefined ? [a.t] : [a.t, a.until])
+            for (const sh of shifts)
+                out.add(b + sh);
+    }
+    return [...out].sort((x, y) => x - y);
+}
 /** The times the Court samples: a 20 s grid, plus the instants just before and at an ARRIVE change. */
 function sampleTimes(lab) {
     const ts = [];
     for (let t = 0; t <= 240; t += 20)
         ts.push(t);
-    for (const b of arriveBoundaries(arrivesOf(lab.spec)))
+    for (const b of edgeTimes(lab))
         ts.push(b - 0.01, b);
     return ts.sort((x, y) => x - y);
 }
@@ -215,10 +236,10 @@ export function overLimit(lab) {
     const base = lawsOf(lab.spec), root = lab.spec.rootSpeed;
     let worst = null;
     for (const t of sampleTimes(lab)) {
-        const limit = limitAt(base, arrivesOf(lab.spec), t);
-        if (limit === undefined)
-            continue;
         for (const d of lab.tree.domains()) {
+            const limit = limitAtPoint(base, arrivesOf(lab.spec), d.centerRoot, t);
+            if (limit === undefined)
+                continue;
             const v = lab.tree.laneSpeed(d, t);
             if (v > limit * root * (1 + 1e-9) && (worst === null || v > worst.v))
                 worst = { id: d.id, v, t, limit };
@@ -232,27 +253,35 @@ function medium(lab, t) {
     const root = lab.spec.rootSpeed;
     // a medium or clock change mid-run: a pulse in flight crosses both regimes, so the speeds of both count
     if (ar)
-        for (const tt of arriveBoundaries(ars).flatMap((b) => [b - 0.01, b])) {
+        for (const tt of edgeTimes(lab).flatMap((b) => [b - 0.01, b])) {
             const q = speedRange(lab, tt);
             lo = Math.min(lo, q.lo);
             hi = Math.max(hi, q.hi);
         }
     const limit = limitAt(base, ars, lab.spec.epoch?.front ? lab.spec.epoch.t : t);
-    const note = arriveNote(ars);
-    const fr = lab.spec.epoch?.front;
+    const note = arriveNote(ars), noteF = arriveNote(ars, root);
+    const fr = lab.spec.epoch?.front, afr = ars[0]?.front;
     let frontNote = "";
+    if (afr) {
+        // an arrival change that spreads must not outrun the ceiling of the world it spreads through: the limit in force just before it strikes, else the fastest signal that world carries
+        const fast0 = fastestEver(lab), lim0 = limitAt(base, ars, ars[0].t - 0.01), ceil = lim0 !== undefined ? lim0 * root : fast0.v;
+        if (afr.speed > ceil * (1 + 1e-9)) {
+            return { id: "medium", verdict: "violated", line: `✗ ARRIVE front runs ×${(afr.speed / root).toFixed(2)} of root: faster than ${lim0 !== undefined ? `the limit ×${lim0}` : `any signal (fastest ×${(fast0.v / root).toFixed(2)})`}` };
+        }
+        frontNote = ` · ARRIVE front ×${(afr.speed / root).toFixed(2)} within the ceiling`;
+    }
     if (fr) {
         // a law change that spreads must not outrun the world's own speed ceiling: the declared LIMIT, else the fastest signal it carries
         const fast0 = fastestEver(lab), ceil = limit !== undefined ? limit * root : fast0.v;
         if (fr.speed > ceil * (1 + 1e-9)) {
             return { id: "medium", verdict: "violated", line: `✗ EPOCH front runs ×${(fr.speed / root).toFixed(2)} of root: faster than ${limit !== undefined ? `the limit ×${limit}` : `any signal (fastest ×${(fast0.v / root).toFixed(2)})`}` };
         }
-        frontNote = ` · EPOCH front ×${(fr.speed / root).toFixed(2)} within the ceiling`;
+        frontNote += ` · EPOCH front ×${(fr.speed / root).toFixed(2)} within the ceiling`;
     }
     const over = overLimit(lab);
     if (over) {
         return { id: "medium", verdict: "violated", line: ar
-                ? `✗ ${over.id} carries signals ×${(over.v / root).toFixed(2)} of root at t${Math.round(over.t)}: over the limit ×${over.limit} then${note}`
+                ? `✗ ${over.id} carries signals ×${(over.v / root).toFixed(2)} of root at t${Math.round(over.t)}: over the limit ×${over.limit} then${noteF}`
                 : `✗ ${over.id} carries signals ×${(over.v / root).toFixed(2)} of root: over the limit ×${over.limit}` };
     }
     if (hi - lo <= 1e-9 * root)

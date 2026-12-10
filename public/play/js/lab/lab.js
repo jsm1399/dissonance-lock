@@ -766,7 +766,7 @@ export function pruneArrive(spec) {
     let reg = baseRegime(lawsOf(spec));
     const kept = [];
     for (const a of list) {
-        const n = { ...(a.name === undefined ? {} : { name: a.name }), t: a.t, ...(a.until === undefined ? {} : { until: a.until }) };
+        const n = { ...(a.name === undefined ? {} : { name: a.name }), t: a.t, ...(a.until === undefined ? {} : { until: a.until }), ...(a.front === undefined ? {} : { front: a.front }) };
         if (a.time !== undefined && a.time !== reg.time)
             n.time = a.time;
         if (a.medium !== undefined && a.medium !== reg.medium)
@@ -806,6 +806,8 @@ export function addArrive(lab) {
         return "press ARRIVE first";
     if (list.length >= ARRIVE_MAX)
         return `at most ${ARRIVE_MAX} arrival changes`;
+    if (list[0].front)
+        return "a front stands alone: press ARR·FRONT until it is OFF before adding another change";
     const last = list[list.length - 1], end = last.until ?? last.t;
     const t = Math.max(ARRIVE_TMIN, Math.min(ARRIVE_TMAX, Math.round(lab.t)));
     if (t < end + ARRIVE_GAP)
@@ -849,6 +851,40 @@ export function toggleRevert(lab) {
         note = "a later change became redundant and was removed";
     rebuild(lab);
     return note;
+}
+/**
+ * ARR·FRONT: the (only) arrival change starts at the probe and spreads at ×0.5 root speed -> ×1 -> ×2 -> ×4 -> ×8 -> OFF (simultaneous again).
+ * Returns a refusal or null. A front needs a world with exactly one arrival change (a front world takes no company).
+ */
+export function cycleArriveFront(lab) {
+    const list = arrivesOf(lab.spec);
+    if (list.length === 0)
+        return "press ARRIVE first";
+    if (list.length > 1)
+        return "a front stands alone: remove the other changes first";
+    const a = lab.spec.arrive, root = lab.spec.rootSpeed;
+    if (!a.front)
+        a.front = { x: Math.round(lab.probe[0] * 10) / 10, y: Math.round(lab.probe[1] * 10) / 10, speed: root * FRONT_STEPS[0] };
+    else {
+        const i = FRONT_STEPS.findIndex((m) => Math.abs(m * root - a.front.speed) < 1e-6 * root);
+        if (i < 0)
+            a.front = { ...a.front, speed: root * FRONT_STEPS[0] };
+        else if (i + 1 >= FRONT_STEPS.length)
+            delete a.front;
+        else
+            a.front = { ...a.front, speed: root * FRONT_STEPS[i + 1] };
+    }
+    rebuild(lab);
+    return null;
+}
+/** Move the arrival front's origin to the probe (in the plane). */
+export function moveArriveFront(lab) {
+    const a = lab.spec.arrive;
+    if (!a?.front)
+        return false;
+    a.front = { ...a.front, x: Math.round(lab.probe[0] * 10) / 10, y: Math.round(lab.probe[1] * 10) / 10 };
+    rebuild(lab);
+    return true;
 }
 export const ARRIVE_KNOBS = ["time", "medium", "limit"];
 /** Cycle one knob of the change in force: TIME and MEDIUM  SAME -> flipped -> SAME; LIMIT SAME -> ×1.5 -> ×2 -> ×4 -> (OFF if a limit is declared) -> SAME. "Same" means the regime the change strikes on. A change that changes nothing is removed. */

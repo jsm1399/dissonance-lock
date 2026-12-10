@@ -1,7 +1,7 @@
 import { StrataTree } from "../core/strata/index.js";
 import { LAWFUL, cloneLaws, isLawful, parseLaws, validateLaws } from "../core/laws/index.js";
 import { postLaws, validateEpochList } from "../core/laws/index.js";
-import { arriveSpans, validateArrives } from "../core/laws/index.js";
+import { arriveAtPoint, arriveSpans, frontShift, validateArrives } from "../core/laws/index.js";
 import type { ArriveDef, EpochDef, Laws } from "../core/laws/index.js";
 export type { ArriveDef, EpochDef } from "../core/laws/index.js";
 
@@ -190,7 +190,9 @@ export function buildTree(spec: WorldSpec): StrataTree {
   }
   if (gated) {
     const uni = spans.map((sp) => ({ from: sp.from, u: sp.regime.medium === "uniform" }));
-    t.uniformAt = (tr) => { let u = uni[0].u; for (const q of uni) if (tr >= q.from) u = q.u; return u; };
+    // a front delays the medium switch by the distance from its origin: at point p the regime is that of the RETARDED time tr - d/v
+    const fr = edits.length === 1 && edits[0].front ? edits[0] : null;
+    t.uniformAt = (tr, p) => { const x = fr && p ? tr - frontShift(fr, p) : tr; let u = uni[0].u; for (const q of uni) if (x >= q.from) u = q.u; return u; };
   }
   if (timeMoves) {
     // each clock regime is a stretch of root time; in PARENT time it is [toLocalTime(parent, from), toLocalTime(parent, to)).
@@ -198,8 +200,10 @@ export function buildTree(spec: WorldSpec): StrataTree {
     // parent time) runs; within a global stretch the rate is 1 and the schedule only waits (it resumes at the rate then in force).
     for (const d of spec.domains) {
       const sched = (pt: number): number => { let r = d.rate; for (const [tm, rt] of d.changes) if (tm <= pt) r = rt; return r; };
-      for (let k = 0; k < spans.length; k++) {
-        const sp = spans[k], local = sp.regime.time === "local";
+      // a clock domain is one clock: with a front its TIME switches when the front reaches the domain's centre
+      const dSpans = edits[0]?.front ? arriveSpans(laws, arriveAtPoint(edits, t.get(d.id).centerRoot)) : spans;
+      for (let k = 0; k < dSpans.length; k++) {
+        const sp = dSpans[k], local = sp.regime.time === "local";
         const pFrom = t.toLocalTime(d.parent, sp.from), pTo = sp.to === Infinity ? Infinity : t.toLocalTime(d.parent, sp.to);
         if (k > 0) t.setRate(d.id, pFrom, local ? sched(pFrom) : 1);
         if (local) for (const [tm, rt] of d.changes) if ((k === 0 ? tm >= pFrom : tm > pFrom) && tm < pTo) t.setRate(d.id, tm, rt);
@@ -257,6 +261,7 @@ function parseArrive(raw: unknown): ArriveDef | null {
     ...(a.time === undefined ? {} : { time: a.time }),
     ...(a.medium === undefined ? {} : { medium: a.medium }),
     ...(a.limit === undefined ? {} : { limit: a.limit }),
+    ...(a.front === undefined ? {} : { front: a.front && typeof a.front === "object" ? { x: a.front.x, y: a.front.y, speed: a.front.speed } : a.front }),
   };
 }
 
@@ -374,6 +379,7 @@ const roundArrive = (a: ArriveDef): ArriveDef => ({
   ...(a.name !== undefined ? { name: a.name } : {}), t: r2(a.t),
   ...(a.until !== undefined ? { until: r2(a.until) } : {}), ...(a.time !== undefined ? { time: a.time } : {}), ...(a.medium !== undefined ? { medium: a.medium } : {}),
   ...(a.limit !== undefined ? { limit: a.limit === null ? null : r2(a.limit) } : {}),
+  ...(a.front !== undefined ? { front: { x: r2(a.front.x), y: r2(a.front.y), speed: r2(a.front.speed) } } : {}),
 });
 
 export function encodeWorld(spec: WorldSpec): string {

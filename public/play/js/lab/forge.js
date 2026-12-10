@@ -1,6 +1,6 @@
 import { TMAX, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, newLab, triangulate, zetaFix } from "./lab.js";
 import { arrivesOf, lawsOf, packJson, parseWorld, roundWorld, unpackJson } from "./world.js";
-import { arriveBoundaries, arriveTag, balancingDims, limitAt, spreadExponent } from "../core/laws/index.js";
+import { arriveTag, balancingDims, frontReach, frontShift, limitAtPoint, spreadExponent } from "../core/laws/index.js";
 import { CAUSE_PAIRS, LANE_MIN, NEAREST_TOL, ORDER_HEARD, courtCheck } from "./trials.js";
 export const GOAL_KINDS = ["damped", "marginal", "passive", "conserved", "baseline", "flat", "ordered", "causal", "court"];
 /** Goals about WHERE the probe stands: the sky is locked, only the probe may move, and the start probe travels in the link. */
@@ -30,11 +30,13 @@ function arriveKeepOf(spec) {
     const lab0 = newLab(spec), base = lawsOf(spec), ts = [];
     for (let t = 0; t <= 240; t += 20)
         ts.push(t);
-    for (const b of arriveBoundaries(list))
-        ts.push(b - 0.01, b);
-    const lanes = lab0.tree.domains().filter((d) => ts.some((t) => { const lim = limitAt(base, list, t); return lim !== undefined && lab0.tree.laneSpeed(d, t) > lim * spec.rootSpeed * (1 + 1e-9); })).map((d) => d.id);
+    for (const a of list)
+        for (const b of a.until === undefined ? [a.t] : [a.t, a.until])
+            for (const sh of a.front ? [0, frontReach(a), ...lab0.tree.domains().map((d) => frontShift(a, d.centerRoot))] : [0])
+                ts.push(b + sh - 0.01, b + sh);
+    const lanes = lab0.tree.domains().filter((d) => ts.some((t) => { const lim = limitAtPoint(base, list, d.centerRoot, t); return lim !== undefined && lab0.tree.laneSpeed(d, t) > lim * spec.rootSpeed * (1 + 1e-9); })).map((d) => d.id);
     const rnd = (x) => ({ ...x, t: Math.round(x.t * 10) / 10 });
-    return { def: rnd(a), ...(list.length > 1 ? { later: list.slice(1).map(rnd) } : {}), ...(lanes.length > 0 ? { lanes } : {}) };
+    return { def: rnd(a), ...(a.front ? { frontMin: Math.min(a.front.speed, spec.rootSpeed) } : {}), ...(list.length > 1 ? { later: list.slice(1).map(rnd) } : {}), ...(lanes.length > 0 ? { lanes } : {}) };
 }
 /** Which part of the measured arrival-side change did the player give up? Null = all kept. */
 export function arriveKeepBroken(lab, k) {
@@ -49,6 +51,16 @@ export function arriveKeepBroken(lab, k) {
             return `the arrival change happens at t ${w.t}: that time is measured`;
         if (a.until !== w.until || a.time !== w.time || a.medium !== w.medium || a.limit !== w.limit)
             return `the measured change ${arriveTag(w)} stays`;
+        if (w.front) {
+            if (!a.front)
+                return "the arrival front was measured: keep it, only its speed may change";
+            if (Math.abs(a.front.x - w.front.x) > 0.05 || Math.abs(a.front.y - w.front.y) > 0.05)
+                return `the front's origin (${w.front.x}, ${w.front.y}) was measured: keep it`;
+            if (k.frontMin !== undefined && a.front.speed < k.frontMin * (1 - 1e-9))
+                return `a front slower than ×${+(k.frontMin / lab.spec.rootSpeed).toFixed(2)} of root is no repair: it must still spread`;
+        }
+        else if (a.front)
+            return "the change was simultaneous: a front is not a repair";
     }
     if (have.length > want.length)
         return "the measured arrival-side changes are all there is: do not add another";
@@ -353,7 +365,7 @@ export function briefOf(goal, keep) {
         case "flat": return `The sky bends the echoes of ${goal.target}, so the probe array misreads it. Move the probe until TRI reads FLAT. Leave the sky alone.`;
         case "causal": return `The probe hears some relayed effects before the pulse that caused them. Move it to where every cause arrives first: 0 reversals among at least ${CAUSE_PAIRS} cause-effect pairs. Leave the sky alone.`;
         case "ordered": return `The probe hears these emitters out of order. Move it until every pulse arrives in the order it was sent: 0 inversions among at least ${ORDER_MIN_HEARD} pulses. Leave the sky alone.`;
-        case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}${keep.laws ? " The measured laws are data and stay: repair the laws that break the principles." : ""}${keep.arrive ? ` The measured arrival-side change at t ${keep.arrive.def.t} (${arriveTag(keep.arrive.def)}) stays${keep.arrive.later && keep.arrive.later.length > 0 ? `, and so ${keep.arrive.later.length === 1 ? "does" : "do"} the ${keep.arrive.later.length} later one${keep.arrive.later.length === 1 ? "" : "s"} (${keep.arrive.later.map((q) => `t ${q.t} ${arriveTag(q)}`).join(", ")})` : ""}: repair the lanes and laws around it.` : ""}${keep.epoch ? ` The measured change D${keep.epoch.dimBefore}→D${keep.epoch.dimAfter} at t ${keep.epoch.t}${keep.epoch.front ? " and its origin" : ""} stays: repair its join and laws.${keep.epoch.post ? " What was measured of the new regime stays too." : ""}${keep.epoch.later && keep.epoch.later.length > 0 ? ` So do the ${keep.epoch.later.length} later change${keep.epoch.later.length === 1 ? "" : "s"} (${keep.epoch.later.map((q) => `t ${q.t} →D${q.dimAfter}`).join(", ")}).` : ""}` : ""}`;
+        case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}${keep.laws ? " The measured laws are data and stay: repair the laws that break the principles." : ""}${keep.arrive ? ` The measured arrival-side change at t ${keep.arrive.def.t} (${arriveTag(keep.arrive.def)}) stays${keep.arrive.def.front ? ` (its front starts at (${keep.arrive.def.front.x}, ${keep.arrive.def.front.y}): that origin stays and the front must still spread)` : ""}${keep.arrive.later && keep.arrive.later.length > 0 ? `, and so ${keep.arrive.later.length === 1 ? "does" : "do"} the ${keep.arrive.later.length} later one${keep.arrive.later.length === 1 ? "" : "s"} (${keep.arrive.later.map((q) => `t ${q.t} ${arriveTag(q)}`).join(", ")})` : ""}: repair the lanes and laws around it.` : ""}${keep.epoch ? ` The measured change D${keep.epoch.dimBefore}→D${keep.epoch.dimAfter} at t ${keep.epoch.t}${keep.epoch.front ? " and its origin" : ""} stays: repair its join and laws.${keep.epoch.post ? " What was measured of the new regime stays too." : ""}${keep.epoch.later && keep.epoch.later.length > 0 ? ` So do the ${keep.epoch.later.length} later change${keep.epoch.later.length === 1 ? "" : "s"} (${keep.epoch.later.map((q) => `t ${q.t} →D${q.dimAfter}`).join(", ")}).` : ""}` : ""}`;
         default: return "";
     }
 }

@@ -4,7 +4,7 @@ import { auditLine, echoLine, lawsLine } from "./lines.js";
 import { contour, sliceWavefront, wavefront } from "../core/strata/index.js";
 import { FONT, hsl, text } from "../game/render.js";
 import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, ARRIVE_MAX, arriveTag } from "../core/laws/index.js";
-import { LAW_KEYS, SIZE, setArrive, addArrive, arriveIndex, regimeBefore, clearArrive, cycleArrive, toggleRevert, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
+import { LAW_KEYS, SIZE, setArrive, addArrive, cycleArriveFront, moveArriveFront, arriveIndex, regimeBefore, clearArrive, cycleArrive, toggleRevert, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
 import { apparentDepth } from "./bulk.js";
 import { causalCone, spacetime } from "./spacetime.js";
 import { planesOf, rangeOf, setProbeOn, sliceOf } from "./slice.js";
@@ -76,7 +76,10 @@ export function createObservatory(hooks) {
                 { id: "arrive:medium", label: `ARR·MEDIUM·${(a.medium ?? reg.medium).toUpperCase()}`, g: "laws" },
                 { id: "arrive:limit", label: `ARR·LIMIT·${lim}`, g: "laws" },
                 { id: "arrive:until", label: `ARR·REVERT·${a.until === undefined ? "NEVER" : `t${Math.round(a.until)}`}`, g: "laws" },
-                ...(list.length < ARRIVE_MAX ? [{ id: "arrive:add", label: "+ARR", g: "laws" }] : []),
+                // a front needs ONE change; with a front the change takes no company (+ARR hidden)
+                ...(list.length === 1 ? [{ id: "arrive:front", label: a.front ? `ARR·FRONT·×${+(a.front.speed / l.spec.rootSpeed).toFixed(2)}` : "ARR·FRONT", g: "laws" }] : []),
+                ...(a.front ? [{ id: "arrive:origin", label: "ARR·ORIGIN", g: "laws" }] : []),
+                ...(list.length < ARRIVE_MAX && !a.front ? [{ id: "arrive:add", label: "+ARR", g: "laws" }] : []),
             ];
         };
         const items = [
@@ -453,6 +456,22 @@ export function createObservatory(hooks) {
             wf.clear();
             return;
         }
+        if (id === "arrive:front") {
+            const why = cycleArriveFront(l);
+            if (why) {
+                say(why);
+                return;
+            }
+            const f = l.spec.arrive?.front;
+            say(f ? `ARRIVE front from (${Math.round(f.x)},${Math.round(f.y)}) at ×${+(f.speed / l.spec.rootSpeed).toFixed(2)} root: the change spreads` : "no front: the change strikes everywhere at once");
+            wf.clear();
+            return;
+        }
+        if (id === "arrive:origin") {
+            say(moveArriveFront(l) ? `ARRIVE front origin → probe (${Math.round(l.probe[0])},${Math.round(l.probe[1])})` : "press ARR·FRONT first");
+            wf.clear();
+            return;
+        }
         let note = "";
         if (id === "arrive:until") {
             const before = JSON.stringify(arrivesOf(l.spec)), why = toggleRevert(l);
@@ -467,7 +486,7 @@ export function createObservatory(hooks) {
             cycleArrive(l, id.slice(7));
         wf.clear();
         const a = arrivesOf(l.spec)[arriveIndex(l)];
-        say(a ? `ARRIVE ${a.name ? `${a.name} ` : ""}t${Math.round(a.t)}: ${arriveTag(a)}${note}` : "nothing changes any more: ARRIVE removed");
+        say(a ? `ARRIVE ${a.name ? `${a.name} ` : ""}t${Math.round(a.t)}: ${arriveTag(a, l.spec.rootSpeed)}${note}` : "nothing changes any more: ARRIVE removed");
     }
     function epochStep(l, id) {
         if (trial && inAfter() && trial.post && l.spec.epoch) {
@@ -753,6 +772,41 @@ export function createObservatory(hooks) {
                 c.setLineDash([]);
             }
             text(c, `Δ t${Math.round(l.spec.epoch.t)}`, fx, fy + 5 * s, 10, "rgba(255,200,120,0.95)", "center", "700");
+        }
+        // the arrival front: its origin, the ring the new arrival laws have reached, and (after a revert) the ring the undo has reached
+        const afr = l.spec.arrive?.front;
+        if (l.spec.arrive && afr) {
+            const a0 = l.spec.arrive, fx = X(afr.x), fy = Y(afr.y);
+            c.strokeStyle = "rgba(90,220,255,0.95)";
+            c.beginPath();
+            c.arc(fx, fy, 2 * s, 0, Math.PI * 2);
+            c.stroke();
+            c.beginPath();
+            c.moveTo(fx - 3 * s, fy);
+            c.lineTo(fx + 3 * s, fy);
+            c.moveTo(fx, fy - 3 * s);
+            c.lineTo(fx, fy + 3 * s);
+            c.stroke();
+            const ring = (age, dash) => {
+                if (age <= 0)
+                    return;
+                const rr = afr.speed * age * s;
+                c.setLineDash(dash);
+                c.beginPath();
+                c.arc(fx, fy, rr, 0, Math.PI * 2);
+                c.stroke();
+                c.setLineDash([]);
+            };
+            const strike = l.t - a0.t, undo = a0.until === undefined ? 0 : l.t - a0.until;
+            if (strike > 0) {
+                c.fillStyle = "rgba(90,220,255,0.05)";
+                c.beginPath();
+                c.arc(fx, fy, afr.speed * strike * s, 0, Math.PI * 2);
+                c.fill();
+            }
+            ring(strike, [6, 4]);
+            ring(undo, [2, 3]);
+            text(c, `Δ ARR t${Math.round(a0.t)}`, fx, fy + 5 * s, 10, "rgba(130,230,255,0.95)", "center", "700");
         }
         // wavefronts
         const used = new Set();
