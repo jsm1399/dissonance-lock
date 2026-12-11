@@ -14,6 +14,7 @@ import { BRIEFS, driftBrief } from "./lore.js";
 import { createObservatory } from "../lab/observatory.js";
 import { TRIALS } from "../lab/trials.js";
 import { decodeTrial, encodeTrial } from "../lab/forge.js";
+import { shelf } from "../lab/shelf.js";
 import type { CustomTrial } from "../lab/forge.js";
 import { decodeWorld, encodeWorld, parseWorld } from "../lab/world.js";
 import type { WorldSpec } from "../lab/world.js";
@@ -105,6 +106,16 @@ function openTrials(): void {
   sfx.unlock();
 }
 
+function openShelf(): void {
+  const all = shelf(), first = all.findIndex((e) => !save.trials.includes(e.id));
+  game = null;
+  tutor = null;
+  ui.hint = null;
+  obs.openShelf(first < 0 ? 0 : first);
+  ui.screen = "lab";
+  sfx.unlock();
+}
+
 function openDaily(): void {
   game = null;
   tutor = null;
@@ -161,6 +172,11 @@ function buildMenu(): MenuItem[] {
   add(
     { key: "O", title: "Observatory", blurb: "build strata · scrub time · probe causality · share by link", right: "sandbox" },
     () => openLab(),
+  );
+  add(
+    { key: "H", title: "Shelf", blurb: "forged in the Observatory · a law is the knob",
+      right: `${shelf().filter((e) => save.trials.includes(e.id)).length}/${shelf().length}` },
+    () => openShelf(),
   );
   return items;
 }
@@ -496,6 +512,7 @@ resize();
   screen: (p: [number, number]) => obs.toScreen(p),
   openLab,
   openTrials,
+  openShelf,
   openDaily,
   openCustom: (enc: string) => { const ct = decodeTrial(enc); if (ct) openCustom(ct); return ct !== null; },
   forge: () => obs.forge(),

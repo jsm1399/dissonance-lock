@@ -10,6 +10,7 @@ import { BRIEFS, driftBrief } from "./lore.js";
 import { createObservatory } from "../lab/observatory.js";
 import { TRIALS } from "../lab/trials.js";
 import { decodeTrial, encodeTrial } from "../lab/forge.js";
+import { shelf } from "../lab/shelf.js";
 import { decodeWorld, encodeWorld, parseWorld } from "../lab/world.js";
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
@@ -125,6 +126,15 @@ function openTrials() {
     ui.screen = "lab";
     sfx.unlock();
 }
+function openShelf() {
+    const all = shelf(), first = all.findIndex((e) => !save.trials.includes(e.id));
+    game = null;
+    tutor = null;
+    ui.hint = null;
+    obs.openShelf(first < 0 ? 0 : first);
+    ui.screen = "lab";
+    sfx.unlock();
+}
 function openDaily() {
     game = null;
     tutor = null;
@@ -159,6 +169,8 @@ function buildMenu() {
     add({ key: "U", title: "Daily Universe", blurb: `one broken universe · same for everyone · ${today}`,
         right: save.universe === today ? "solved ✓" : "—" }, () => openDaily());
     add({ key: "O", title: "Observatory", blurb: "build strata · scrub time · probe causality · share by link", right: "sandbox" }, () => openLab());
+    add({ key: "H", title: "Shelf", blurb: "forged in the Observatory · a law is the knob",
+        right: `${shelf().filter((e) => save.trials.includes(e.id)).length}/${shelf().length}` }, () => openShelf());
     return items;
 }
 const ui = {
@@ -571,6 +583,7 @@ window.__dl = {
     screen: (p) => obs.toScreen(p),
     openLab,
     openTrials,
+    openShelf,
     openDaily,
     openCustom: (enc) => { const ct = decodeTrial(enc); if (ct)
         openCustom(ct); return ct !== null; },

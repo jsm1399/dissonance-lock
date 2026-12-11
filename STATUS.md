@@ -1,4 +1,13 @@
-# STATUS — Dissonance-Lock v1.63
+# STATUS — Dissonance-Lock v1.64
+
+## v1.64: the Shelf, and the free law (a Forge trial whose knob is a law, not the probe)
+- Why first (objective 1; no reorder): until now every probe trial said "leave the sky alone, move the probe", so PATH (the newest law) could not be taught by a trial at all. A Forge trial may now leave ONE law free: `CustomTrial.free = "path"` (goals ORDERED / CAUSAL only). The sky is judged without PATH (`skyOf`), and the probe is PINNED where the author left it (`Keep.pin`), so the law is the only knob. The brief names the knob, never its setting.
+- Authoring: FREE·OFF/PATH in the FORGE group (after GOAL, SEAL). Pin the probe, break the world (PATH straight), SEAL, flip PATH, SEAL. `forge()` refuses a moved probe, a repair that changes more than PATH, and a start that already passes. Links carry `f`; a free link is re-checked on arrival: the same sky with PATH flipped must pass. Old links decode unchanged.
+- The Shelf: `src/lab/shelf.ts` builds trials with `forge()` itself at first use (no special case in the trial engine). Two entries, both teaching bent paths: **Round the Well** (Shadow of the Well, CAUSAL, probe pinned at the reversal; chords hear 3 of 3 effects first, PATH·BENT none) and **Crossed Echoes** (a third source T, ORDERED; 2 inversions on chords, 0 bent). Title menu key H (last row, so `startItem(14)` is still the Observatory); progress is stored in `save.trials` as `shelf:<id>`; Tab walks the shelf.
+- Tests: tests/shelf.test.ts (5): entries sealed and round-trip, start fails / PATH solves / probe move and sky edit refused, brief, forge refusals, bad links. Full run 458 tests in 65 files, all passing; typecheck clean. Browser pass (1000x760 and 390): H opens the shelf, P clears both entries, Tab advances, saves written, no page errors.
+- Limits: a free law is PATH only (a second free law would need its own keep rule); a shelf entry is a Forge trial, so it inherits the 40x40 Fermat grid and the 60 s scrub-time field limit; the solution is the law's other setting, so it can only ever be a flip.
+- Next: (2) 4D arrays through hidden axes (a hidden-axis trial for the shelf would follow), (3) bent-aware cones/spacetime and TRI, only if a new capability needs them. No reorder.
+
 
 ## v1.63: bent relay launch (relays hear their cause along the Fermat path)
 - Why first (objective 1, no reorder): v1.62's bent ORDER verdict still launched relays on the chord, so launch and hearing disagreed. Now, under PATH·BENT (flat worlds with at least one domain, no feedback), relay pulse k launches when the Fermat field of its CAUSE (pulse k of the source) reaches the relay: `min(chord, sampled field)`. Court ORDER, CAUSE, cones/spacetime, `emissionsUpTo` and the Forge ORDERED/CAUSAL goals all read `launchOf`, so they follow with no further change.

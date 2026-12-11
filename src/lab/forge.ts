@@ -22,13 +22,19 @@ export const isProbeGoal = (g: Goal): boolean => g.kind === "flat" || g.kind ===
 /** "ordered": the probe must hear at least this many pulses, with no inversions among them (a silent probe is not in order). */
 export const ORDER_MIN_HEARD = ORDER_HEARD;
 
+/** v1.64: a law an author may leave FREE in a probe trial. The law is then the knob: the probe is pinned and the sky is judged without it. */
+export type FreeLaw = "path";
+export const FREE_LAWS: FreeLaw[] = ["path"];
+/** probe goals a free law can serve: the ones the route of a signal changes */
+export const canFree = (g: Goal): boolean => g.kind === "ordered" || g.kind === "causal";
+
 export interface Goal { kind: GoalKind; /** emitter the audit reads (conserved, baseline) */ target?: string }
 
 /**
  * Structure the solver must not simply delete: derived from the start world, never typed by the author.
  * `sky` (probe goals only) is the whole start world: the player may move the probe, not rewrite the universe.
  */
-export interface Keep { taps: number; dim: number; sky?: string; /** court goal: the start world's measured laws stay */ laws?: LawKeep; /** court goal: the start world's law change (epoch) stays */ epoch?: EpochKeep; /** court goal: the start world's arrival-side change (ARRIVE) stays, with the lanes it makes too fast */ arrive?: ArriveKeep }
+export interface Keep { taps: number; dim: number; sky?: string; /** probe goals: one law the player may change (the sky is compared without it) and the probe is then pinned where the author left it */ free?: FreeLaw; pin?: ProbePos; /** court goal: the start world's measured laws stay */ laws?: LawKeep; /** court goal: the start world's law change (epoch) stays */ epoch?: EpochKeep; /** court goal: the start world's arrival-side change (ARRIVE) stays, with the lanes it makes too fast */ arrive?: ArriveKeep }
 
 /**
  * A law change the start world carries is a MEASUREMENT, not a knob: its time, both dimensions and (for a front) its
@@ -227,6 +233,8 @@ export interface CustomTrial {
    * solvable); the player is never shown it. Links made before v1.24 carry none and are still accepted.
    */
   witness?: ProbePos;
+  /** v1.64: a law left free (probe goals ordered/causal). The probe is pinned at `probe`; the solution is the law at its other setting. */
+  free?: FreeLaw;
 }
 
 export const MIN_TAP_GAIN = 0.25;
@@ -238,9 +246,25 @@ const GOAL_TITLE: Record<GoalKind, string> = {
 };
 export const goalTitle = (k: GoalKind): string => GOAL_TITLE[k];
 
-export const keepOf = (spec: WorldSpec, goal?: Goal): Keep => ({
+/** The sky as a probe trial compares it: the whole world, except the one law the author left free. */
+export function skyOf(spec: WorldSpec, free?: FreeLaw): string {
+  if (free !== "path" || !spec.laws) return packJson(roundWorld(spec));
+  return packJson(roundWorld({ ...spec, laws: { ...spec.laws, path: "straight" } }));
+}
+/** The same world with the free law at its other setting (the author's repair, and the check that a link can be solved). */
+export const flipPath = (spec: WorldSpec): WorldSpec => ({ ...spec, laws: { ...lawsOf(spec), path: lawsOf(spec).path === "bent" ? "straight" : "bent" } });
+const samePos = (a: ProbePos, b: ProbePos): boolean => Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01 && Math.abs((a.z ?? 0) - (b.z ?? 0)) < 0.01 && Math.abs((a.w ?? 0) - (b.w ?? 0)) < 0.01;
+/** Why a probe goal's sky is not intact (null = intact). */
+function skyBroken(lab: Lab, keep: Keep): string | null {
+  if (keep.sky === undefined) return null;
+  if (skyOf(lab.spec, keep.free) !== keep.sky) return keep.free ? "the sky was changed: only the PATH law may move" : "the sky was changed: only the probe may move";
+  if (keep.pin && !samePos(probeOf(lab), keep.pin)) return "the probe is pinned here: the law is the knob";
+  return null;
+}
+
+export const keepOf = (spec: WorldSpec, goal?: Goal, free?: FreeLaw, pin?: ProbePos): Keep => ({
   taps: spec.emitters.filter((e) => e.fb).length, dim: lawsOf(spec).dim,
-  ...(goal && isProbeGoal(goal) ? { sky: packJson(roundWorld(spec)) } : {}),
+  ...(goal && isProbeGoal(goal) ? { sky: skyOf(spec, free), ...(free ? { free, ...(pin ? { pin } : {}) } : {}) } : {}),
   ...(goal?.kind === "court" ? (() => { const laws = lawKeepOf(spec), epoch = epochKeepOf(spec), arrive = arriveKeepOf(spec); return { ...(laws ? { laws } : {}), ...(epoch ? { epoch } : {}), ...(arrive ? { arrive } : {}) }; })() : {}),
 });
 
@@ -303,19 +327,19 @@ export function checkGoal(lab: Lab, goal: Goal, keep: Keep): TrialState {
       return { ok: f.verdict === "baseline" && f.identified, status: `${f.verdict.toUpperCase()} · deviation ${(f.deviation * 100).toFixed(2)}% · need baseline (< 0.30%)` };
     }
     case "flat": {
-      if (keep.sky !== undefined && packJson(roundWorld(lab.spec)) !== keep.sky) return { ok: false, status: "the sky was changed: only the probe may move" };
+      { const sb = skyBroken(lab, keep); if (sb) return { ok: false, status: sb }; }
       const tr = goal.target ? triangulate(lab, goal.target) : null;
       if (!tr) return { ok: false, status: "array listening…" };
       return { ok: tr.verdict === "flat", status: `${tr.verdict.toUpperCase()} · misfit ${tr.fix.residual.toFixed(4)}s · need flat (≤ 0.0001s)` };
     }
     case "ordered": {
-      if (keep.sky !== undefined && packJson(roundWorld(lab.spec)) !== keep.sky) return { ok: false, status: "the sky was changed: only the probe may move" };
+      { const sb = skyBroken(lab, keep); if (sb) return { ok: false, status: sb }; }
       if (!bentSettled(lab)) return { ok: false, status: "solving bent paths…" };
       const m = metrics(lab);
       return { ok: m.heard >= ORDER_MIN_HEARD && m.inversions === 0, status: `${m.inversions} inversion${m.inversions === 1 ? "" : "s"} · heard ${m.heard} · need 0 inversions among ≥ ${ORDER_MIN_HEARD} pulses` };
     }
     case "causal": {
-      if (keep.sky !== undefined && packJson(roundWorld(lab.spec)) !== keep.sky) return { ok: false, status: "the sky was changed: only the probe may move" };
+      { const sb = skyBroken(lab, keep); if (sb) return { ok: false, status: sb }; }
       if (!bentSettled(lab)) return { ok: false, status: "solving bent paths…" };
       const c = causalOrder(lab);
       return { ok: c.pairs >= CAUSE_PAIRS && c.reversed === 0, status: `${c.reversed} of ${c.pairs} effects heard before their cause${c.reversed ? ` · worst lead ${c.worst.toFixed(1)}s` : ""} · need 0 among ≥ ${CAUSE_PAIRS}` };
@@ -344,6 +368,8 @@ function parseProbe(raw: unknown, world: WorldSpec): ProbePos | undefined | null
 const clean = (s: string): string => s.replace(/[^A-Za-z0-9 ·\-]/g, "").replace(/\s+/g, " ").trim().slice(0, NAME_MAX);
 
 export function briefOf(goal: Goal, keep: Keep): string {
+  if (keep.free === "path" && goal.kind === "causal") return "Probe pinned. Some relayed effects are heard before their cause. The sky is fixed; one law is free: PATH (P). Set it so every cause comes first.";
+  if (keep.free === "path" && goal.kind === "ordered") return "Probe pinned. These pulses are heard out of order. The sky is fixed; one law is free: PATH (P). Set it so every pulse arrives in order.";
   const taps = keep.taps === 1 ? "the tap" : `all ${keep.taps} taps`;
   switch (goal.kind) {
     case "damped": return `Make this loop die out, faster than -0.010/s. Keep ${taps}; do not delete the loop.`;
@@ -365,21 +391,23 @@ export type ForgeResult = { ok: true; trial: CustomTrial } | { ok: false; why: s
  * Seal a trial. `start` is the broken world as the author left it, `solved` the lab the author then repaired.
  * Refuses unless the goal is settable, the start FAILS it and the solved world PASSES it (the witness).
  */
-export function forge(name: string, goal: Goal, t: number, start: WorldSpec, solved: WorldSpec, startProbe?: ProbePos, solvedProbe?: ProbePos): ForgeResult {
+export function forge(name: string, goal: Goal, t: number, start: WorldSpec, solved: WorldSpec, startProbe?: ProbePos, solvedProbe?: ProbePos, free?: FreeLaw): ForgeResult {
   // judge both worlds exactly as a player will meet them: rounded for the link, default probe, the trial's scrub time
   const world = parseWorld(roundWorld(start)), fixed = parseWorld(roundWorld(solved));
   if (!world || !fixed) return { ok: false, why: "that world is not shareable" };
   const problems = goalProblems(world, goal);
   if (problems.length > 0) return { ok: false, why: problems[0] };
   const tt = Math.min(TMAX, Math.max(0, Math.round(t * 10) / 10));
-  const keep = keepOf(world, goal);
+  if (free && !canFree(goal)) return { ok: false, why: "a free law needs a probe goal: ORDERED or CAUSAL" };
   const flat = isProbeGoal(goal);
   const sp = flat ? roundProbe(startProbe ?? DEFAULT_PROBE) : undefined;
+  const keep = keepOf(world, goal, free, free ? sp : undefined);
   if (judge(world, goal, keep, tt, sp).ok) return { ok: false, why: "the start already passes: break it first" };
   const wp = flat ? roundProbe(solvedProbe ?? sp ?? DEFAULT_PROBE) : undefined;
+  if (free && sp && wp && !samePos(sp, wp)) return { ok: false, why: "the probe is pinned: leave it where it was and change the law" };
   const w = judge(fixed, goal, keep, tt, wp);
   if (!w.ok) return { ok: false, why: `not solved yet · ${w.status}` };
-  return { ok: true, trial: { v: 1, name: clean(name) || `Custom ${goalTitle(goal.kind)}`, goal: { ...goal }, t: tt, world, ...(sp && !isDefaultProbe(sp) ? { probe: sp } : {}), ...(wp ? { witness: wp } : {}) } };
+  return { ok: true, trial: { v: 1, name: clean(name) || `Custom ${goalTitle(goal.kind)}`, goal: { ...goal }, t: tt, world, ...(sp && !isDefaultProbe(sp) ? { probe: sp } : {}), ...(wp && !free ? { witness: wp } : {}), ...(free ? { free } : {}) } };
 }
 
 const roundProbe = (p: ProbePos): ProbePos => ({ x: r3(p.x), y: r3(p.y), ...(p.z ? { z: r3(p.z) } : {}), ...(p.w ? { w: r3(p.w) } : {}) });
@@ -397,11 +425,11 @@ export function judge(world: WorldSpec, goal: Goal, keep: Keep, t: number, probe
 }
 
 /** Does this world already satisfy the goal at scrub time t (a trial must start broken)? */
-export const startsSolved = (world: WorldSpec, goal: Goal, t: number, probe?: ProbePos): boolean => judge(world, goal, keepOf(world, goal), t, probe).ok;
+export const startsSolved = (world: WorldSpec, goal: Goal, t: number, probe?: ProbePos, free?: FreeLaw): boolean => judge(world, goal, keepOf(world, goal, free, free ? probe ?? DEFAULT_PROBE : undefined), t, probe).ok;
 
 /** The runnable Trial for a custom spec (same shape as the built-in ones). */
 export function asTrial(ct: CustomTrial): Trial {
-  const keep = keepOf(ct.world, ct.goal);
+  const keep = keepOf(ct.world, ct.goal, ct.free, ct.free ? ct.probe ?? DEFAULT_PROBE : undefined);
   return {
     id: "custom", name: ct.name, brief: briefOf(ct.goal, keep), t: ct.t, ...(ct.probe ? { probe: ct.probe } : {}),
     world: () => parseWorld(JSON.parse(JSON.stringify(ct.world))) as WorldSpec,
@@ -410,12 +438,12 @@ export function asTrial(ct: CustomTrial): Trial {
 }
 
 export const encodeTrial = (ct: CustomTrial): string =>
-  packJson({ v: 1, n: ct.name, g: ct.goal.kind, e: ct.goal.target, t: ct.t, w: roundWorld(ct.world), ...(ct.probe ? { p: ct.probe } : {}), ...(ct.witness ? { s: ct.witness } : {}) });
+  packJson({ v: 1, n: ct.name, g: ct.goal.kind, e: ct.goal.target, t: ct.t, w: roundWorld(ct.world), ...(ct.probe ? { p: ct.probe } : {}), ...(ct.witness ? { s: ct.witness } : {}), ...(ct.free ? { f: ct.free } : {}) });
 
 /** Strict parse of an untrusted link. Null on any problem, including a trial that is already solved on arrival. */
 export function decodeTrial(s: string): CustomTrial | null {
   try {
-    const j = unpackJson(s) as { v?: unknown; n?: unknown; g?: unknown; e?: unknown; t?: unknown; w?: unknown; p?: unknown; s?: unknown } | undefined;
+    const j = unpackJson(s) as { v?: unknown; n?: unknown; g?: unknown; e?: unknown; t?: unknown; w?: unknown; p?: unknown; s?: unknown; f?: unknown } | undefined;
     if (!j || typeof j !== "object" || j.v !== 1) return null;
     if (typeof j.g !== "string" || !GOAL_KINDS.includes(j.g as GoalKind)) return null;
     if (typeof j.t !== "number" || !Number.isFinite(j.t) || j.t < 0 || j.t > TMAX) return null;
@@ -428,10 +456,14 @@ export function decodeTrial(s: string): CustomTrial | null {
     if (probe === null || (probe !== undefined && !isProbeGoal(goal))) return null;
     const witness = parseProbe(j.s, world);
     if (witness === null || (witness !== undefined && !isProbeGoal(goal))) return null;
-    if (startsSolved(world, goal, j.t, probe)) return null;
+    if (j.f !== undefined && (j.f !== "path" || !canFree(goal))) return null;
+    const free = j.f === "path" ? "path" as const : undefined;
+    if (startsSolved(world, goal, j.t, probe, free)) return null;
+    // a free law must be a real knob: the same sky with PATH at its other setting passes, the probe where the link pins it
+    if (free && !judge(flipPath(world), goal, keepOf(world, goal, free, probe ?? DEFAULT_PROBE), j.t, probe ?? DEFAULT_PROBE).ok) return null;
     // a link that carries its solution must really be solvable: forged or damaged witnesses are refused
     if (witness && !judge(world, goal, keepOf(world, goal), j.t, witness).ok) return null;
-    return { v: 1, name: clean(typeof j.n === "string" ? j.n : "") || `Custom ${goalTitle(goal.kind)}`, goal, t: j.t, world, ...(probe ? { probe } : {}), ...(witness ? { witness } : {}) };
+    return { v: 1, name: clean(typeof j.n === "string" ? j.n : "") || `Custom ${goalTitle(goal.kind)}`, goal, t: j.t, world, ...(probe ? { probe } : {}), ...(witness ? { witness } : {}), ...(free ? { free } : {}) };
   } catch {
     return null;
   }

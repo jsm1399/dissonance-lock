@@ -1,0 +1,36 @@
+import { TRIALS } from "./trials.js";
+import { flipPath, forge } from "./forge.js";
+import { lawsOf } from "./world.js";
+const straight = (w) => ({ ...w, laws: { ...lawsOf(w), path: "straight" } });
+const RECIPES = [
+    {
+        // The Shadow of the Well, flipped: the probe cannot move, the route can. On chords the slow well hides S and the probe
+        // hears R's effects first; a signal that chooses its route goes round the well and arrives in order.
+        id: "round-well", name: "Round the Well", goal: { kind: "causal" }, t: 80, probe: { x: 86, y: 48 }, free: "path",
+        start: () => straight(TRIALS.find((t) => t.id === "shadow").world()),
+    },
+    {
+        // Two relays of one world are not the only thing a bent route fixes: a third source, heard from the far side of the well,
+        // arrives out of the order it was sent. Same knob, a different instrument (ORDERED, not CAUSAL).
+        id: "crossed-echoes", name: "Crossed Echoes", goal: { kind: "ordered" }, t: 80, probe: { x: 78, y: 78 }, free: "path",
+        start: () => {
+            const w = straight(TRIALS.find((t) => t.id === "shadow").world());
+            return { ...w, emitters: [...w.emitters, { id: "T", domain: "root", pos: [15, 85], period: 5.5, phase: 0, hue: 130 }] };
+        },
+    },
+];
+let built = null;
+/** The shelf, forged on first use. Throws if a recipe stops being sealable (the tests catch that). */
+export function shelf() {
+    if (built)
+        return built;
+    built = RECIPES.map((r) => {
+        const start = r.start();
+        const solved = r.repair ? r.repair(start) : flipPath(start);
+        const res = forge(r.name, r.goal, r.t, start, solved, r.probe, r.probe, r.free);
+        if (!res.ok)
+            throw new Error(`shelf: ${r.id} cannot be sealed: ${res.why}`);
+        return { id: `shelf:${r.id}`, trial: res.trial };
+    });
+    return built;
+}

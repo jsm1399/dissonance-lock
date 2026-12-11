@@ -17,9 +17,10 @@ import { planesOf, rangeOf, setProbeOn, sliceOf } from "./slice.js";
 import type { Plane } from "./slice.js";
 import { arrivesOf, defaultWorld, epochsOf, hiddenAxes, lawsOf, timelineOf } from "./world.js";
 import { POW_CHOICES, TRIALS, aftermathStart, coldStart, designOf, freeStart, hushedStart, longStart } from "./trials.js";
-import { GOAL_KINDS, asTrial, forge, goalProblems, goalTitle, judge, keepOf, placeProbe, probeOf } from "./forge.js";
+import { GOAL_KINDS, asTrial, canFree, forge, goalProblems, goalTitle, judge, keepOf, placeProbe, probeOf } from "./forge.js";
+import { shelf } from "./shelf.js";
 import type { ProbePos } from "./forge.js";
-import type { CustomTrial, Goal, GoalKind } from "./forge.js";
+import type { CustomTrial, FreeLaw, Goal, GoalKind } from "./forge.js";
 import { nextLaw } from "./lab.js";
 import type { PostGuess, Trial, TrialState } from "./trials.js";
 import type { WorldSpec } from "./world.js";
@@ -68,6 +69,8 @@ export interface Observatory {
   openDaily(seed: number): void;
   /** run a trial authored with the Forge (from a link) */
   openCustom(ct: CustomTrial): void;
+  /** run a trial of the built-in Shelf (Forge-made, shipped with the game) */
+  openShelf(idx: number): void;
   /** Forge authoring state (test/inspection) */
   forge(): { goal: Goal | null; sealed: boolean; last: CustomTrial | null };
   trialIdx(): number | null;
@@ -112,8 +115,10 @@ export function createObservatory(hooks: Hooks): Observatory {
   let pinSeed: number | null = null;
   /** a Forge-authored trial being played (idx -1), else null */
   let custom: Trial | null = null;
+  /** which Shelf entry the custom trial is (null = a shared link or a built-in trial) */
+  let shelfIdx: number | null = null;
   /** Trial Forge authoring: the goal, the sealed broken start, and the last sealed trial */
-  const fg: { goal: Goal | null; start: WorldSpec | null; startProbe: ProbePos | null; t: number; last: CustomTrial | null; judged: { key: string; res: TrialState } | null } = { goal: null, start: null, startProbe: null, t: 0, last: null, judged: null };
+  const fg: { free: FreeLaw | undefined; goal: Goal | null; start: WorldSpec | null; startProbe: ProbePos | null; t: number; last: CustomTrial | null; judged: { key: string; res: TrialState } | null } = { free: undefined, goal: null, start: null, startProbe: null, t: 0, last: null, judged: null };
   const cur = (): Trial => custom ?? TRIALS[trial?.idx ?? 0];
   /** the laws the toolbar shows: the player's guess in a hidden-law trial, else the world's */
   const shown = (l: Lab): Laws => trial?.guess ?? lawsOf(l.spec);
@@ -157,7 +162,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       R("view", view === "st" ? "VIEW·SPACETIME" : view === "sl" ? "VIEW·SLICE" : "VIEW·MAP"),
       ...(view === "sl" ? [R("plane", `PLANE·${planeOf(l).join("").toUpperCase()}`)] : []),
       B("bulk", l.spec.bulk ? (l.spec.bulk2 ? "BULK·4D" : "BULK·3D") : "BULK·OFF"),
-      ...(trial ? [] : [{ id: "goal", label: `GOAL·${(fg.goal?.kind ?? "off").toUpperCase()}`, g: "forge" }, { id: "seal", label: fg.start ? "SEAL·REPAIR" : "SEAL", g: "forge" }]),
+      ...(trial ? [] : [{ id: "goal", label: `GOAL·${(fg.goal?.kind ?? "off").toUpperCase()}`, g: "forge" }, { id: "seal", label: fg.start ? "SEAL·REPAIR" : "SEAL", g: "forge" }, { id: "free", label: `FREE·${fg.free ? fg.free.toUpperCase() : "OFF"}`, g: "forge" }]),
       ...LAW_KEYS.map((k, i) => ({ id: `law:${k}`, label: lawLabel(k, laws), brk: i === 0, g: "laws" })),
       { id: "lawful", label: "LAWFUL", g: "laws" },
       ...(trial && inAfter() && l.spec.epoch && trial.post ? [
@@ -229,9 +234,16 @@ export function createObservatory(hooks: Hooks): Observatory {
   const toWorld = (px: number, py: number): Vec => [(px - geo.x0) / geo.s, (py - geo.y0) / geo.s];
   const inWorld = (p: Vec) => p[0] >= 0 && p[0] <= SIZE && p[1] >= 0 && p[1] <= SIZE;
 
+  function openShelfAt(idx: number): void {
+    const all = shelf(), i = ((idx % all.length) + all.length) % all.length;
+    pinSeed = null; shelfIdx = i;
+    custom = asTrial(all[i].trial);
+    begin(custom, -1);
+  }
+
   function startTrial(idx: number, pin: number | null = null): void {
     const n = TRIALS.length, i = ((idx % n) + n) % n;
-    custom = null;
+    custom = null; shelfIdx = null;
     pinSeed = pin;
     begin(TRIALS[i], i);
   }
@@ -244,7 +256,7 @@ export function createObservatory(hooks: Hooks): Observatory {
     lastRev = -1; view = "map"; planeIdx = 0; sliceDrag = false; drag = null; scrubbing = false; loopFrom = null; toast = null; wf.clear();
     trial = { idx: i, held: 0, secs: 0, edits: 0, done: false, res: { ok: false, status: "" }, seed, hidden: t.hidden !== undefined || t.thenHidden !== undefined, guess: t.hidden ? { ...LAWFUL } : null,
       post: t.thenHidden ? (t.id === "free" ? freeStart(lawsOf(lab.spec).dim) : t.id === "long" ? longStart(lawsOf(lab.spec).dim) : t.id === "hushed" ? hushedStart(lawsOf(lab.spec).dim) : t.id === "cold" ? coldStart(lawsOf(lab.spec).dim) : aftermathStart(lawsOf(lab.spec).dim)) : null };
-    fg.goal = null; fg.start = null; fg.startProbe = null;
+    fg.goal = null; fg.start = null; fg.startProbe = null; fg.free = undefined;
   }
 
   function activate(id: string): void {
@@ -276,6 +288,7 @@ export function createObservatory(hooks: Hooks): Observatory {
     } else if (id === "court") { if (trial?.hidden) say("the court would read out the hidden laws"); else courtOpen = !courtOpen;
     } else if (id === "goal") cycleGoal(l);
     else if (id === "seal") seal(l);
+    else if (id === "free") cycleFree();
     else if (id === "bulk") {
       const h = cycleBulk(l);
       wf.clear();
@@ -322,12 +335,13 @@ export function createObservatory(hooks: Hooks): Observatory {
     const order: (GoalKind | null)[] = [null, ...GOAL_KINDS];
     const next = order[(order.indexOf(fg.goal?.kind ?? null) + 1) % order.length];
     fg.start = null; fg.judged = null;
-    if (!next) { fg.goal = null; say("forge off"); return; }
+    if (!next) { fg.goal = null; fg.free = undefined; say("forge off"); return; }
     const selE = l.sel?.kind === "emitter" ? l.spec.emitters.find((e) => e.id === l.sel?.id) : undefined;
     let target: string | undefined;
     if (next === "conserved" || next === "flat") target = (selE ?? l.spec.emitters[0])?.id;
     if (next === "baseline") target = (selE?.zeta !== undefined ? selE : l.spec.emitters.find((e) => e.zeta !== undefined))?.id;
     fg.goal = { kind: next, ...(target ? { target } : {}) };
+    if (!canFree(fg.goal)) fg.free = undefined;
     const pr = goalProblems(l.spec, fg.goal);
     say(pr.length ? `${goalTitle(next)}: ${pr[0]}` : `${goalTitle(next)}: break the world, SEAL, repair it, SEAL`);
   }
@@ -339,28 +353,36 @@ export function createObservatory(hooks: Hooks): Observatory {
     const pr = goalProblems(l.spec, g);
     if (pr.length) { say(pr[0]); return; }
     if (!fg.start) {
-      const w = judge(JSON.parse(JSON.stringify(l.spec)) as WorldSpec, g, keepOf(l.spec, g), Math.round(l.t * 10) / 10, probeOf(l));
+      const w = judge(JSON.parse(JSON.stringify(l.spec)) as WorldSpec, g, keepOf(l.spec, g, fg.free, probeOf(l)), Math.round(l.t * 10) / 10, probeOf(l));
       if (w.ok) { say("this world already passes: break it first, then SEAL"); return; }
       fg.start = JSON.parse(JSON.stringify(l.spec)) as WorldSpec; fg.startProbe = probeOf(l); fg.t = l.t; fg.judged = null;
       say("start sealed · now REPAIR the world, then SEAL again");
       return;
     }
-    const r = forge("", g, fg.t, fg.start, l.spec, fg.startProbe ?? undefined, probeOf(l));
+    const r = forge("", g, fg.t, fg.start, l.spec, fg.startProbe ?? undefined, probeOf(l), fg.free);
     if (!r.ok) { say(r.why); return; }
     fg.last = r.trial; fg.start = null; fg.judged = null;
     const url = hooks.trialLink ? hooks.trialLink(r.trial) : hooks.link(r.trial.world);
     void hooks.copy(url).then((ok) => say(ok ? "trial link copied: share it" : "copy unavailable"));
   }
 
+  /** FREE: leave one law (PATH) as the knob of a probe trial: the probe is pinned, the law is what the player turns */
+  function cycleFree(): void {
+    if (trial) return;
+    if (!fg.goal || !canFree(fg.goal)) { say("FREE needs GOAL ORDERED or CAUSAL"); return; }
+    fg.free = fg.free ? undefined : "path"; fg.start = null; fg.judged = null;
+    say(fg.free ? "PATH is free: pin the probe, SEAL the failing start, flip PATH, SEAL" : "free law off");
+  }
+
   /** live verdict for the Forge panel, judged on a neutral lab (what a player of the link would see) */
   function forgeJudge(l: Lab): TrialState {
     const g = fg.goal as Goal;
     const t = fg.start ? Math.round(fg.t * 10) / 10 : Math.round(l.t * 2) / 2;
-    const key = `${l.rev}|${t}|${g.kind}|${g.target ?? ""}|${fg.start ? 1 : 0}|${l.probe[0]},${l.probe[1]},${l.probeZ},${l.probeW}`;
+    const key = `${l.rev}|${t}|${g.kind}|${g.target ?? ""}|${fg.free ?? ""}|${fg.start ? 1 : 0}|${l.probe[0]},${l.probe[1]},${l.probeZ},${l.probeW}`;
     if (fg.judged?.key === key) return fg.judged.res;
     const pr = goalProblems(l.spec, g);
     const spec = JSON.parse(JSON.stringify(l.spec)) as WorldSpec;
-    const res: TrialState = pr.length ? { ok: false, status: pr[0] } : judge(spec, g, keepOf(fg.start ?? l.spec, g), t, probeOf(l));
+    const res: TrialState = pr.length ? { ok: false, status: pr[0] } : judge(spec, g, keepOf(fg.start ?? l.spec, g, fg.free, fg.startProbe ?? probeOf(l)), t, probeOf(l));
     fg.judged = { key, res };
     return res;
   }
@@ -884,13 +906,13 @@ export function createObservatory(hooks: Hooks): Observatory {
     // the brief wraps to at most 3 lines inside the panel and ends in an ellipsis rather than overflowing it
     const lines = wrapLines((q) => c.measureText(q).width, t.briefFor ? t.briefFor(trial.seed) : t.brief, wv - 20, 3);
     const hh = 38 + 12 * lines.length, y = y0 + SIZE * s - hh - 6;
-    const cleared = trial.done || (!custom && pinSeed === null && (hooks.cleared?.().includes(t.id) ?? false));
+    const cleared = trial.done || (!custom && pinSeed === null && (hooks.cleared?.().includes(t.id) ?? false)) || (shelfIdx !== null && (hooks.cleared?.().includes(shelf()[shelfIdx].id) ?? false));
     c.fillStyle = "rgba(3,5,9,0.88)"; c.fillRect(x, y, wv, hh);
     const col = trial.done ? "#7fdbca" : "#ffb454";
     c.strokeStyle = col; c.strokeRect(x + 0.5, y + 0.5, wv - 1, hh - 1);
-    text(c, `${custom ? "SHARED TRIAL" : `TRIAL ${trial.idx + 1}/${TRIALS.length}`} · ${t.name.toUpperCase()}${cleared ? "  ✓" : ""}`, x + 10, y + 14, 12, col, "left", "700", wv - 20);
+    text(c, `${shelfIdx !== null ? `SHELF ${shelfIdx + 1}/${shelf().length}` : custom ? "SHARED TRIAL" : `TRIAL ${trial.idx + 1}/${TRIALS.length}`} · ${t.name.toUpperCase()}${cleared ? "  ✓" : ""}`, x + 10, y + 14, 12, col, "left", "700", wv - 20);
     lines.forEach((ln, i) => text(c, ln, x + 10, y + 29 + i * 12, 10, "rgba(220,230,245,0.9)"));
-    const st = trial.done ? (custom ? "✓ CLEARED · Tab: built-in trials" : pinSeed !== null && hooks.dailyText ? "✓ CLEARED · SHARE copies the result" : "✓ CLEARED · Tab: next trial") : trial.res.status;
+    const st = trial.done ? (shelfIdx !== null ? "✓ CLEARED · Tab: next shelf trial" : custom ? "✓ CLEARED · Tab: built-in trials" : pinSeed !== null && hooks.dailyText ? "✓ CLEARED · SHARE copies the result" : "✓ CLEARED · Tab: next trial") : trial.res.status;
     text(c, st, x + 10, y + hh - 9, 10, trial.res.ok ? "#7fdbca" : "#ff7a90", "left", "700", wv - 20);
     if (!trial.done && trial.held > 0) { c.fillStyle = "#7fdbca"; c.fillRect(x, y + hh - 3, wv * Math.min(1, trial.held / HOLD), 2); }
     void now;
@@ -923,7 +945,7 @@ export function createObservatory(hooks: Hooks): Observatory {
     c.fillStyle = "rgba(3,5,9,0.88)"; c.fillRect(x, y, wv, hh);
     c.strokeStyle = "#a05aff"; c.strokeRect(x + 0.5, y + 0.5, wv - 1, hh - 1);
     const step = fg.start ? "2/2 REPAIR it, then SEAL: the link is copied" : "1/2 BREAK the world so it fails, then SEAL";
-    text(c, `FORGE · ${goalTitle(g.kind).toUpperCase()}${g.target ? ` · ${g.target}` : ""} · ${step}`, x + 10, y + 14, 10, "#c9a8ff", "left", "700");
+    text(c, `FORGE · ${goalTitle(g.kind).toUpperCase()}${g.target ? ` · ${g.target}` : ""}${fg.free ? " · FREE PATH" : ""} · ${step}`, x + 10, y + 14, 10, "#c9a8ff", "left", "700");
     text(c, `${res.ok ? "✓ passes" : "✗ fails"} · ${res.status}`, x + 10, y + 32, 10, res.ok ? "#7fdbca" : "#ff7a90", "left", "700");
   }
 
@@ -1174,7 +1196,8 @@ export function createObservatory(hooks: Hooks): Observatory {
     view: () => view,
     openTrial(idx) { startTrial(idx); },
     openDaily(seed) { startTrial(TRIALS.findIndex((t) => t.id === "designer"), seed); },
-    openCustom(ct) { custom = asTrial(ct); begin(custom, -1); },
+    openCustom(ct) { shelfIdx = null; custom = asTrial(ct); begin(custom, -1); },
+    openShelf(idx) { openShelfAt(idx); },
     forge: () => ({ goal: fg.goal, sealed: fg.start !== null, last: fg.last }),
     trialIdx: () => (trial ? trial.idx : null),
     trialState: () => (trial ? { done: trial.done, ok: trial.res.ok, status: trial.res.status, custom: custom !== null, daily: pinSeed !== null && custom === null, seed: trial.seed } : null),
@@ -1186,7 +1209,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       view = "map";
       drag = null; scrubbing = false; wf.clear();
     },
-    close() { trial = null; custom = null; lab = null; drag = null; scrubbing = false; wf.clear(); },
+    close() { trial = null; custom = null; shelfIdx = null; lab = null; drag = null; scrubbing = false; wf.clear(); },
     draw(ctx, w, h, now, dt) {
       if (!lab) return;
       if (lab.playing) {
@@ -1202,7 +1225,8 @@ export function createObservatory(hooks: Hooks): Observatory {
           trial.done = true;
           trial.edits = lab.rev;
           say(pinSeed !== null && !custom && hooks.dailyText ? "TRIAL CLEARED · SHARE copies the result" : "TRIAL CLEARED");
-          if (!custom) { if (pinSeed !== null) hooks.onDaily?.(); else hooks.onTrial?.(cur().id); }
+          if (shelfIdx !== null) hooks.onTrial?.(shelf()[shelfIdx].id);
+          else if (!custom) { if (pinSeed !== null) hooks.onDaily?.(); else hooks.onTrial?.(cur().id); }
         }
       }
       pumpFields(lab);
@@ -1249,7 +1273,7 @@ export function createObservatory(hooks: Hooks): Observatory {
           else wf.clear();
           return true;
         }
-        case "tab": if (trial) { startTrial(custom ? (shift ? -1 : 0) : trial.idx + (shift ? -1 : 1)); return true; } return false;
+        case "tab": if (trial) { if (shelfIdx !== null) openShelfAt(shelfIdx + (shift ? -1 : 1)); else startTrial(custom ? (shift ? -1 : 0) : trial.idx + (shift ? -1 : 1)); return true; } return false;
         case "a": activate("court"); return true;
         case "f": activate("goal"); return true;
         case "o": activate("seal"); return true;
