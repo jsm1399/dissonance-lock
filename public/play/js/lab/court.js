@@ -153,8 +153,9 @@ function order(lab, t) {
     if (relays.length === 0)
         return { id: "order", verdict: "holds", line: "✓ no relays: nothing to reverse" };
     // a scratch lab keeps the live probe untouched. Under PATH·BENT the probe hears through Fermat paths (the same
-    // arrivals the Observatory shows); a relay still launches when it hears its cause along the chord.
+    // arrivals the Observatory shows); a relay launches when it hears its cause along the same Fermat path.
     const s = newLab(lab.spec);
+    s.exact = true; // relays launch along the Fermat path too: every launch exact, fields solved on demand
     const bent = isBent(s);
     // under ARRIVE one snapshot would miss a regime: also judge before, at and well after the change
     const ar = arrivesOf(lab.spec).length > 0;

@@ -15,7 +15,7 @@ const at = (l: Lab, x: number, y: number): Lab => { placeProbe(l, { x, y }); ret
 const GOAL: Goal = { kind: "ordered" };
 const WITNESS: ProbePos = { x: 58, y: 41 };
 
-test("goal ordered: probe goals are flat and ordered; ordered needs 3 emitters and straight chords", () => {
+test("goal ordered: probe goals are flat and ordered; ordered needs 3 emitters", () => {
   assert.equal(isProbeGoal({ kind: "flat" }), true);
   assert.equal(isProbeGoal(GOAL), true);
   assert.equal(isProbeGoal({ kind: "damped" }), false);
@@ -24,7 +24,7 @@ test("goal ordered: probe goals are flat and ordered; ordered needs 3 emitters a
   const two = clone(w); two.emitters = two.emitters.slice(0, 2);
   assert.ok(goalProblems(two, GOAL).length > 0, "two emitters cannot be put in order");
   const bent = clone(w); bent.laws = { time: "local", medium: "strata", dim: 2, loss: 0, noise: 0, gauss: "holds", path: "bent" };
-  assert.ok(goalProblems(bent, GOAL).length > 0, "bent paths are not judged here");
+  assert.deepEqual(goalProblems(bent, GOAL), [], "bent paths are judged on solved Fermat fields (v1.63)");
   assert.ok(briefOf(GOAL, keepOf(w, GOAL)).includes("inversions"));
 });
 

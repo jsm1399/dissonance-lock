@@ -1,4 +1,4 @@
-import { TMAX, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, newLab, triangulate, zetaFix } from "./lab.js";
+import { TMAX, auditEmitter, bentSettled, causalOrder, feedbackAudit, hasFeedback, metrics, newLab, settleBent, triangulate, zetaFix } from "./lab.js";
 import { arrivesOf, lawsOf, packJson, parseWorld, roundWorld, unpackJson } from "./world.js";
 import { arriveTag, balancingDims, frontReach, frontShift, limitAtPoint, spreadExponent } from "../core/laws/index.js";
 import { CAUSE_PAIRS, LANE_MIN, NEAREST_TOL, ORDER_HEARD, courtCheck } from "./trials.js";
@@ -256,11 +256,11 @@ export function goalProblems(spec, g) {
         case "ordered":
             if (spec.emitters.length < 3)
                 return ["needs at least three emitters to put in order"];
-            return lawsOf(spec).path === "bent" ? ["order is judged on straight chords: set PATH to straight"] : [];
+            return [];
         case "causal":
             if (!spec.emitters.some((e) => e.relay))
                 return ["needs a relay (RELAY tool): a cause and its effect"];
-            return lawsOf(spec).path === "bent" ? ["causal order is judged on straight chords: set PATH to straight"] : [];
+            return [];
         case "court": return [];
         default: return ["unknown goal"];
     }
@@ -314,12 +314,16 @@ export function checkGoal(lab, goal, keep) {
         case "ordered": {
             if (keep.sky !== undefined && packJson(roundWorld(lab.spec)) !== keep.sky)
                 return { ok: false, status: "the sky was changed: only the probe may move" };
+            if (!bentSettled(lab))
+                return { ok: false, status: "solving bent paths…" };
             const m = metrics(lab);
             return { ok: m.heard >= ORDER_MIN_HEARD && m.inversions === 0, status: `${m.inversions} inversion${m.inversions === 1 ? "" : "s"} · heard ${m.heard} · need 0 inversions among ≥ ${ORDER_MIN_HEARD} pulses` };
         }
         case "causal": {
             if (keep.sky !== undefined && packJson(roundWorld(lab.spec)) !== keep.sky)
                 return { ok: false, status: "the sky was changed: only the probe may move" };
+            if (!bentSettled(lab))
+                return { ok: false, status: "solving bent paths…" };
             const c = causalOrder(lab);
             return { ok: c.pairs >= CAUSE_PAIRS && c.reversed === 0, status: `${c.reversed} of ${c.pairs} effects heard before their cause${c.reversed ? ` · worst lead ${c.worst.toFixed(1)}s` : ""} · need 0 among ≥ ${CAUSE_PAIRS}` };
         }
@@ -403,6 +407,7 @@ export function judge(world, goal, keep, t, probe) {
     l.t = t;
     if (isProbeGoal(goal) && probe)
         putProbe(l, probe);
+    settleBent(l); // a bent world is judged on its solved paths, as the Observatory shows them
     return checkGoal(l, goal, keep);
 }
 /** Does this world already satisfy the goal at scrub time t (a trial must start broken)? */

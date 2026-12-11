@@ -60,6 +60,12 @@ export interface Lab {
   pending: number;
   /** launch times per pulse ("emitter|k"), null = never happens (cut or caused by a cut); valid for the current rev */
   launches: Map<string, Launch | null>;
+  /** relay pulses whose launch was last answered on the chord because a bent cause field was still unsolved (never cached) */
+  prov: Set<string>;
+  /** bumps whenever a launch had to fall back to the chord (lets a caller tell exact from provisional) */
+  provN: number;
+  /** solve bent cause fields on demand (scratch labs: the Court): launches are always exact, never provisional */
+  exact?: boolean;
   /** feedback cascade of the current rev (null = not computed yet) */
   fb: FbCache | null;
   /** stability audit of the feedback graph, keyed by rev and scrub time */
@@ -88,7 +94,7 @@ export function newLab(spec: WorldSpec = defaultWorld()): Lab {
   }
   return {
     spec, tree: buildTree(spec), t: 0, playing: false, speedIdx: 2, probe: [50, 50], probeZ: 0, probeW: 0, sel: null, tool: "select",
-    seq, heat: null, rev: 0, arrivals: new Map(), rays: new Map(), fields: new Map(), bent: new Map(), pending: 0, launches: new Map(), fb: null, fbAudit: null, lawFit: null, lawFitAfter: null, tri: null,
+    seq, heat: null, rev: 0, arrivals: new Map(), rays: new Map(), fields: new Map(), bent: new Map(), pending: 0, launches: new Map(), prov: new Set(), provN: 0, fb: null, fbAudit: null, lawFit: null, lawFitAfter: null, tri: null,
   };
 }
 
@@ -171,6 +177,7 @@ export function rebuild(lab: Lab): void {
   lab.fields.clear();
   lab.bent.clear();
   lab.launches.clear();
+  lab.prov.clear();
   lab.fb = null;
   lab.fbAudit = null;
   lab.lawFit = null;
@@ -327,6 +334,7 @@ export function launchOf(lab: Lab, id: string, k: number, ignoreOwnCut = false):
     const hit = lab.launches.get(key);
     if (hit !== undefined) return hit;
   }
+  const p0 = lab.provN;
   const e = lab.spec.emitters.find((x) => x.id === id);
   let out: Launch | null = null;
   if (e && (ignoreOwnCut || !isCut(lab, id, k))) {
@@ -337,14 +345,59 @@ export function launchOf(lab: Lab, id: string, k: number, ignoreOwnCut = false):
       const src = lab.spec.emitters.find((x) => x.id === e.relay?.from);
       const sl = src ? launchOf(lab, src.id, k) : null;
       if (src && sl) {
-        const heardAt = march(lab.tree, { domain: src.domain, pos: emitterPos(lab, src) }, sl.launchLocal, { domain: e.domain, pos: emitterPos(lab, e) }, MARCH).rootTime;
+        const heardAt = heardAtRelay(lab, e, src, k, sl, ignoreOwnCut);
         const launchLocal = lab.tree.toLocalTime(e.domain, heardAt) + e.relay.delay;
         out = { launchLocal, launchRoot: lab.tree.toRootTime(e.domain, launchLocal) };
       }
     }
   }
-  if (!ignoreOwnCut) lab.launches.set(key, out);
+  if (!ignoreOwnCut) {
+    if (lab.provN === p0) {
+      lab.launches.set(key, out);
+      // a pulse that was handed out on the chord is now exact: everything derived from the old launch is stale
+      if (lab.prov.delete(key)) dropDerived(lab, key);
+    } else lab.prov.add(key);
+  }
   return out;
+}
+
+/** Root time at which relay `e` hears pulse k of `src`: the chord, or under PATH·BENT the Fermat field if that is faster. */
+function heardAtRelay(lab: Lab, e: EmitterDef, src: EmitterDef, k: number, sl: Launch, quiet: boolean): number {
+  const to = { domain: e.domain, pos: emitterPos(lab, e) };
+  const chord = march(lab.tree, { domain: src.domain, pos: emitterPos(lab, src) }, sl.launchLocal, to, MARCH).rootTime;
+  // feedback worlds keep straight relay launches (their cascade seeds every pulse up to TMAX); a medium with no domains has no detours
+  if (!isBent(lab) || hasFeedback(lab) || lab.tree.domains().length === 0) return chord;
+  const cause: Emission = { emitter: src.id, hue: src.hue, k, domain: src.domain, pos: emitterPos(lab, src), launchLocal: sl.launchLocal, launchRoot: sl.launchRoot };
+  const f = fieldOf(lab, cause, !!lab.exact);
+  if (!f) { if (!quiet) lab.provN++; return chord; }
+  return Math.min(chord, sampleField(f, BOX_MIN, BOX_MAX, lab.tree.toRootPos(e.domain, to.pos)));
+}
+
+/** Forget everything computed from a pulse's old (provisional) launch. */
+function dropDerived(lab: Lab, key: string): void {
+  lab.arrivals.delete(key); lab.rays.delete(key); lab.bent.delete(key); lab.fields.delete(key);
+  lab.fb = null; lab.fbAudit = null; lab.tri = null; lab.lawFit = null; lab.lawFitAfter = null;
+}
+
+/** Pulse k of an emitter as an Emission (null if it never launches). */
+export function emissionOf(lab: Lab, e: EmitterDef, k: number): Emission | null {
+  const L = launchOf(lab, e.id, k);
+  return L ? { emitter: e.id, hue: e.hue, k, domain: e.domain, pos: emitterPos(lab, e), launchLocal: L.launchLocal, launchRoot: L.launchRoot } : null;
+}
+
+/** True while a relay pulse's launch is still the chord's (a bent cause field has not been solved yet). */
+export const isProvisional = (lab: Lab, id: string, k: number): boolean => { launchOf(lab, id, k); return lab.prov.has(cutKey(id, k)); };
+
+/** The next unsolved field that stands between a provisional relay launch and its exact value (upstream first), or null. */
+function blocker(lab: Lab, id: string, k: number, depth = 0): Emission | null {
+  const e = lab.spec.emitters.find((x) => x.id === id);
+  if (!e || !e.relay || depth > lab.spec.emitters.length) return null;
+  const src = lab.spec.emitters.find((x) => x.id === e.relay?.from);
+  if (!src || !isProvisional(lab, id, k)) return null;
+  const up = blocker(lab, src.id, k, depth + 1);
+  if (up) return up;
+  const cause = emissionOf(lab, src, k);
+  return cause && !fieldOf(lab, cause) ? cause : null;
 }
 
 // ---------- schedules: a metronome or the zeta zeros ----------
@@ -643,18 +696,47 @@ export function arrivalAt(lab: Lab, em: Emission): number {
   return a !== undefined ? a : rayAt(lab, em).rootTime;
 }
 
-/** Solve missing bent fields, newest first, until the time budget is spent. Returns how many remain. */
+/**
+ * Solve missing bent fields, newest first, until the time budget is spent. Returns how many remain.
+ * A relay pulse first needs its CAUSE's field (that is what makes its launch exact), then its own.
+ */
 export function pumpFields(lab: Lab, budgetMs = 10): number {
   if (!isBent(lab)) { lab.pending = 0; return 0; }
   const want = emissionsUpTo(lab, lab.t, 6).filter((e) => lab.t - e.launchRoot < 60).sort((a, b) => b.launchRoot - a.launchRoot);
   const t0 = performance.now();
+  let built = 0; // at least one field per call, so every call makes progress however small the budget
+  const spent = () => built > 0 && performance.now() - t0 >= budgetMs;
+  const seen = new Set<string>();
   let left = 0;
-  for (const em of want) {
+  for (const w of want) {
+    const key = cutKey(w.emitter, w.k);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    for (let b = blocker(lab, w.emitter, w.k); b && !spent(); b = blocker(lab, w.emitter, w.k)) { fieldOf(lab, b, true); built++; }
+    const e = lab.spec.emitters.find((x) => x.id === w.emitter);
+    const em = e ? emissionOf(lab, e, w.k) : null;
+    if (!em) continue;
+    if (lab.prov.has(key)) { left++; continue; }
     if (fieldOf(lab, em)) continue;
-    if (performance.now() - t0 < budgetMs) fieldOf(lab, em, true); else left++;
+    if (!spent()) { fieldOf(lab, em, true); built++; } else left++;
   }
   lab.pending = left;
   return left;
+}
+
+/** True when every bent field the probe's current readings lean on is solved and every launch is exact (always true off PATH·BENT). */
+export function bentSettled(lab: Lab): boolean {
+  if (!isBent(lab)) return true;
+  for (const em of emissionsUpTo(lab, lab.t, 6)) {
+    if (lab.t - em.launchRoot >= 60) continue;
+    if (lab.prov.has(cutKey(em.emitter, em.k)) || !fieldOf(lab, em)) return false;
+  }
+  return true;
+}
+
+/** Solve everything now (fresh judging labs, tests); the interactive lab uses `pumpFields` with a small budget instead. */
+export function settleBent(lab: Lab): void {
+  for (let g = 0; g < 20 && !bentSettled(lab); g++) pumpFields(lab, 1e9);
 }
 
 /** Everything the probe has perceived by lab.t, in perceived order. */

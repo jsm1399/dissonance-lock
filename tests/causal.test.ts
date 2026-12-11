@@ -66,14 +66,14 @@ test("trial Shadow of the Well: starts reversed, the lawful side passes, the sky
   assert.equal(t.check(edited).ok, false, "editing the sky is refused");
 });
 
-test("forge causal: needs a relay and straight chords; seals, round-trips and re-checks its witness", () => {
+test("forge causal: needs a relay; seals, round-trips and re-checks its witness", () => {
   assert.equal(isProbeGoal(GOAL), true);
   const w = trial("shadow").world(), t = trial("shadow").t;
   assert.deepEqual(goalProblems(w, GOAL), []);
   const noRelay = clone(w); noRelay.emitters = noRelay.emitters.filter((e) => !e.relay);
   assert.ok(goalProblems(noRelay, GOAL).length > 0);
   const bent = clone(w); bent.laws = { time: "local", medium: "strata", dim: 2, loss: 0, noise: 0, gauss: "holds", path: "bent" };
-  assert.ok(goalProblems(bent, GOAL).length > 0);
+  assert.deepEqual(goalProblems(bent, GOAL), [], "bent paths are judged on solved Fermat fields (v1.63)");
   assert.ok(briefOf(GOAL, keepOf(w, GOAL)).includes("cause"));
   assert.equal(startsSolved(w, GOAL, t, START), false);
   assert.equal(startsSolved(w, GOAL, t, WITNESS), true);
