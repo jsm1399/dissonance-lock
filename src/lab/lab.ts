@@ -2,7 +2,7 @@ import { reach, FB_BASE, analyzeFeedback, arrivalField, countInversions, calibra
 import type { Arrival, ArrivalField, BeaconFix, LocateFix, FbAudit, FbEdge, FbNode, FbPulse, FbResult, FbSeed, StrataTree, Vec } from "../core/strata/index.js";
 import { DIM_MAX, DIM_MIN, EPOCH_GAP, EPOCH_LATER_MAX, EPOCH_TMIN, LAWFUL, auditCuts, auditEpoch, auditRegimes, frontCuts, fluxPart, LOSS_STEPS, NOISE_STEPS, NOISEPOW_STEPS, SPREAD_STEPS, LOSSPOW_STEPS, LIMIT_STEPS, auditRay, consistentLaws, fitAbsorption, fitDelay, fitNoisePow } from "../core/laws/index.js";
 import type { DelayFit, EpochAudit, EpochDef, LawGuess, Laws, SpreadFit } from "../core/laws/index.js";
-import { LIMITS, arrivesOf, buildTree, defaultWorld, epochsOf, hiddenAxes, lawsAfter, lawsOf, regimesOf, wellIds } from "./world.js";
+import { DEPTH_CAP, LIMITS, SLIDE_MAX, arrivesOf, buildTree, defaultWorld, epochsOf, hiddenAxes, lawsAfter, lawsOf, regimesOf, wellIds } from "./world.js";
 import { isLawful, ARRIVE_GAP, ARRIVE_LIMIT_STEPS, ARRIVE_MAX, ARRIVE_NAMES, ARRIVE_TMAX, ARRIVE_TMIN, applyEdit, baseRegime, regimeAt, validateArrives } from "../core/laws/index.js";
 import type { ArriveDef, ArriveRegime } from "../core/laws/index.js";
 import type { DomainDef, EmitterDef, WorldSpec } from "./world.js";
@@ -102,10 +102,41 @@ export function newLab(spec: WorldSpec = defaultWorld()): Lab {
 /** A point of the plane, lifted into the tree's dimension. */
 export const at3 = (lab: Lab, p: Vec): Vec => [p[0], p[1], ...Array.from({ length: hiddenAxes(lab.spec) }, () => 0)];
 /** Emitter site in its domain's own coordinates (3D / 4D when the world has hidden axes). */
-export const emitterPos = (lab: Lab, e: EmitterDef): Vec => {
+export const sliding = (e: EmitterDef): boolean => e.vz !== undefined || e.vw !== undefined;
+/**
+ * Where the emitter is at its own local time `tl` (default: now). A sliding source moves only along the hidden axes
+ * (domain-local length per local second), so every pulse leaves from where the source was when IT fired.
+ */
+export const emitterPos = (lab: Lab, e: EmitterDef, tl?: number): Vec => {
   const h = hiddenAxes(lab.spec);
-  return h === 0 ? e.pos : h === 1 ? [e.pos[0], e.pos[1], e.z ?? 0] : [e.pos[0], e.pos[1], e.z ?? 0, e.w ?? 0];
+  if (h === 0) return e.pos;
+  const t = sliding(e) ? tl ?? lab.tree.toLocalTime(e.domain, lab.t) : 0;
+  const z = clamp((e.z ?? 0) + (e.vz ?? 0) * t, -DEPTH_CAP, DEPTH_CAP), w = clamp((e.w ?? 0) + (e.vw ?? 0) * t, -DEPTH_CAP, DEPTH_CAP);
+  return h === 1 ? [e.pos[0], e.pos[1], z] : [e.pos[0], e.pos[1], z, w];
 };
+
+/** Step a free emitter's slide along a hidden axis by `dir` x 0.5; false if it cannot slide (flat world, relay, loop). */
+export function slide(lab: Lab, sel: Sel, axis: "z" | "w", dir: number): boolean {
+  const h = hiddenAxes(lab.spec);
+  if (sel.kind !== "emitter" || h === 0 || (axis === "w" && h < 2)) return false;
+  const e = lab.spec.emitters.find((x) => x.id === sel.id);
+  if (!e || e.relay || e.fb || lab.spec.emitters.some((o) => o.fb?.from === e.id)) return false;
+  const cur = (axis === "z" ? e.vz : e.vw) ?? 0;
+  const v = clamp(Math.round((cur + dir * 0.5) * 100) / 100, -SLIDE_MAX, SLIDE_MAX);
+  if (axis === "z") { if (v === 0) delete e.vz; else e.vz = v; } else if (v === 0) delete e.vw; else e.vw = v;
+  rebuild(lab);
+  return true;
+}
+/** Cycle a free emitter's z slide through 0, +1, +2, -1, -2 (the SLIDE button). */
+export function cycleSlide(lab: Lab, sel: Sel): number | null {
+  const e = sel.kind === "emitter" ? lab.spec.emitters.find((x) => x.id === sel.id) : undefined;
+  if (!e || hiddenAxes(lab.spec) === 0 || e.relay || e.fb || lab.spec.emitters.some((o) => o.fb?.from === e.id)) return null;
+  const steps = [0, 1, 2, -1, -2], cur = e.vz ?? 0, i = steps.indexOf(cur);
+  const next = steps[(i + 1) % steps.length];
+  if (next === 0) delete e.vz; else e.vz = next;
+  rebuild(lab);
+  return next;
+}
 /** The probe's hidden coordinates (none, z, or z and w). */
 export const probeHidden = (lab: Lab): number[] => [lab.probeZ, lab.probeW].slice(0, hiddenAxes(lab.spec));
 export const probeSite = (lab: Lab): Vec => [lab.probe[0], lab.probe[1], ...probeHidden(lab)];
@@ -364,10 +395,10 @@ export function launchOf(lab: Lab, id: string, k: number, ignoreOwnCut = false):
 /** Root time at which relay `e` hears pulse k of `src`: the chord, or under PATH·BENT the Fermat field if that is faster. */
 function heardAtRelay(lab: Lab, e: EmitterDef, src: EmitterDef, k: number, sl: Launch, quiet: boolean): number {
   const to = { domain: e.domain, pos: emitterPos(lab, e) };
-  const chord = march(lab.tree, { domain: src.domain, pos: emitterPos(lab, src) }, sl.launchLocal, to, MARCH).rootTime;
+  const chord = march(lab.tree, { domain: src.domain, pos: emitterPos(lab, src, sl.launchLocal) }, sl.launchLocal, to, MARCH).rootTime;
   // feedback worlds keep straight relay launches (their cascade seeds every pulse up to TMAX); a medium with no domains has no detours
   if (!isBent(lab) || hasFeedback(lab) || lab.tree.domains().length === 0) return chord;
-  const cause: Emission = { emitter: src.id, hue: src.hue, k, domain: src.domain, pos: emitterPos(lab, src), launchLocal: sl.launchLocal, launchRoot: sl.launchRoot };
+  const cause: Emission = { emitter: src.id, hue: src.hue, k, domain: src.domain, pos: emitterPos(lab, src, sl.launchLocal), launchLocal: sl.launchLocal, launchRoot: sl.launchRoot };
   const f = fieldOf(lab, cause, !!lab.exact);
   if (!f) { if (!quiet) lab.provN++; return chord; }
   return Math.min(chord, sampleField(f, BOX_MIN, BOX_MAX, lab.tree.toRootPos(e.domain, to.pos)));
@@ -382,7 +413,7 @@ function dropDerived(lab: Lab, key: string): void {
 /** Pulse k of an emitter as an Emission (null if it never launches). */
 export function emissionOf(lab: Lab, e: EmitterDef, k: number): Emission | null {
   const L = launchOf(lab, e.id, k);
-  return L ? { emitter: e.id, hue: e.hue, k, domain: e.domain, pos: emitterPos(lab, e), launchLocal: L.launchLocal, launchRoot: L.launchRoot } : null;
+  return L ? { emitter: e.id, hue: e.hue, k, domain: e.domain, pos: emitterPos(lab, e, L.launchLocal), launchLocal: L.launchLocal, launchRoot: L.launchRoot } : null;
 }
 
 /** True while a relay pulse's launch is still the chord's (a bent cause field has not been solved yet). */
@@ -436,7 +467,7 @@ export function emissionsUpTo(lab: Lab, tRoot: number, per: number): Emission[] 
       const L = launchOf(lab, e.id, k);
       if (!L || (e.relay && L.launchRoot > tRoot)) continue;
       n++;
-      out.push({ emitter: e.id, hue: e.hue, k, domain: e.domain, pos: emitterPos(lab, e), launchLocal: L.launchLocal, launchRoot: L.launchRoot });
+      out.push({ emitter: e.id, hue: e.hue, k, domain: e.domain, pos: emitterPos(lab, e, L.launchLocal), launchLocal: L.launchLocal, launchRoot: L.launchRoot });
     }
   }
   // feedback echoes: the newest `per` of each emitter that have launched by tRoot
@@ -450,7 +481,7 @@ export function emissionsUpTo(lab: Lab, tRoot: number, per: number): Emission[] 
         const p = list[i];
         if (p.launchRoot > tRoot) continue;
         n++;
-        out.push({ emitter: e.id, hue: e.hue, k: p.k, domain: e.domain, pos: emitterPos(lab, e), launchLocal: p.launchLocal, launchRoot: p.launchRoot, amp: p.amp, cause: p.cause });
+        out.push({ emitter: e.id, hue: e.hue, k: p.k, domain: e.domain, pos: emitterPos(lab, e, p.launchLocal), launchLocal: p.launchLocal, launchRoot: p.launchRoot, amp: p.amp, cause: p.cause });
       }
     }
   }
@@ -531,7 +562,7 @@ export const hasFeedback = (lab: Lab): boolean => lab.spec.emitters.some((e) => 
 export const isEcho = (k: number): boolean => k >= FB_BASE;
 
 function fbGraph(lab: Lab): { nodes: FbNode[]; edges: FbEdge[] } {
-  const nodes: FbNode[] = lab.spec.emitters.map((e) => ({ id: e.id, site: { domain: e.domain, pos: emitterPos(lab, e) } }));
+  const nodes: FbNode[] = lab.spec.emitters.map((e) => ({ id: e.id, site: { domain: e.domain, pos: emitterPos(lab, e, 0) } }));
   const edges: FbEdge[] = [];
   for (const e of lab.spec.emitters) if (e.fb) edges.push({ from: e.fb.from, to: e.id, delay: e.fb.delay, gain: e.fb.gain });
   return { nodes, edges };
@@ -614,7 +645,7 @@ function latestPulse(lab: Lab, e: EmitterDef): Emission | null {
   const tl = lab.tree.toLocalTime(e.domain, lab.t);
   const k = Math.max(1, pulseCount(e, tl));
   const L = launchOf(lab, e.id, k);
-  return L ? { emitter: e.id, hue: e.hue, k, domain: e.domain, pos: emitterPos(lab, e), launchLocal: L.launchLocal, launchRoot: L.launchRoot } : null;
+  return L ? { emitter: e.id, hue: e.hue, k, domain: e.domain, pos: emitterPos(lab, e, L.launchLocal), launchLocal: L.launchLocal, launchRoot: L.launchRoot } : null;
 }
 
 /** Toggle a causal intervention: pulse k of `emitterId` never happens. Returns true if it is now cut. */
@@ -773,7 +804,7 @@ export function causalOrder(lab: Lab, window = 12, margin = 0.25): CausalOrder {
     if (!eff || !src) continue;
     const L = launchOf(lab, src.id, p.emission.k);
     if (!L) continue; // the cause was cut: nothing to order
-    const cause: Emission = { emitter: src.id, hue: src.hue, k: p.emission.k, domain: src.domain, pos: emitterPos(lab, src), launchLocal: L.launchLocal, launchRoot: L.launchRoot };
+    const cause: Emission = { emitter: src.id, hue: src.hue, k: p.emission.k, domain: src.domain, pos: emitterPos(lab, src, L.launchLocal), launchLocal: L.launchLocal, launchRoot: L.launchRoot };
     const lead = arrivalAt(lab, cause) - p.arrival;
     pairs++;
     if (lead > margin) { reversed++; worst = Math.max(worst, lead); }
@@ -804,7 +835,7 @@ export function computeHeat(lab: Lab, emitterId: string, n = 40): boolean {
   const pulse = latestPulse(lab, e);
   if (!pulse) return false;
   const k = pulse.k;
-  const from = { domain: e.domain, pos: emitterPos(lab, e) }, tEmit = pulse.launchLocal;
+  const from = { domain: e.domain, pos: emitterPos(lab, e, pulse.launchLocal) }, tEmit = pulse.launchLocal;
   const field = isBent(lab)
     ? fermatField(lab.tree, from, tEmit, BOX_MIN, BOX_MAX, n)
     : arrivalField(lab.tree, from, tEmit, [0, 0], [SIZE, SIZE], n, { maxStep: 1.5 });
@@ -1138,7 +1169,7 @@ export function auditEmitter(lab: Lab, emitterId?: string): { emitter: string; a
   const em = latestPulse(lab, e);
   if (!em) return null;
   const ray = rayAt(lab, em);
-  const from = lab.tree.toRootPos(e.domain, emitterPos(lab, e));
+  const from = lab.tree.toRootPos(e.domain, emitterPos(lab, e, em.launchLocal));
   const r = dist(from, probeSite(lab));
   const to = probeSite(lab);
   const ep = lab.spec.epoch;
@@ -1199,7 +1230,7 @@ export function lawFit(lab: Lab, emitterId?: string, after = false): LawFitResul
   const slot = after ? lab.lawFitAfter : lab.lawFit;
   if (slot && slot.key === key) return slot.value;
   const laws = after ? lawsAfter(lab.spec) : lawsOf(lab.spec), wells = wellIds(lab.spec);
-  const here = emitterPos(lab, e), from = lab.tree.toRootPos(e.domain, here);
+  const here = emitterPos(lab, e, 0), from = lab.tree.toRootPos(e.domain, here);
   const samples: { r: number; intensity: number; parts: number[] }[] = [];
   const noiseS: { fidelity: number; parts: number[] }[] = [], delayS: { D: number; lag: number; per: Record<string, number> }[] = [];
   const t0 = lab.tree.toRootTime(e.domain, 0);
@@ -1259,6 +1290,12 @@ export interface TriResult {
   verdict: "flat" | "warped";
   /** bulk worlds: a second array lifted TRI_LIFT along the hidden axis removes the mirror ambiguity (signed height) */
   lift: { z: number; w?: number; errZ: number; errW?: number; residual: number } | null;
+  /**
+   * Bulk worlds: the hidden VELOCITY of the source (root length per root second, signed), from the two consecutive
+   * signed hidden fixes, against the truth. `plane` is what the unlifted array alone can say: the rate of change of the
+   * unsigned distance from the plane, which reverses sign when a source crosses it.
+   */
+  drift: { vz: number; vw?: number; errV: number; truthZ: number; truthW?: number; plane: number; planeTrue: number } | null;
 }
 
 /** The probe plus four neighbours at distance TRI_R, kept inside the world. */
@@ -1281,8 +1318,7 @@ export function triangulate(lab: Lab, emitterId?: string): TriResult | null {
   const key = `${lab.rev}|${e.id}|${lab.probe[0]}|${lab.probe[1]}|${lab.probeZ}|${lab.probeW}|${Math.round(lab.t * 2)}`;
   if (lab.tri && lab.tri.key === key) return lab.tri.value;
   const sites = triSites(lab), gp = probeHidden(lab), hid = gp.length;
-  const from = { domain: e.domain, pos: emitterPos(lab, e) };
-  const at = (g: number[]) => (em: Emission): number[] => sites.map((s) => march(lab.tree, from, em.launchLocal, { domain: "root", pos: [s[0], s[1], ...g] }, MARCH).rootTime);
+  const at = (g: number[]) => (em: Emission): number[] => sites.map((s) => march(lab.tree, { domain: e.domain, pos: emitterPos(lab, e, em.launchLocal) }, em.launchLocal, { domain: "root", pos: [s[0], s[1], ...g] }, MARCH).rootTime);
   const arrive = at(gp);
   const lifts = gp.map((_, k) => gp.map((v, j) => (j === k ? v + TRI_LIFT : v)));
   const ems = emissionsUpTo(lab, lab.t, 14).filter((m) => m.emitter === e.id && m.k < FB_BASE).sort((a, b) => b.k - a.k);
@@ -1294,25 +1330,41 @@ export function triangulate(lab: Lab, emitterId?: string): TriResult | null {
     if (ta.some((x) => x > lab.t) || tb.some((x) => x > lab.t)) continue;
     const fa = locateSource(sites, ta, lab.spec.rootSpeed), fb = locateSource(sites, tb, lab.spec.rootSpeed);
     if (!fa || !fb) continue;
-    const p = lab.tree.toRootPos(e.domain, emitterPos(lab, e));
-    const dep = Math.hypot(...gp.map((g, k) => (p[2 + k] ?? 0) - g));
+    const pOf = (m: Emission): Vec => lab.tree.toRootPos(e.domain, emitterPos(lab, e, m.launchLocal));
+    const p = pOf(a), pb = pOf(b);
+    const depOf = (q: Vec) => Math.hypot(...gp.map((g, k) => (q[2 + k] ?? 0) - g));
+    const dep = depOf(p);
     const truth = { x: p[0], y: p[1], depth: dep, t0: a.launchRoot };
     const dom = lab.tree.get(e.domain);
-    let lift: TriResult["lift"] = null;
+    let lift: TriResult["lift"] = null, drift: TriResult["drift"] = null;
     if (hid > 0) {
-      const sitesN: number[][] = sites.map((q) => [q[0], q[1], ...gp]);
-      const arr = [...ta];
-      let heardAll = true;
-      for (const g of lifts) {
-        for (const q of sites) sitesN.push([q[0], q[1], ...g]);
-        const up = at(g)(a);
-        if (up.some((x) => x > lab.t)) heardAll = false;
-        arr.push(...up);
-      }
-      const fN = heardAll ? locateND(sitesN, arr, lab.spec.rootSpeed) : null;
-      if (fN) {
-        const err = fN.pos.slice(2).map((v, k) => Math.abs(v - (p[2 + k] ?? 0)));
-        lift = { z: fN.pos[2], ...(hid > 1 ? { w: fN.pos[3] } : {}), errZ: err[0], ...(hid > 1 ? { errW: err[1] } : {}), residual: fN.residual };
+      // signed hidden fix of one firing: the plane array plus one array lifted along each hidden axis
+      const signed = (m: Emission, ts: number[], q: Vec) => {
+        const sitesN: number[][] = sites.map((r) => [r[0], r[1], ...gp]);
+        const arr = [...ts];
+        let heardAll = true;
+        for (const g of lifts) {
+          for (const r of sites) sitesN.push([r[0], r[1], ...g]);
+          const up = at(g)(m);
+          if (up.some((x) => x > lab.t)) heardAll = false;
+          arr.push(...up);
+        }
+        const fN = heardAll ? locateND(sitesN, arr, lab.spec.rootSpeed) : null;
+        if (!fN) return null;
+        const err = fN.pos.slice(2).map((v, k) => Math.abs(v - (q[2 + k] ?? 0)));
+        return { fN, err };
+      };
+      const sa = signed(a, ta, p);
+      if (sa) lift = { z: sa.fN.pos[2], ...(hid > 1 ? { w: sa.fN.pos[3] } : {}), errZ: sa.err[0], ...(hid > 1 ? { errW: sa.err[1] } : {}), residual: sa.fN.residual };
+      const sb = sa && sliding(e) ? signed(b, tb, pb) : null;
+      const dt = a.launchRoot - b.launchRoot;
+      if (sa && sb && dt > 1e-9) {
+        const v = sa.fN.pos.slice(2).map((x, k) => (x - sb.fN.pos[2 + k]) / dt);
+        const tv = [0, 1].slice(0, hid).map((k) => ((p[2 + k] ?? 0) - (pb[2 + k] ?? 0)) / dt);
+        drift = {
+          vz: v[0], ...(hid > 1 ? { vw: v[1] } : {}), truthZ: tv[0], ...(hid > 1 ? { truthW: tv[1] } : {}),
+          errV: Math.hypot(...v.map((x, k) => x - tv[k])), plane: (fa.depth - fb.depth) / dt, planeTrue: (depOf(p) - depOf(pb)) / dt,
+        };
       }
     }
     const dRoot = fa.t0 - fb.t0, dLocal = a.launchLocal - b.launchLocal;
@@ -1321,7 +1373,7 @@ export function triangulate(lab: Lab, emitterId?: string): TriResult | null {
       errPos: Math.hypot(fa.x - truth.x, fa.y - truth.y), errDepth: Math.abs(fa.depth - truth.depth), errT0: Math.abs(fa.t0 - truth.t0),
       rateEst: dRoot > 1e-9 ? dLocal / dRoot : NaN, rateTrue: lab.tree.rateToRoot(dom, (a.launchRoot + b.launchRoot) / 2),
       verdict: fa.converged && fb.converged && Math.max(fa.residual, fb.residual, lift?.residual ?? 0) <= TRI_FLAT ? "flat" : "warped",
-      lift,
+      lift, drift,
     };
   }
   lab.tri = { key, value };

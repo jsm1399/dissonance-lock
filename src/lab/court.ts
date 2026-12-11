@@ -114,7 +114,7 @@ function causeOf(s: Lab, eff: Emission, srcId: string): Emission | null {
   if (!e) return null;
   const L = launchOf(s, srcId, eff.k);
   if (!L) return null;
-  return { emitter: srcId, hue: e.hue, k: eff.k, domain: e.domain, pos: emitterPos(s, e), launchLocal: L.launchLocal, launchRoot: L.launchRoot };
+  return { emitter: srcId, hue: e.hue, k: eff.k, domain: e.domain, pos: emitterPos(s, e, L.launchLocal), launchLocal: L.launchLocal, launchRoot: L.launchRoot };
 }
 
 /** Effect lead over cause at a probe position: > 0 means the effect arrived first. Under PATH·BENT the lab's own bent arrivals are used (fields must be solved first). */

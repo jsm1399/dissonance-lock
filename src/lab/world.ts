@@ -44,6 +44,9 @@ export interface EmitterDef {
   z?: number;
   /** Position along the SECOND hidden axis (a 4-dimensional world). Only meaningful when the world is bulk2. */
   w?: number;
+  /** Slide along the hidden axes (domain-local length per local second, from the position above at local time 0). Bulk worlds, free emitters only. */
+  vz?: number;
+  vw?: number;
 }
 
 /** A suppressed pulse: emitter's k-th pulse never happens (and nothing it would have caused does). */
@@ -76,6 +79,11 @@ export interface WorldSpec {
 export const hiddenAxes = (spec: { bulk?: boolean; bulk2?: boolean }): number => (spec.bulk ? 1 : 0) + (spec.bulk && spec.bulk2 ? 1 : 0);
 
 export const lawsOf = (spec: WorldSpec): Laws => spec.laws ?? LAWFUL;
+
+/** Fastest hidden slide (domain-local length per local second); a slide may still outrun the signal, and the array will say so. */
+export const SLIDE_MAX = 3;
+/** A sliding source parks at this hidden depth (the brane edge). */
+export const DEPTH_CAP = 200;
 
 export const LIMITS = { domains: 24, emitters: 24, changes: 8, cuts: 24, fbDelay: 30, fbGain: 4, zetaMin: 0.2, zetaMax: 5 };
 
@@ -127,6 +135,11 @@ export function validate(spec: WorldSpec): string[] {
     if (!fin(e.hue)) errs.push(`emitter ${e.id}: bad hue`);
     if (e.z !== undefined && (!fin(e.z) || Math.abs(e.z) > 200 || (!spec.bulk && e.z !== 0))) errs.push(`emitter ${e.id}: bad depth`);
     if (e.w !== undefined && (!fin(e.w) || Math.abs(e.w) > 200 || (!spec.bulk2 && e.w !== 0))) errs.push(`emitter ${e.id}: bad second depth`);
+    for (const [k, v, on] of [["vz", e.vz, spec.bulk], ["vw", e.vw, spec.bulk2]] as const) {
+      if (v === undefined) continue;
+      if (!fin(v) || Math.abs(v) > SLIDE_MAX || v === 0 || !on) errs.push(`emitter ${e.id}: bad slide ${k}`);
+      else if (e.relay || e.fb || spec.emitters.some((o) => o.fb?.from === e.id)) errs.push(`emitter ${e.id}: relays and loops cannot slide`);
+    }
   }
   if (spec.bulk !== undefined && spec.bulk !== true) errs.push("bulk must be true or absent");
   if (spec.bulk2 !== undefined && spec.bulk2 !== true) errs.push("bulk2 must be true or absent");
@@ -305,6 +318,8 @@ export function parseWorld(raw: unknown): WorldSpec | null {
         id: String(e.id), domain: String(e.domain), pos: e.pos, period: e.period, phase: e.phase, hue: e.hue,
         ...(e.z === undefined ? {} : { z: e.z }),
         ...(e.w === undefined ? {} : { w: e.w }),
+        ...(e.vz === undefined ? {} : { vz: e.vz }),
+        ...(e.vw === undefined ? {} : { vw: e.vw }),
         ...(e.zeta === undefined ? {} : { zeta: e.zeta }),
         ...(e.fb === undefined ? {} : { fb: e.fb && typeof e.fb === "object" ? { from: String((e.fb as { from: unknown }).from), delay: (e.fb as { delay: number }).delay, gain: (e.fb as { gain: number }).gain } : (e.fb as never) }),
         ...(e.relay === undefined ? {} : { relay: e.relay && typeof e.relay === "object" ? { from: String((e.relay as { from: unknown }).from), delay: (e.relay as { delay: number }).delay } : (e.relay as never) }),
@@ -361,6 +376,8 @@ export function roundWorld(spec: WorldSpec): WorldSpec {
       ...e, pos: [r2(e.pos[0]), r2(e.pos[1])], period: r2(e.period), phase: r2(e.phase), hue: Math.round(e.hue),
       ...(e.relay ? { relay: { from: e.relay.from, delay: r2(e.relay.delay) } } : {}),
       ...(e.z !== undefined ? { z: r2(e.z) } : {}),
+      ...(e.vz !== undefined ? { vz: r2(e.vz) } : {}),
+      ...(e.vw !== undefined ? { vw: r2(e.vw) } : {}),
       ...(e.w !== undefined ? { w: r2(e.w) } : {}),
       ...(e.zeta !== undefined ? { zeta: r2(e.zeta) } : {}),
       ...(e.fb ? { fb: { from: e.fb.from, delay: r2(e.fb.delay), gain: r2(e.fb.gain) } } : {}),
