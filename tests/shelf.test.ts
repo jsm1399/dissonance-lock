@@ -18,9 +18,9 @@ const play = (ct: CustomTrial, edit?: (l: ReturnType<typeof newLab>) => void) =>
 
 test("shelf: every entry is sealed by the Forge, free-PATH, and survives its own link", () => {
   const all = shelf();
-  assert.equal(all.length, 2);
+  assert.equal(all.length, 3);
   assert.equal(new Set(all.map((e) => e.id)).size, all.length);
-  for (const e of all) {
+  for (const e of all.slice(0, 2)) {
     assert.equal(e.trial.free, "path");
     assert.ok(canFree(e.trial.goal));
     assert.equal(lawsOf(e.trial.world).path, "straight", "it starts on chords");
@@ -32,7 +32,7 @@ test("shelf: every entry is sealed by the Forge, free-PATH, and survives its own
 });
 
 test("shelf: start fails, flipping PATH solves it, moving the probe or touching the sky does not", () => {
-  for (const e of shelf()) {
+  for (const e of shelf().slice(0, 2)) {
     const start = play(e.trial);
     assert.equal(start.ok, false, `${e.id} start: ${start.status}`);
     const solved = play(e.trial, (l) => { cycleLaw(l, "path"); });
@@ -86,4 +86,15 @@ test("links: a free-law link that nothing can solve, or that carries a bad knob,
   assert.equal(j.ok, false);
   assert.equal(checkGoal(newLab(plain.world), { kind: "causal" }, keepOf(plain.world, { kind: "causal" })).ok, false);
   assert.equal(probeOf(newLab(plain.world)).x, 50);
+});
+
+test("outrun: ahead of the 2c source fails, behind it passes, and without the motion there is nothing to solve", () => {
+  const e = shelf()[2];
+  assert.equal(play(e.trial).ok, false);
+  const behind = play(e.trial, (l) => { moveSel(l, { kind: "probe", id: "probe" }, [54, 50]); });
+  assert.equal(behind.ok, true, behind.status);
+  const still: WorldSpec = { ...e.trial.world, emitters: e.trial.world.emitters.map(({ vx: _v, ...m }) => m) };
+  const l = newLab(still); l.t = e.trial.t; l.probe = [86, 50];
+  assert.equal(checkGoal(l, e.trial.goal, keepOf(still, e.trial.goal)).ok, true);
+  assert.ok(decodeTrial(encodeTrial(e.trial)));
 });

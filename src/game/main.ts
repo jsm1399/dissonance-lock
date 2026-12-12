@@ -174,7 +174,7 @@ function buildMenu(): MenuItem[] {
     () => openLab(),
   );
   add(
-    { key: "H", title: "Shelf", blurb: "forged in the Observatory · a law is the knob",
+    { key: "H", title: "Shelf", blurb: "forged in the Observatory · one knob each",
       right: `${shelf().filter((e) => save.trials.includes(e.id)).length}/${shelf().length}` },
     () => openShelf(),
   );

@@ -169,7 +169,7 @@ function buildMenu() {
     add({ key: "U", title: "Daily Universe", blurb: `one broken universe · same for everyone · ${today}`,
         right: save.universe === today ? "solved ✓" : "—" }, () => openDaily());
     add({ key: "O", title: "Observatory", blurb: "build strata · scrub time · probe causality · share by link", right: "sandbox" }, () => openLab());
-    add({ key: "H", title: "Shelf", blurb: "forged in the Observatory · a law is the knob",
+    add({ key: "H", title: "Shelf", blurb: "forged in the Observatory · one knob each",
         right: `${shelf().filter((e) => save.trials.includes(e.id)).length}/${shelf().length}` }, () => openShelf());
     return items;
 }

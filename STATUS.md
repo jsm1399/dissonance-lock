@@ -1,5 +1,8 @@
 # STATUS — Dissonance-Lock v1.66
 
+## v1.67
+Shelf 3, "Outrun": first trial that needs the BOOM (probe is the knob; 2c source, order survives only behind it). Next: second hidden-axis trial, or bent-aware tools when a capability needs them.
+
 ## v1.66: sources that TRAVEL through the plane (Doppler, the boom and the Mach cone)
 - Why first (objective 1 of v1.65 was only a conditional; justified reorder in one sentence): SLIDE could only move a source off the plane, so the plane itself, where every probe listens, never saw a moving source; in-plane travel is what makes arrival order depend on the source's own motion, the first law-of-motion reading in the workbench.
 - Spec: `EmitterDef.vx`, `vy` (domain-local length per local second, straight line from `pos` at local time 0). `MOVE_MAX` 12 (twice the default signal speed, so a source can outrun its own echoes); the source PARKS where its line meets the edge of its box (`moveBox`: the arena for the root, the square inscribed in the domain's disc otherwise). Flat or bulk worlds. Validation refuses zero, non-finite, combined speed above 12, relays and loop members. Links carry vx/vy; old links decode unchanged and a still world writes no key. `emitterPos` is still the single place that knows (now handles x, y, z, w); every launch-time consumer from v1.65 follows with no change.

@@ -18,6 +18,20 @@ const RECIPES = [
             return { ...w, emitters: [...w.emitters, { id: "T", domain: "root", pos: [15, 85], period: 5.5, phase: 0, hue: 130 }] };
         },
     },
+    {
+        // v1.67: the first shelf trial that needs the BOOM. M crosses at twice the signal speed: ahead of it pulses arrive
+        // in reverse, behind it they arrive stretched but in order. The probe is the knob.
+        id: "outrun", name: "Outrun", goal: { kind: "ordered" }, t: 16, probe: { x: 86, y: 50 }, solved: { x: 54, y: 50 },
+        repair: (w) => w,
+        start: () => ({
+            v: 1, rootSpeed: 6, domains: [],
+            emitters: [
+                { id: "M", domain: "root", pos: [8, 50], period: 1, phase: 0, hue: 190, vx: 12 },
+                { id: "S", domain: "root", pos: [50, 20], period: 2.5, phase: 0, hue: 40 },
+                { id: "T", domain: "root", pos: [50, 80], period: 2.5, phase: 0, hue: 130 },
+            ],
+        }),
+    },
 ];
 let built = null;
 /** The shelf, forged on first use. Throws if a recipe stops being sealable (the tests catch that). */
@@ -27,7 +41,7 @@ export function shelf() {
     built = RECIPES.map((r) => {
         const start = r.start();
         const solved = r.repair ? r.repair(start) : flipPath(start);
-        const res = forge(r.name, r.goal, r.t, start, solved, r.probe, r.probe, r.free);
+        const res = forge(r.name, r.goal, r.t, start, solved, r.probe, r.solved ?? r.probe, r.free);
         if (!res.ok)
             throw new Error(`shelf: ${r.id} cannot be sealed: ${res.why}`);
         return { id: `shelf:${r.id}`, trial: res.trial };
