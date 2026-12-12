@@ -2,7 +2,7 @@ import { reach, FB_BASE, analyzeFeedback, arrivalField, countInversions, calibra
 import type { Arrival, ArrivalField, BeaconFix, LocateFix, FbAudit, FbEdge, FbNode, FbPulse, FbResult, FbSeed, StrataTree, Vec } from "../core/strata/index.js";
 import { DIM_MAX, DIM_MIN, EPOCH_GAP, EPOCH_LATER_MAX, EPOCH_TMIN, LAWFUL, auditCuts, auditEpoch, auditRegimes, frontCuts, fluxPart, LOSS_STEPS, NOISE_STEPS, NOISEPOW_STEPS, SPREAD_STEPS, LOSSPOW_STEPS, LIMIT_STEPS, auditRay, consistentLaws, fitAbsorption, fitDelay, fitNoisePow } from "../core/laws/index.js";
 import type { DelayFit, EpochAudit, EpochDef, LawGuess, Laws, SpreadFit } from "../core/laws/index.js";
-import { DEPTH_CAP, LIMITS, SLIDE_MAX, arrivesOf, buildTree, defaultWorld, epochsOf, hiddenAxes, lawsAfter, lawsOf, regimesOf, wellIds } from "./world.js";
+import { DEPTH_CAP, LIMITS, MOVE_MAX, SLIDE_MAX, arrivesOf, buildTree, defaultWorld, epochsOf, hiddenAxes, lawsAfter, lawsOf, regimesOf, wellIds, moveBox } from "./world.js";
 import { isLawful, ARRIVE_GAP, ARRIVE_LIMIT_STEPS, ARRIVE_MAX, ARRIVE_NAMES, ARRIVE_TMAX, ARRIVE_TMIN, applyEdit, baseRegime, regimeAt, validateArrives } from "../core/laws/index.js";
 import type { ArriveDef, ArriveRegime } from "../core/laws/index.js";
 import type { DomainDef, EmitterDef, WorldSpec } from "./world.js";
@@ -107,13 +107,63 @@ export const sliding = (e: EmitterDef): boolean => e.vz !== undefined || e.vw !=
  * Where the emitter is at its own local time `tl` (default: now). A sliding source moves only along the hidden axes
  * (domain-local length per local second), so every pulse leaves from where the source was when IT fired.
  */
+export const traveling = (e: EmitterDef): boolean => e.vx !== undefined || e.vy !== undefined;
+export const moving = (e: EmitterDef): boolean => sliding(e) || traveling(e);
+/** Local seconds until a travelling source reaches the edge of its box and parks (0 if it starts outside it). */
+export function parkTime(spec: WorldSpec, e: EmitterDef): number {
+  const b = moveBox(spec, e.domain);
+  const lim = (p: number, v: number, c: number) => (v === 0 ? Infinity : v > 0 ? (c + b.h - p) / v : (p - (c - b.h)) / -v);
+  return Math.max(0, Math.min(lim(e.pos[0], e.vx ?? 0, b.cx), lim(e.pos[1], e.vy ?? 0, b.cy)));
+}
+/**
+ * Where the emitter is at its own local time `tl` (default: now). A sliding source moves along the hidden axes and a
+ * travelling one through the plane, in a straight line, until it parks at the edge of its box (domain-local length
+ * per local second), so every pulse leaves from where the source was when IT fired.
+ */
 export const emitterPos = (lab: Lab, e: EmitterDef, tl?: number): Vec => {
   const h = hiddenAxes(lab.spec);
-  if (h === 0) return e.pos;
-  const t = sliding(e) ? tl ?? lab.tree.toLocalTime(e.domain, lab.t) : 0;
+  const mv = moving(e);
+  if (!mv) return h === 0 ? e.pos : h === 1 ? [e.pos[0], e.pos[1], clamp(e.z ?? 0, -DEPTH_CAP, DEPTH_CAP)] : [e.pos[0], e.pos[1], clamp(e.z ?? 0, -DEPTH_CAP, DEPTH_CAP), clamp(e.w ?? 0, -DEPTH_CAP, DEPTH_CAP)];
+  const t = tl ?? lab.tree.toLocalTime(e.domain, lab.t);
+  let x = e.pos[0], y = e.pos[1];
+  if (traveling(e)) { const tt = Math.min(Math.max(t, 0), parkTime(lab.spec, e)); x += (e.vx ?? 0) * tt; y += (e.vy ?? 0) * tt; }
+  if (h === 0) return [x, y];
   const z = clamp((e.z ?? 0) + (e.vz ?? 0) * t, -DEPTH_CAP, DEPTH_CAP), w = clamp((e.w ?? 0) + (e.vw ?? 0) * t, -DEPTH_CAP, DEPTH_CAP);
-  return h === 1 ? [e.pos[0], e.pos[1], z] : [e.pos[0], e.pos[1], z, w];
+  return h === 1 ? [x, y, z] : [x, y, z, w];
 };
+/** A travelling source's speed in ROOT length per ROOT second at root time t (domain scale and clock rate included). */
+export function moveSpeed(lab: Lab, e: EmitterDef, t: number = lab.t): number {
+  if (!traveling(e)) return 0;
+  const d = lab.tree.get(e.domain);
+  return Math.hypot(e.vx ?? 0, e.vy ?? 0) * d.rootPerLocal * lab.tree.rateToRoot(d, t);
+}
+const canMove = (lab: Lab, e: EmitterDef | undefined): e is EmitterDef => !!e && !e.relay && !e.fb && !lab.spec.emitters.some((o) => o.fb?.from === e.id);
+/** Step a free emitter's travel along x or y by `dir` x 1 (domain-local length per second); false for relays and loops. */
+export function travel(lab: Lab, sel: Sel, axis: "x" | "y", dir: number): boolean {
+  const e = sel.kind === "emitter" ? lab.spec.emitters.find((q) => q.id === sel.id) : undefined;
+  if (!canMove(lab, e)) return false;
+  let vx = e.vx ?? 0, vy = e.vy ?? 0;
+  if (axis === "x") vx += dir; else vy += dir;
+  const m = Math.hypot(vx, vy);
+  if (m > MOVE_MAX) { vx = Math.trunc((vx / m) * MOVE_MAX * 100) / 100; vy = Math.trunc((vy / m) * MOVE_MAX * 100) / 100; } // truncate: rounding up could cross the cap
+  vx = Math.round(vx * 100) / 100; vy = Math.round(vy * 100) / 100;
+  if (vx === 0) delete e.vx; else e.vx = vx;
+  if (vy === 0) delete e.vy; else e.vy = vy;
+  rebuild(lab);
+  return true;
+}
+export const TRAVEL_STEPS: [number, number][] = [[0, 0], [3, 0], [6, 0], [12, 0], [0, -6], [-6, 0], [0, 6]];
+/** Cycle a free emitter through the travel presets (the MOVE button); null if it cannot travel. */
+export function cycleTravel(lab: Lab, sel: Sel): [number, number] | null {
+  const e = sel.kind === "emitter" ? lab.spec.emitters.find((q) => q.id === sel.id) : undefined;
+  if (!canMove(lab, e)) return null;
+  const i = TRAVEL_STEPS.findIndex(([x, y]) => x === (e.vx ?? 0) && y === (e.vy ?? 0));
+  const next = TRAVEL_STEPS[(i + 1) % TRAVEL_STEPS.length];
+  if (next[0] === 0) delete e.vx; else e.vx = next[0];
+  if (next[1] === 0) delete e.vy; else e.vy = next[1];
+  rebuild(lab);
+  return next;
+}
 
 /** Step a free emitter's slide along a hidden axis by `dir` x 0.5; false if it cannot slide (flat world, relay, loop). */
 export function slide(lab: Lab, sel: Sel, axis: "z" | "w", dir: number): boolean {
@@ -272,7 +322,11 @@ export function moveSel(lab: Lab, sel: Sel, to: Vec): void {
     const e = lab.spec.emitters.find((x) => x.id === sel.id);
     if (!e) return;
     const o = lab.tree.toLocalPos(e.domain, at3(lab, at));
-    e.pos = [o[0], o[1]];
+    if (traveling(e)) {
+      // the source is dropped where it is NOW: shift its whole line by the same amount
+      const cur = emitterPos(lab, e);
+      e.pos = [e.pos[0] + o[0] - cur[0], e.pos[1] + o[1] - cur[1]];
+    } else e.pos = [o[0], o[1]];
   } else {
     const d = lab.spec.domains.find((x) => x.id === sel.id);
     if (!d) return;
@@ -1296,6 +1350,8 @@ export interface TriResult {
    * unsigned distance from the plane, which reverses sign when a source crosses it.
    */
   drift: { vz: number; vw?: number; errV: number; truthZ: number; truthW?: number; plane: number; planeTrue: number } | null;
+  /** A source travelling through the plane: its in-plane velocity (root length per root second) from the two consecutive fixes, against the truth. */
+  track: { vx: number; vy: number; truthX: number; truthY: number; errV: number } | null;
 }
 
 /** The probe plus four neighbours at distance TRI_R, kept inside the world. */
@@ -1367,15 +1423,76 @@ export function triangulate(lab: Lab, emitterId?: string): TriResult | null {
         };
       }
     }
+    let track: TriResult["track"] = null;
+    if (traveling(e)) {
+      const dtE = fa.t0 - fb.t0, dtT = a.launchRoot - b.launchRoot;
+      if (dtE > 1e-9 && dtT > 1e-9) {
+        const v = [(fa.x - fb.x) / dtE, (fa.y - fb.y) / dtE], tv = [(p[0] - pb[0]) / dtT, (p[1] - pb[1]) / dtT];
+        track = { vx: v[0], vy: v[1], truthX: tv[0], truthY: tv[1], errV: Math.hypot(v[0] - tv[0], v[1] - tv[1]) };
+      }
+    }
     const dRoot = fa.t0 - fb.t0, dLocal = a.launchLocal - b.launchLocal;
     value = {
       emitter: e.id, sites, k: a.k, fix: fa, truth,
       errPos: Math.hypot(fa.x - truth.x, fa.y - truth.y), errDepth: Math.abs(fa.depth - truth.depth), errT0: Math.abs(fa.t0 - truth.t0),
       rateEst: dRoot > 1e-9 ? dLocal / dRoot : NaN, rateTrue: lab.tree.rateToRoot(dom, (a.launchRoot + b.launchRoot) / 2),
       verdict: fa.converged && fb.converged && Math.max(fa.residual, fb.residual, lift?.residual ?? 0) <= TRI_FLAT ? "flat" : "warped",
-      lift, drift,
+      lift, drift, track,
     };
   }
   lab.tri = { key, value };
   return value;
+}
+
+// ---------- Doppler (a source that travels) ----------
+export interface Doppler {
+  emitter: string;
+  /** the newer pulse of the pair */
+  k: number;
+  /** gap the probe hears between two consecutive pulses / gap at which they left (negative: heard in reverse order) */
+  ratio: number;
+  /** heard frequency / true frequency (1 / ratio; null when the pair is heard in reverse or at once) */
+  pitch: number | null;
+  /** a later pulse reaches the probe before an earlier one */
+  boom: boolean;
+  /** the source's speed over the local signal speed where the newer pulse left */
+  speed: number;
+  /** Mach cone half-angle in radians when the source outruns its signal */
+  mach: number | null;
+}
+
+/** What the probe hears of a travelling source: the period ratio of its two newest heard pulses, the pitch, and whether it booms. */
+export function dopplerOf(lab: Lab, emitterId?: string): Doppler | null {
+  const id = emitterId ?? (lab.sel?.kind === "emitter" ? lab.sel.id : undefined);
+  const e = lab.spec.emitters.find((x) => x.id === id);
+  if (!e || !traveling(e)) return null;
+  const ems = emissionsUpTo(lab, lab.t, 20).filter((m) => m.emitter === e.id && m.k < FB_BASE).sort((a, b) => b.k - a.k);
+  const park = parkTime(lab.spec, e);
+  // the newest heard pair that left while the source was still moving; a parked source reads x1.00 only when nothing else is heard
+  for (const parked of [false, true]) for (let i = 0; i + 1 < ems.length; i++) {
+    const a = ems[i], b = ems[i + 1];
+    if (b.k !== a.k - 1 || (!parked && a.launchLocal > park)) continue;
+    const ta = arrivalAt(lab, a), tb = arrivalAt(lab, b), dl = a.launchRoot - b.launchRoot;
+    if (ta > lab.t || tb > lab.t || dl <= 1e-9) continue;
+    const ratio = (ta - tb) / dl;
+    const c = lab.tree.speedAt(lab.tree.toRootPos(e.domain, a.pos), a.launchRoot);
+    const speed = moveSpeed(lab, e, a.launchRoot) / c;
+    return { emitter: e.id, k: a.k, ratio, pitch: ratio > 1e-6 ? 1 / ratio : null, boom: ratio < -1e-9, speed, mach: speed > 1 + 1e-9 && a.launchLocal <= park ? Math.asin(1 / speed) : null };
+  }
+  return null;
+}
+
+/** The fastest a source ever travels (root length per root second), sampled on the Court's 20 s grid while it is still moving. */
+export function fastestMover(lab: Lab): { id: string; v: number } | null {
+  let best: { id: string; v: number } | null = null;
+  for (const e of lab.spec.emitters) {
+    if (!traveling(e)) continue;
+    const park = parkTime(lab.spec, e);
+    for (let t = 0; t <= 240; t += 20) {
+      if (lab.tree.toLocalTime(e.domain, t) > park) break;
+      const v = moveSpeed(lab, e, t);
+      if (!best || v > best.v) best = { id: e.id, v };
+    }
+  }
+  return best;
 }

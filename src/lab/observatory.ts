@@ -7,7 +7,7 @@ import { FONT, hsl, text } from "../game/render.js";
 import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, ARRIVE_MAX, arriveTag } from "../core/laws/index.js";
 import type { Laws } from "../core/laws/index.js";
 import {
-  LAW_KEYS, SIZE, setArrive, addArrive, cycleArriveFront, moveArriveFront, arriveIndex, regimeBefore, clearArrive, cycleArrive, toggleRevert, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, slide, cycleSlide, sliding, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo,
+  LAW_KEYS, SIZE, setArrive, addArrive, cycleArriveFront, moveArriveFront, arriveIndex, regimeBefore, clearArrive, cycleArrive, toggleRevert, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, travel, cycleTravel, traveling, dopplerOf, moveSpeed, parkTime, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, slide, cycleSlide, sliding, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo,
   fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws,
 } from "./lab.js";
 import type { ArriveKnob, EpochKnob, LawKey, Lab, Sel, Tool } from "./lab.js";
@@ -163,6 +163,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       ...(view === "sl" ? [R("plane", `PLANE·${planeOf(l).join("").toUpperCase()}`)] : []),
       B("bulk", l.spec.bulk ? (l.spec.bulk2 ? "BULK·4D" : "BULK·3D") : "BULK·OFF"),
       ...(l.spec.bulk ? [B("slide", `SLIDE·${(() => { const q = l.sel?.kind === "emitter" ? l.spec.emitters.find((x) => x.id === l.sel?.id) : undefined; return q?.vz === undefined ? "OFF" : `${q.vz > 0 ? "+" : ""}${q.vz}`; })()}`)] : []),
+      B("move", `MOVE·${(() => { const q = l.sel?.kind === "emitter" ? l.spec.emitters.find((x) => x.id === l.sel?.id) : undefined; return q && traveling(q) ? `${q.vx ?? 0},${q.vy ?? 0}` : "OFF"; })()}`),
       ...(trial ? [] : [{ id: "goal", label: `GOAL·${(fg.goal?.kind ?? "off").toUpperCase()}`, g: "forge" }, { id: "seal", label: fg.start ? "SEAL·REPAIR" : "SEAL", g: "forge" }, { id: "free", label: `FREE·${fg.free ? fg.free.toUpperCase() : "OFF"}`, g: "forge" }]),
       ...LAW_KEYS.map((k, i) => ({ id: `law:${k}`, label: lawLabel(k, laws), brk: i === 0, g: "laws" })),
       { id: "lawful", label: "LAWFUL", g: "laws" },
@@ -294,6 +295,10 @@ export function createObservatory(hooks: Hooks): Observatory {
       const h = cycleBulk(l);
       wf.clear();
       say(h === 0 ? "bulk OFF: flat plane" : h === 1 ? "bulk 3D: a hidden axis (Z / Shift+Z), DIM 3" : "bulk 4D: a second hidden axis (I / Shift+I), DIM 4");
+    } else if (id === "move") {
+      const nv = l.sel ? cycleTravel(l, l.sel) : null;
+      if (nv === null) say("select a free emitter, then MOVE it through the plane");
+      else { wf.clear(); say(nv[0] === 0 && nv[1] === 0 ? "travel off" : `travels (${nv[0]}, ${nv[1]}) per second`); }
     } else if (id === "slide") {
       const nv = l.sel ? cycleSlide(l, l.sel) : null;
       if (nv === null) say("select a free emitter, then SLIDE it through the hidden axis");
@@ -741,6 +746,29 @@ export function createObservatory(hooks: Hooks): Observatory {
         c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + (right ? len : -len), cy); c.stroke(); c.setLineDash([]);
         text(c, `w${right ? "+" : ""}${ew.toFixed(0)}`, cx + (right ? len : -len), cy + 9, 9, hsl(e.hue, 80, 78), right ? "left" : "right");
       }
+      if (traveling(e)) {
+        const park = parkTime(l.spec, e), a0 = l.tree.toRootPos(e.domain, emitterPos(l, e, 0)), a1 = l.tree.toRootPos(e.domain, emitterPos(l, e, park));
+        c.strokeStyle = hsl(e.hue, 60, 65, 0.4); c.setLineDash([1, 3]);
+        c.beginPath(); c.moveTo(X(a0[0]), Y(a0[1])); c.lineTo(X(a1[0]), Y(a1[1])); c.stroke(); c.setLineDash([]);
+        const hx = a1[0] - a0[0], hy = a1[1] - a0[1], hl = Math.hypot(hx, hy);
+        if (hl > 1e-9 && l.tree.toLocalTime(e.domain, l.t) < park) {
+          const ux = hx / hl, uy = hy / hl, tx = cx + ux * 6 * s, ty = cy + uy * 6 * s;
+          c.strokeStyle = hsl(e.hue, 85, 75, 0.9); c.lineWidth = 1.5;
+          c.beginPath(); c.moveTo(cx, cy); c.lineTo(tx, ty);
+          c.moveTo(tx, ty); c.lineTo(tx - (ux * 0.866 - uy * 0.5) * 2 * s, ty - (uy * 0.866 + ux * 0.5) * 2 * s);
+          c.moveTo(tx, ty); c.lineTo(tx - (ux * 0.866 + uy * 0.5) * 2 * s, ty - (uy * 0.866 - ux * 0.5) * 2 * s);
+          c.stroke(); c.lineWidth = 1;
+          const cl = l.tree.speedAt(p, l.t), vr = moveSpeed(l, e);
+          if (vr > cl * (1 + 1e-9)) { // outrunning its own signal: the wavefronts pile up into a Mach cone
+            const ang = Math.asin(cl / vr);
+            c.strokeStyle = "rgba(255,180,84,0.7)";
+            for (const sg of [-1, 1]) {
+              const bx = -ux, by = -uy, th = sg * ang;
+              c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + (bx * Math.cos(th) - by * Math.sin(th)) * 40 * s, cy + (bx * Math.sin(th) + by * Math.cos(th)) * 40 * s); c.stroke();
+            }
+          }
+        }
+      }
       c.beginPath(); c.arc(cx, cy, 2.2 * s, 0, Math.PI * 2); c.fillStyle = hsl(e.hue, 80, 60, 0.16); c.fill();
       c.beginPath(); c.arc(cx, cy, 1.4 * s, 0, Math.PI * 2); c.fillStyle = hsl(e.hue, 85, 62); c.fill();
       if (e.relay) { c.strokeStyle = hsl(e.hue, 85, 70); c.strokeRect(cx - 1.9 * s, cy - 1.9 * s, 3.8 * s, 3.8 * s); }
@@ -1150,6 +1178,20 @@ export function createObservatory(hooks: Hooks): Observatory {
         text(c, "SLIDE", 14, sy, 10, "rgba(180,200,220,0.6)");
         text(c, sm, 64, sy, 11, sc, "left", "400", w - 72);
       }
+      if (se && traveling(se)) {
+        const dp = dopplerOf(l, se.id), tk = tr?.track, sg = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}`;
+        const parked = l.tree.toLocalTime(se.domain, l.t) >= parkTime(l.spec, se);
+        let mm = `${parked ? "parked at the edge" : `travels ${sg(se.vx ?? 0)},${sg(se.vy ?? 0)}/s ${(moveSpeed(l, se) / l.spec.rootSpeed).toFixed(2)}c`} · listening… needs two consecutive pulses heard here`, mc = "rgba(180,200,220,0.7)";
+        if (dp) {
+          mm = `${parked ? "parked" : `${(moveSpeed(l, se) / l.spec.rootSpeed).toFixed(2)}c`} · ` + (dp.boom ? `✗ BOOM: pulse ${dp.k} heard before ${dp.k - 1}` : `hears period ×${dp.ratio.toFixed(2)} pitch ×${dp.pitch === null ? "∞" : dp.pitch.toFixed(2)}`)
+            + (dp.mach !== null ? ` · Mach cone ${Math.round((dp.mach * 180) / Math.PI)}°` : "")
+            + (tk && tr?.verdict === "flat" ? ` · array reads v ${sg(tk.vx)},${sg(tk.vy)} (true ${sg(tk.truthX)},${sg(tk.truthY)})` : "");
+          mc = dp.boom ? "#ffb454" : "rgba(127,219,202,0.95)";
+        }
+        const my = botTop + (!l.spec.epoch && !hasFeedback(l) && !hasZeta(l) && !l.spec.emitters.some((q) => q.relay) ? 128 : 196) + (sliding(se) ? 16 : 0);
+        text(c, "MOVE", 14, my, 10, "rgba(180,200,220,0.6)");
+        text(c, mm, 64, my, 11, mc, "left", "400", w - 72);
+      }
     }
     if (l.spec.emitters.some((e) => e.relay) && !(hasFeedback(l) && hasZeta(l))) {
       const co = causalOrder(l), row = botTop + (hasFeedback(l) ? 128 : 110);
@@ -1197,7 +1239,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       else if (e) info = e.relay
         ? `${e.id} · relay of ${e.relay.from} +${e.relay.delay.toFixed(1)} (own clock) · in ${e.domain}   - = delay · K cut pulse · H heat · Del`
         : e.zeta !== undefined ? `${e.id}ζ · pulses at the zeta zeros ×${e.zeta.toFixed(2)} (own clock) · in ${e.domain}   - = scale · J metronome · K cut pulse · H heat · Del`
-        : `${e.id} · period ${e.period.toFixed(1)} (own clock) · in ${e.domain}${l.spec.bulk ? ` · slide z ${e.vz ?? 0}${l.spec.bulk2 ? ` w ${e.vw ?? 0}` : ""}` : ""}   - = period${l.spec.bulk ? " · , . slide z" : ""}${l.spec.bulk2 ? " · < > slide w" : ""} · J zeta beacon · K cut pulse · H heat · Del`;
+        : `${e.id} · period ${e.period.toFixed(1)} (own clock) · in ${e.domain}${l.spec.bulk ? ` · slide z ${e.vz ?? 0}${l.spec.bulk2 ? ` w ${e.vw ?? 0}` : ""}` : ""}   - = period${l.spec.bulk ? " · , . slide z" : ""}${l.spec.bulk2 ? " · < > slide w" : ""} · ( ) { } travel · J zeta beacon · K cut pulse · H heat · Del`;
     } else if (l.sel?.kind === "probe") info = "probe — drag it anywhere; it reads the causal timeline at that point";
     // wrap the hint line to the available width (max 2 lines, ellipsized: it must never run off the screen)
     c.font = `400 10px ${FONT}`;
@@ -1317,6 +1359,12 @@ export function createObservatory(hooks: Hooks): Observatory {
         case "]": if (l.sel) adjust(l, l.sel, "size", 1); return true;
         case "-": if (l.sel) adjust(l, l.sel, l.sel.kind === "emitter" ? "period" : "rate", l.sel.kind === "emitter" ? 1 : -1); return true;
         case "=": case "+": if (l.sel) adjust(l, l.sel, l.sel.kind === "emitter" ? "period" : "rate", l.sel.kind === "emitter" ? -1 : 1); return true;
+        case "(": case ")": case "{": case "}": {
+          if (l.sel?.kind !== "emitter") return false;
+          if (!travel(l, l.sel, k === "(" || k === ")" ? "x" : "y", k === "(" || k === "{" ? -1 : 1)) say("relays and loops stay put: move a free emitter");
+          else { wf.clear(); const e = l.spec.emitters.find((q) => q.id === l.sel?.id); say(`${l.sel.id} travels (${e?.vx ?? 0}, ${e?.vy ?? 0}) per second`); }
+          return true;
+        }
         case ",": case ".": case "<": case ">": {
           if (l.sel?.kind === "emitter") {
             const ax = k === "<" || k === ">" ? "w" : "z";

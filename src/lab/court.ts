@@ -1,6 +1,6 @@
 import { march } from "../core/strata/index.js";
 import { arriveAtPoint, arriveEra, arriveNote, arriveSpans, auditRay, balancingDims, frontReach, frontShift, joinJump, limitAt, limitAtPoint, retain, spreadExponent, transmit } from "../core/laws/index.js";
-import { arrivalAt, emissionsUpTo, emitterPos, feedbackAudit, fieldOf, isBent, launchOf, moveSel, newLab, probeHidden } from "./lab.js";
+import { arrivalAt, emissionsUpTo, emitterPos, fastestMover, feedbackAudit, fieldOf, isBent, launchOf, moveSel, newLab, probeHidden } from "./lab.js";
 import type { Emission, Lab } from "./lab.js";
 import { arrivesOf, epochsOf, hiddenAxes, lawsOf, regimesOf, wellIds } from "./world.js";
 
@@ -279,8 +279,14 @@ function medium(lab: Lab, t: number): Finding {
       ? `✗ ${over.id} carries signals ×${(over.v / root).toFixed(2)} of root at t${Math.round(over.t)}: over the limit ×${over.limit} then${noteF}`
       : `✗ ${over.id} carries signals ×${(over.v / root).toFixed(2)} of root: over the limit ×${over.limit}` };
   }
-  if (hi - lo <= 1e-9 * root) return { id: "medium", verdict: "holds", line: `✓ one signal speed: order cannot scramble${frontNote}${note}` };
-  return { id: "medium", verdict: "permits", line: `△ signals ×${(lo / root).toFixed(2)}–×${(hi / root).toFixed(2)} of root: order can scramble${limit !== undefined ? ` · limit ×${limit} respected` : ""}${frontNote}${note}` };
+  // a source that travels is held to the same ceiling as a signal: the declared LIMIT, else (as a note) the fastest signal
+  const mv = fastestMover(lab);
+  if (mv && limit !== undefined && mv.v > limit * root * (1 + 1e-9)) {
+    return { id: "medium", verdict: "violated", line: `✗ source ${mv.id} travels ×${(mv.v / root).toFixed(2)} of root: over the limit ×${limit}${note}` };
+  }
+  const moveNote = mv ? (mv.v > hi * (1 + 1e-9) ? ` · ${mv.id} outruns every signal (×${(mv.v / root).toFixed(2)}): its pulses can reach a probe ahead in reverse` : ` · ${mv.id} travels ×${(mv.v / root).toFixed(2)}`) : "";
+  if (hi - lo <= 1e-9 * root) return { id: "medium", verdict: "holds", line: `✓ one signal speed: order cannot scramble${frontNote}${note}${moveNote}` };
+  return { id: "medium", verdict: "permits", line: `△ signals ×${(lo / root).toFixed(2)}–×${(hi / root).toFixed(2)} of root: order can scramble${limit !== undefined ? ` · limit ×${limit} respected` : ""}${frontNote}${note}${moveNote}` };
 }
 
 const PROBES: [number, number][] = [[12, 12], [88, 12], [50, 50], [12, 88], [88, 88]];
