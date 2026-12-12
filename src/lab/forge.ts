@@ -431,7 +431,7 @@ export const startsSolved = (world: WorldSpec, goal: Goal, t: number, probe?: Pr
 export function asTrial(ct: CustomTrial): Trial {
   const keep = keepOf(ct.world, ct.goal, ct.free, ct.free ? ct.probe ?? DEFAULT_PROBE : undefined);
   return {
-    id: "custom", name: ct.name, brief: briefOf(ct.goal, keep), t: ct.t, ...(ct.probe ? { probe: ct.probe } : {}),
+    id: "custom", name: ct.name, brief: briefOf(ct.goal, keep), t: ct.t, probeOnly: isProbeGoal(ct.goal), ...(ct.probe ? { probe: ct.probe } : {}),
     world: () => parseWorld(JSON.parse(JSON.stringify(ct.world))) as WorldSpec,
     check: (lab) => checkGoal(lab, ct.goal, keep),
   };

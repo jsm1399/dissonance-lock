@@ -4,12 +4,12 @@ import { auditLine, echoLine, lawsLine } from "./lines.js";
 import { contour, sliceWavefront, wavefront } from "../core/strata/index.js";
 import { FONT, hsl, text } from "../game/render.js";
 import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, ARRIVE_MAX, arriveTag } from "../core/laws/index.js";
-import { LAW_KEYS, SIZE, setArrive, addArrive, cycleArriveFront, moveArriveFront, arriveIndex, regimeBefore, clearArrive, cycleArrive, toggleRevert, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, travel, cycleTravel, traveling, dopplerOf, moveSpeed, parkTime, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, slide, cycleSlide, sliding, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, orderAt, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
+import { LAW_KEYS, SIZE, setArrive, addArrive, cycleArriveFront, moveArriveFront, arriveIndex, regimeBefore, clearArrive, cycleArrive, toggleRevert, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, travel, cycleTravel, traveling, dopplerOf, moveSpeed, parkTime, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, slide, cycleSlide, sliding, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, orderAt, orderAtPos, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
 import { apparentDepth } from "./bulk.js";
 import { causalCone, spacetime } from "./spacetime.js";
 import { planesOf, rangeOf, setProbeOn, sliceOf } from "./slice.js";
 import { arrivesOf, defaultWorld, epochsOf, hiddenAxes, lawsOf, timelineOf } from "./world.js";
-import { POW_CHOICES, TRIALS, aftermathStart, coldStart, designOf, freeStart, hushedStart, longStart } from "./trials.js";
+import { judgeTrial, POW_CHOICES, TRIALS, aftermathStart, coldStart, designOf, freeStart, hushedStart, longStart } from "./trials.js";
 import { GOAL_KINDS, asTrial, canFree, forge, goalProblems, goalTitle, judge, keepOf, placeProbe, probeOf } from "./forge.js";
 import { shelf } from "./shelf.js";
 import { nextLaw } from "./lab.js";
@@ -54,6 +54,27 @@ export function createObservatory(hooks) {
     let custom = null;
     /** which Shelf entry the custom trial is (null = a shared link or a built-in trial) */
     let shelfIdx = null;
+    const OM = 24;
+    let omap = false, omKey = "", omNext = 0;
+    const om = [];
+    /** ORDER map (sandbox): where in the plane a probe hears events in order right now. Filled a few ms per frame. */
+    function drawOrderMap(c, l) {
+        if (!omap || trial || isBent(l))
+            return;
+        const key = `${l.rev}|${Math.floor(l.t)}`, cell = SIZE / OM, t0 = performance.now();
+        if (key !== omKey) {
+            omKey = key;
+            omNext = 0;
+        }
+        for (; omNext < OM * OM && performance.now() - t0 < 8; omNext++)
+            om[omNext] = orderAtPos(l, [(omNext % OM + 0.5) * cell, (Math.floor(omNext / OM) + 0.5) * cell]);
+        om.forEach((v, i) => {
+            if (!v)
+                return;
+            c.fillStyle = v === 1 ? "rgba(127,219,202,0.22)" : "rgba(255,80,100,0.22)";
+            c.fillRect(geo.x0 + (i % OM) * cell * geo.s, geo.y0 + Math.floor(i / OM) * cell * geo.s, cell * geo.s + 0.5, cell * geo.s + 0.5);
+        });
+    }
     /** Trial Forge authoring: the goal, the sealed broken start, and the last sealed trial */
     const fg = { free: undefined, goal: null, start: null, startProbe: null, t: 0, last: null, judged: null };
     const cur = () => custom ?? TRIALS[trial?.idx ?? 0];
@@ -91,6 +112,7 @@ export function createObservatory(hooks) {
             R("play", l.playing ? "PAUSE" : "PLAY"),
             R("speed", `×${SPEEDS[l.speedIdx]}`),
             R("heat", l.heat ? "HEAT ✓" : "HEAT"),
+            R("omap", omap ? "OMAP ✓" : "OMAP"),
             R("zeta", "ZETA"), B("cut", "CUT"), B("uncut", l.spec.cuts?.length ? `UNCUT·${l.spec.cuts.length}` : "UNCUT"),
             ...(trial?.hidden ? [] : [R("court", courtOpen ? "COURT ✓" : "COURT")]),
             R("link", "LINK"), ...(trial?.done && pinSeed !== null && !custom && hooks.dailyText ? [R("share", "SHARE")] : []), R("reset", "RESET"), R("menu", "MENU"),
@@ -231,6 +253,12 @@ export function createObservatory(hooks) {
         }
         else if (id === "speed")
             l.speedIdx = (l.speedIdx + 1) % SPEEDS.length;
+        else if (id === "omap") {
+            if (!trial) {
+                omap = !omap;
+                say(omap ? "ORDER MAP: teal = in order, red = inverted" : "ORDER MAP off");
+            }
+        }
         else if (id === "heat") {
             if (l.heat)
                 l.heat = null;
@@ -1475,7 +1503,7 @@ export function createObservatory(hooks) {
         for (const b of btns) {
             const isLaw = b.id.startsWith("law:");
             const bent = isLaw && !lawIsDefault(b.id.slice(4), shown(l));
-            const on = b.id === `grp:${tbGroup}` || (b.id === "bulk" && !!l.spec.bulk) || (b.id === l.tool) || (b.id === "heat" && !!l.heat) || (b.id === "play" && l.playing);
+            const on = b.id === `grp:${tbGroup}` || (b.id === "bulk" && !!l.spec.bulk) || (b.id === l.tool) || (b.id === "heat" && !!l.heat) || (b.id === "omap" && omap) || (b.id === "play" && l.playing);
             const col = bent ? "#ffb454" : "#7fdbca";
             c.fillStyle = bent ? "rgba(255,180,84,0.16)" : on ? "rgba(127,219,202,0.22)" : "rgba(255,255,255,0.05)";
             c.fillRect(b.x, b.y, b.w, b.h);
@@ -1771,7 +1799,7 @@ export function createObservatory(hooks) {
                     hooks.onChange(lab.spec);
             }
             if (trial) {
-                trial.res = cur().check(lab, { guess: trial.guess, seed: trial.seed, post: trial.post });
+                trial.res = judgeTrial(cur(), lab, { guess: trial.guess, seed: trial.seed, post: trial.post });
                 if (!trial.done)
                     trial.secs += dt;
                 trial.held = trial.res.ok ? trial.held + dt : 0;
@@ -1799,6 +1827,7 @@ export function createObservatory(hooks) {
                 drawSlice(ctx, lab);
             else {
                 drawWorld(ctx, lab, now);
+                drawOrderMap(ctx, lab);
                 drawArray(ctx, lab);
             }
             if (trial)

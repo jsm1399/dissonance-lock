@@ -1,4 +1,4 @@
-import { FRONT_STEPS, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, triangulate, zetaFix } from "./lab.js";
+import { settleBent, FRONT_STEPS, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, triangulate, zetaFix } from "./lab.js";
 import { LAWFUL, LOSSPOW_STEPS, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, fluxPart, spreadExponent } from "../core/laws/index.js";
 import { hashSeed, rng } from "../game/rng.js";
 import { court, fastestEver } from "./court.js";
@@ -132,6 +132,7 @@ export const TRIALS = [
     },
     {
         id: "sightline", name: "Clear Sightline",
+        probeOnly: true,
         brief: "A well bends the echoes, so the probe array misreads E. Move the probe until TRI reads FLAT (it then finds E's hidden height). Leave the sky alone.",
         t: 80,
         world: sightlineWorld,
@@ -190,6 +191,7 @@ export const TRIALS = [
     },
     {
         id: "order", name: "Out of Order",
+        probeOnly: true,
         brief: "A well bends the echoes, so the probe hears the ring out of order. Move the probe until INVERSIONS reads 0. Leave the sky alone.",
         t: 80,
         world: orderWorld,
@@ -202,6 +204,7 @@ export const TRIALS = [
     },
     {
         id: "shadow", name: "Shadow of the Well",
+        probeOnly: true,
         brief: "R relays S's pulses, yet the probe hears R's effects before S's causes: a slow well hides S. Move the probe until CAUSE reads 0 reversed. Leave the sky alone.",
         t: 80,
         probe: { x: 86, y: 48 },
@@ -872,4 +875,14 @@ export function freeCheck(lab, s, guess) {
     const tag = `D${g.dim}·spread ${n}·${g.join} join`;
     const ok = g.dim === s.b && Math.abs(n - s.spread) < 1e-9 && g.join === s.join;
     return { ok, status: ok ? `✓ ${tag}: the aftermath reads exactly so` : `✗ guess ${tag} · measure, then set the knobs` };
+}
+export function judgeTrial(trial, lab, ctx) {
+    if (!trial.probeOnly || lab.t === trial.t)
+        return trial.check(lab, ctx);
+    const now = lab.t;
+    lab.t = trial.t;
+    settleBent(lab);
+    const r = trial.check(lab, ctx);
+    lab.t = now;
+    return { ...r, status: `at t ${trial.t}: ${r.status}` };
 }

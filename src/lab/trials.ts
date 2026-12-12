@@ -1,4 +1,4 @@
-import { FRONT_STEPS, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, triangulate, zetaFix } from "./lab.js";
+import { settleBent, FRONT_STEPS, auditEmitter, causalOrder, feedbackAudit, hasFeedback, metrics, triangulate, zetaFix } from "./lab.js";
 import { LAWFUL, LOSSPOW_STEPS, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, fluxPart, spreadExponent } from "../core/laws/index.js";
 import type { Join, Laws } from "../core/laws/index.js";
 import { hashSeed, rng } from "../game/rng.js";
@@ -37,6 +37,8 @@ export interface Trial {
   t: number;
   /** where the probe starts (default: the default probe) */
   probe?: { x: number; y: number; z?: number; w?: number };
+  /** only the probe may change: judged at the trial's own time, wherever the player has scrubbed */
+  probeOnly?: boolean;
   check(lab: Lab, ctx?: TrialCtx): TrialState;
 }
 
@@ -164,6 +166,7 @@ export const TRIALS: Trial[] = [
   },
   {
     id: "sightline", name: "Clear Sightline",
+    probeOnly: true,
     brief: "A well bends the echoes, so the probe array misreads E. Move the probe until TRI reads FLAT (it then finds E's hidden height). Leave the sky alone.",
     t: 80,
     world: sightlineWorld,
@@ -217,6 +220,7 @@ export const TRIALS: Trial[] = [
   },
   {
     id: "order", name: "Out of Order",
+    probeOnly: true,
     brief: "A well bends the echoes, so the probe hears the ring out of order. Move the probe until INVERSIONS reads 0. Leave the sky alone.",
     t: 80,
     world: orderWorld,
@@ -228,6 +232,7 @@ export const TRIALS: Trial[] = [
   },
   {
     id: "shadow", name: "Shadow of the Well",
+    probeOnly: true,
     brief: "R relays S's pulses, yet the probe hears R's effects before S's causes: a slow well hides S. Move the probe until CAUSE reads 0 reversed. Leave the sky alone.",
     t: 80,
     probe: { x: 86, y: 48 },
@@ -985,4 +990,14 @@ export function freeCheck(lab: Lab, s: Free, guess: PostGuess | null): TrialStat
   const tag = `D${g.dim}·spread ${n}·${g.join} join`;
   const ok = g.dim === s.b && Math.abs(n - s.spread) < 1e-9 && g.join === s.join;
   return { ok, status: ok ? `✓ ${tag}: the aftermath reads exactly so` : `✗ guess ${tag} · measure, then set the knobs` };
+}
+
+export function judgeTrial(trial: Trial, lab: Lab, ctx?: TrialCtx): TrialState {
+  if (!trial.probeOnly || lab.t === trial.t) return trial.check(lab, ctx);
+  const now = lab.t;
+  lab.t = trial.t;
+  settleBent(lab);
+  const r = trial.check(lab, ctx);
+  lab.t = now;
+  return { ...r, status: `at t ${trial.t}: ${r.status}` };
 }

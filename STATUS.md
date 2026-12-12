@@ -1,5 +1,8 @@
 # STATUS — Dissonance-Lock v1.66
 
+## v1.69
+Fix: probe-only trials are judged at their own time (scrubbing to a teal ORDER segment could clear them). New: ORDER map (sandbox, OMAP button), where in the plane a probe hears in order at this time; off in trials and under PATH·BENT; 24x24 samples, can miss thin regions. Reorder: it was chosen over objective 1 because it extends the ORDER instrument the fix touches.
+
 ## v1.67
 Shelf 3, "Outrun": first trial that needs the BOOM (probe is the knob; 2c source, order survives only behind it). Next: second hidden-axis trial, or bent-aware tools when a capability needs them.
 

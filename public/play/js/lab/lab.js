@@ -885,6 +885,8 @@ export function orderAt(lab, t) {
     lab.t = now;
     return m.inversions > 0 ? 2 : m.heard >= 3 ? 1 : 0;
 }
+/** The order reading a probe standing at p would get now (orderAt's codes); the lab's probe and caches are untouched. */
+export const orderAtPos = (lab, p) => orderAt({ ...lab, probe: p, arrivals: new Map(), rays: new Map() }, lab.t);
 /** Everything the probe has perceived by lab.t, in perceived order. */
 export function perceived(lab, per = 6) {
     const out = [];
