@@ -1,4 +1,7 @@
-# STATUS — Dissonance-Lock v1.66
+# STATUS — Dissonance-Lock v1.70
+
+## v1.70 — HAVEN
+Sandbox button (RUN tab on phone): moves the probe to the nearest grid point that hears events in order for the next 30 s. Limits: 24×24 grid, 5 s samples, off in trials and PATH·BENT.
 
 ## v1.69
 Fix: probe-only trials are judged at their own time (scrubbing to a teal ORDER segment could clear them). New: ORDER map (sandbox, OMAP button), where in the plane a probe hears in order at this time; off in trials and under PATH·BENT; 24x24 samples, can miss thin regions. Reorder: it was chosen over objective 1 because it extends the ORDER instrument the fix touches.

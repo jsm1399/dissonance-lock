@@ -887,6 +887,21 @@ export function orderAt(lab, t) {
 }
 /** The order reading a probe standing at p would get now (orderAt's codes); the lab's probe and caches are untouched. */
 export const orderAtPos = (lab, p) => orderAt({ ...lab, probe: p, arrivals: new Map(), rays: new Map() }, lab.t);
+export const HAVEN_SPAN = 30;
+/** Nearest place to the probe (n×n grid) that hears events in order at every 5 s sample from now to now+span. null = none found. */
+export function findHaven(lab, span = HAVEN_SPAN, n = 24) {
+    const cell = SIZE / n, d = (p) => Math.hypot(p[0] - lab.probe[0], p[1] - lab.probe[1]);
+    const spots = Array.from({ length: n * n }, (_, i) => [(i % n + 0.5) * cell, (Math.floor(i / n) + 0.5) * cell]).sort((a, b) => d(a) - d(b));
+    for (const p of spots) {
+        const at = { ...lab, probe: p, arrivals: new Map(), rays: new Map() };
+        let dt = 0;
+        while (dt <= span && orderAt(at, lab.t + dt) === 1)
+            dt += 5;
+        if (dt > span)
+            return p;
+    }
+    return null;
+}
 /** Everything the probe has perceived by lab.t, in perceived order. */
 export function perceived(lab, per = 6) {
     const out = [];

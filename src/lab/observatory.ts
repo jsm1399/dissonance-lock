@@ -8,7 +8,7 @@ import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, ARRIVE
 import type { Laws } from "../core/laws/index.js";
 import {
   LAW_KEYS, SIZE, setArrive, addArrive, cycleArriveFront, moveArriveFront, arriveIndex, regimeBefore, clearArrive, cycleArrive, toggleRevert, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, travel, cycleTravel, traveling, dopplerOf, moveSpeed, parkTime, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, slide, cycleSlide, sliding, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo,
-  fieldOf, hitTest, isBent, metrics, orderAt, orderAtPos, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws,
+  fieldOf, hitTest, isBent, metrics, orderAt, orderAtPos, findHaven, HAVEN_SPAN, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws,
 } from "./lab.js";
 import type { ArriveKnob, EpochKnob, LawKey, Lab, Sel, Tool } from "./lab.js";
 import { apparentDepth } from "./bulk.js";
@@ -173,6 +173,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       R("speed", `×${SPEEDS[l.speedIdx]}`),
       R("heat", l.heat ? "HEAT ✓" : "HEAT"),
       R("omap", omap ? "OMAP ✓" : "OMAP"),
+      R("haven", "HAVEN"),
       R("zeta", "ZETA"), B("cut", "CUT"), B("uncut", l.spec.cuts?.length ? `UNCUT·${l.spec.cuts.length}` : "UNCUT"),
       ...(trial?.hidden ? [] : [R("court", courtOpen ? "COURT ✓" : "COURT")]),
       R("link", "LINK"), ...(trial?.done && pinSeed !== null && !custom && hooks.dailyText ? [R("share", "SHARE")] : []), R("reset", "RESET"), R("menu", "MENU"),
@@ -283,6 +284,14 @@ export function createObservatory(hooks: Hooks): Observatory {
     const l = lab as Lab;
     if (id === "play") { if (l.t >= TMAX) l.t = 0; l.playing = !l.playing; }
     else if (id === "speed") l.speedIdx = (l.speedIdx + 1) % SPEEDS.length;
+    else if (id === "haven") {
+      if (trial || isBent(l)) say(trial ? "HAVEN is off in trials" : "HAVEN needs straight paths");
+      else {
+        const p = findHaven(l);
+        if (p) { moveSel(l, { kind: "probe", id: "probe" }, p); l.sel = { kind: "probe", id: "probe" }; }
+        say(p ? `HAVEN: in order for the next ${HAVEN_SPAN} s` : `no haven found for the next ${HAVEN_SPAN} s`);
+      }
+    }
     else if (id === "omap") { if (!trial) { omap = !omap; say(omap ? "ORDER MAP: teal = in order, red = inverted" : "ORDER MAP off"); } }
     else if (id === "heat") {
       if (l.heat) l.heat = null;
