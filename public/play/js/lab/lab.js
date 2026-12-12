@@ -877,6 +877,14 @@ export function settleBent(lab) {
     for (let g = 0; g < 20 && !bentSettled(lab); g++)
         pumpFields(lab, 1e9);
 }
+/** What the probe's order instrument would read at time t: 0 too few pulses, 1 in order, 2 inverted. */
+export function orderAt(lab, t) {
+    const now = lab.t;
+    lab.t = t;
+    const m = metrics(lab);
+    lab.t = now;
+    return m.inversions > 0 ? 2 : m.heard >= 3 ? 1 : 0;
+}
 /** Everything the probe has perceived by lab.t, in perceived order. */
 export function perceived(lab, per = 6) {
     const out = [];

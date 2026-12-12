@@ -4,7 +4,7 @@ import { auditLine, echoLine, lawsLine } from "./lines.js";
 import { contour, sliceWavefront, wavefront } from "../core/strata/index.js";
 import { FONT, hsl, text } from "../game/render.js";
 import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, ARRIVE_MAX, arriveTag } from "../core/laws/index.js";
-import { LAW_KEYS, SIZE, setArrive, addArrive, cycleArriveFront, moveArriveFront, arriveIndex, regimeBefore, clearArrive, cycleArrive, toggleRevert, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, travel, cycleTravel, traveling, dopplerOf, moveSpeed, parkTime, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, slide, cycleSlide, sliding, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
+import { LAW_KEYS, SIZE, setArrive, addArrive, cycleArriveFront, moveArriveFront, arriveIndex, regimeBefore, clearArrive, cycleArrive, toggleRevert, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, travel, cycleTravel, traveling, dopplerOf, moveSpeed, parkTime, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, slide, cycleSlide, sliding, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, orderAt, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
 import { apparentDepth } from "./bulk.js";
 import { causalCone, spacetime } from "./spacetime.js";
 import { planesOf, rangeOf, setProbeOn, sliceOf } from "./slice.js";
@@ -32,6 +32,7 @@ export function createObservatory(hooks) {
     let scrubbing = false;
     let toast = null;
     let lastRev = -1;
+    let strip = { lab: null, key: "", v: [] };
     let view = "map";
     /** the Court overlay replaces the instrument rows (never in a hidden-law trial: it would read out the laws) */
     let courtOpen = false;
@@ -1497,6 +1498,21 @@ export function createObservatory(hooks) {
         c.arc(kx, trackY, 8, 0, Math.PI * 2);
         c.fillStyle = "#e8f1ff";
         c.fill();
+        // order strip: when, over all time, this probe hears events in the order they happened (filled a few samples per frame)
+        if (!isBent(l)) {
+            const key = `${l.rev}|${l.probe.join(",")}`;
+            if (strip.lab !== l || strip.key !== key)
+                strip = { lab: l, key, v: [] };
+            for (let i = 0; i < 4 && strip.v.length < TMAX / 2; i++)
+                strip.v.push(orderAt(l, strip.v.length * 2 + 1));
+            const cw = (trackX1 - trackX0) / (TMAX / 2);
+            strip.v.forEach((v, i) => {
+                if (!v)
+                    return;
+                c.fillStyle = v === 1 ? "#7fdbca" : "#ff4d6d";
+                c.fillRect(trackX0 + i * cw, trackY + 6, cw + 0.5, 4);
+            });
+        }
         // drift markers on the timeline
         for (const d of l.spec.domains)
             for (const [pt] of d.changes) {

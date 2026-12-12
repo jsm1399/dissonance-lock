@@ -190,3 +190,7 @@ A. (v1.56) Objective 1 slice one is done (one ARRIVE change). Next in that vein,
 - Fixed: ORDER's era tag went by effect launch time, so a reversal heard after the change could read pre-ARRIVE. Now pre = both heard before T, post = cause launched at/after T, across = otherwise. 2 new tests (tests/arrive-era.test.ts); 179 court/arrive tests pass; full suite not rerun (only court.ts changed).
 - Not built: no dedicated test of the across tag or of TIME/LIMIT changes; phone clipping of the long ORDER line; ARRIVE front; several arrival changes; PATH·BENT instruments.
 - Re-sent from v1.57 (rolling window, in case an upload missed them): src/lab and src/core/laws sources and compiled twins, strata/tree, sw.js, STATUS.md, tests arrive, regimes, free-aftermath, arrive-order.
+
+## v1.68
+- ORDER strip under the TIME track: teal = probe hears in order at that time, red = inverted, blank = under 3 pulses (2 s samples; hidden under PATH·BENT).
+- Checked the v1.67 scrub suspicion: false. No Shelf trial is solved at any time 0..240 by scrubbing alone; no change made.
