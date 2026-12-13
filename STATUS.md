@@ -1,4 +1,13 @@
-# STATUS — Dissonance-Lock v1.70
+# STATUS — Dissonance-Lock v1.71
+
+## v1.71 — FORK (two realities, one probe)
+- Why first: every v1.70 next objective was conditional on a new capability, and the Directive's alternate realities had no instrument at all.
+- FORK (sandbox; RUN tab on phone) pins the world as reality A; further edits make reality B; SWAP trades which one is edited. RESET, trials and leaving drop the pin.
+- The probe line gives the first time the probe's record differs between A and B (arrival time, then flux, then fidelity, per source). The map shades where the difference is already known at the scrub time; amber is the last 3 s (the news front).
+- Core: `src/lab/fork.ts` (`tellAt`, `forkLab`, `swapFork`); `auditPulse` split out of `auditEmitter`. Tests: tests/fork.test.ts.
+- Pinned findings: a timed change is never known before a signal can carry it; LOSS leaves every arrival time unchanged and is given away by strength; a domain no signal to the probe crosses is unobservable there and observable behind it.
+- Limits: straight paths only; the pin is not saved or put in links; 20x20 map, filled over a few frames, can miss thin regions; the probe's line is recomputed on every edit, so very large worlds may stutter while dragging; strength uses the chord audit.
+- Next: (1) a Shelf trial built on FORK (change the world without the probe ever knowing), which would teach something no earlier trial shows; (2) a shareable A/B link; (3) bent-aware tools when a capability needs them.
 
 ## v1.70 — HAVEN
 Sandbox button (RUN tab on phone): moves the probe to the nearest grid point that hears events in order for the next 30 s. Limits: 24×24 grid, 5 s samples, off in trials and PATH·BENT.

@@ -1355,8 +1355,10 @@ export function auditEmitter(lab, emitterId) {
     if (!e)
         return null;
     const em = latestPulse(lab, e);
-    if (!em)
-        return null;
+    return em ? { emitter: e.id, audit: auditPulse(lab, e, em) } : null;
+}
+/** The audit of one given pulse of an emitter along the chord to the probe. */
+export function auditPulse(lab, e, em) {
     const ray = rayAt(lab, em);
     const from = lab.tree.toRootPos(e.domain, emitterPos(lab, e, em.launchLocal));
     const r = dist(from, probeSite(lab));
@@ -1371,22 +1373,22 @@ export function auditEmitter(lab, emitterId) {
         const cuts = [];
         for (let i = start; i < eps.length; i++)
             cuts.push(reach(lab.tree, from, dir, em.launchRoot, eps[i].t, r, 1));
-        return { emitter: e.id, audit: auditRegimes(regimesOf(lab.spec), eps.map((q) => q.join), start, cuts, ray.segments, wellIds(lab.spec), ENERGY, r) };
+        return auditRegimes(regimesOf(lab.spec), eps.map((q) => q.join), start, cuts, ray.segments, wellIds(lab.spec), ENERGY, r);
     }
     if (ep?.front) {
         // a finite front: the pulse's own clock against each chord point's change time decides the regimes it lived in
         const tr = tracedRay(lab, em);
         const { cuts, startsNew } = frontCuts(tr.trace ?? [], from, to, ep.t, ep.front);
-        return { emitter: e.id, audit: auditCuts(lawsOf(lab.spec), lawsAfter(lab.spec), ep.join, startsNew, cuts, tr.segments, wellIds(lab.spec), ENERGY, r) };
+        return auditCuts(lawsOf(lab.spec), lawsAfter(lab.spec), ep.join, startsNew, cuts, tr.segments, wellIds(lab.spec), ENERGY, r);
     }
     if (ep && em.launchRoot < ep.t) {
         // the shell's reach at the change decides which regime each stretch of the chord lived under
         const dir = from.map((v, i) => ((to[i] ?? 0) - v) / (r || 1));
         const rc = reach(lab.tree, from, dir, em.launchRoot, ep.t, r, 1);
-        return { emitter: e.id, audit: auditEpoch(lawsOf(lab.spec), lawsAfter(lab.spec), ep.join, ray.segments, wellIds(lab.spec), ENERGY, r, rc) };
+        return auditEpoch(lawsOf(lab.spec), lawsAfter(lab.spec), ep.join, ray.segments, wellIds(lab.spec), ENERGY, r, rc);
     }
     const laws = ep ? lawsAfter(lab.spec) : lawsOf(lab.spec);
-    return { emitter: e.id, audit: auditRay(laws, ray.segments, wellIds(lab.spec), ENERGY, r) };
+    return auditRay(laws, ray.segments, wellIds(lab.spec), ENERGY, r);
 }
 export const ENERGY = 100;
 /**

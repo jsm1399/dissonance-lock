@@ -10,6 +10,8 @@ import {
   LAW_KEYS, SIZE, setArrive, addArrive, cycleArriveFront, moveArriveFront, arriveIndex, regimeBefore, clearArrive, cycleArrive, toggleRevert, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, travel, cycleTravel, traveling, dopplerOf, moveSpeed, parkTime, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, slide, cycleSlide, sliding, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo,
   fieldOf, hitTest, isBent, metrics, orderAt, orderAtPos, findHaven, HAVEN_SPAN, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws,
 } from "./lab.js";
+import { FORK_N, FORK_STEPS, forkLab, sameReality, swapFork, tellAt, tellLine } from "./fork.js";
+import type { Tell } from "./fork.js";
 import type { ArriveKnob, EpochKnob, LawKey, Lab, Sel, Tool } from "./lab.js";
 import { apparentDepth } from "./bulk.js";
 import { causalCone, spacetime } from "./spacetime.js";
@@ -118,6 +120,42 @@ export function createObservatory(hooks: Hooks): Observatory {
   let custom: Trial | null = null;
   /** which Shelf entry the custom trial is (null = a shared link or a built-in trial) */
   let shelfIdx: number | null = null;
+  /** FORK (sandbox): the pinned other reality, and which letter the world being edited carries */
+  let fork: { other: Lab; editing: "A" | "B"; id: number } | null = null;
+  let forks = 0;
+  /** first-tell time per map cell (Infinity = not by the horizon), filled a few cells per frame */
+  const fm: number[] = [];
+  let fmKey = "", fmNext = 0;
+  let ftell: { key: string; value: Tell | null } | null = null;
+  function dropFork(): void { fork = null; ftell = null; fmKey = ""; }
+  /** Where the news of the change has arrived by now, and what the probe itself can tell. */
+  function drawFork(c: CanvasRenderingContext2D, l: Lab): void {
+    if (!fork || trial) return;
+    const { x0, y0, s } = geo, side = SIZE * s;
+    const line = (str: string, row: number, color: string): void => text(c, str, x0 + 6, y0 + side - 24 + row * 14, 11, color, "left", "700", side - 12);
+    const back = (): void => { c.fillStyle = "rgba(5,7,11,0.85)"; c.fillRect(x0 + 1, y0 + side - 33, side - 2, 32); };
+    if (isBent(l) || isBent(fork.other)) { back(); line("FORK needs straight paths in both realities", 0, "#ffb454"); return; }
+    if (sameReality(fork.other, l)) { back(); line(`FORK · A = B · change the world and watch the news travel`, 0, "#c9a6ff"); return; }
+    const hidden = `${l.probeZ},${l.probeW}`;
+    const horizon = FORK_STEPS.find((h) => h >= l.t) ?? TMAX;
+    const key = `${l.rev}|${fork.id}|${horizon}|${hidden}`, cell = SIZE / FORK_N, cells = FORK_N * FORK_N, t0 = performance.now();
+    if (key !== fmKey) { fmKey = key; fmNext = 0; fm.length = 0; }
+    while (fmNext < cells) {
+      const p: Vec = [(fmNext % FORK_N + 0.5) * cell, (Math.floor(fmNext / FORK_N) + 0.5) * cell];
+      fm[fmNext++] = tellAt(fork.other, l, p, horizon)?.t ?? Infinity;
+      if (performance.now() - t0 >= 8) break;
+    }
+    fm.forEach((t, i) => {
+      if (t > l.t) return;
+      c.fillStyle = l.t - t < 3 ? "rgba(255,210,120,0.45)" : "rgba(170,110,255,0.28)";
+      c.fillRect(x0 + (i % FORK_N) * cell * s, y0 + Math.floor(i / FORK_N) * cell * s, cell * s + 0.5, cell * s + 0.5);
+    });
+    const tkey = `${l.rev}|${fork.id}|${l.probe.join(",")}|${hidden}`;
+    if (ftell?.key !== tkey) ftell = { key: tkey, value: tellAt(fork.other, l) };
+    back();
+    line(`FORK · editing ${fork.editing} · shaded: already knows${fmNext < cells ? ` · mapping ${Math.floor((100 * fmNext) / cells)}%` : ""}`, 0, "#c9a6ff");
+    line(tellLine(ftell.value, l.t, fork.editing === "A"), 1, ftell.value && ftell.value.t <= l.t ? "#ffd278" : "#e8f1ff");
+  }
   const OM = 24;
   let omap = false, omKey = "", omNext = 0;
   const om: number[] = [];
@@ -174,6 +212,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       R("heat", l.heat ? "HEAT ✓" : "HEAT"),
       R("omap", omap ? "OMAP ✓" : "OMAP"),
       R("haven", "HAVEN"),
+      ...(trial ? [] : [R("fork", fork ? "FORK ✓" : "FORK"), ...(fork ? [R("swap", `SWAP→${fork.editing === "A" ? "B" : "A"}`)] : [])]),
       R("zeta", "ZETA"), B("cut", "CUT"), B("uncut", l.spec.cuts?.length ? `UNCUT·${l.spec.cuts.length}` : "UNCUT"),
       ...(trial?.hidden ? [] : [R("court", courtOpen ? "COURT ✓" : "COURT")]),
       R("link", "LINK"), ...(trial?.done && pinSeed !== null && !custom && hooks.dailyText ? [R("share", "SHARE")] : []), R("reset", "RESET"), R("menu", "MENU"),
@@ -272,6 +311,7 @@ export function createObservatory(hooks: Hooks): Observatory {
     const seed = pinSeed !== null && !custom ? pinSeed : (hooks.seedBase?.() ?? 0) + ++attempt;
     lab = newLab(t.world(seed));
     lab.t = t.t;
+    dropFork();
     if (t.probe) placeProbe(lab, t.probe);
     lastRev = -1; view = "map"; planeIdx = 0; sliceDrag = false; drag = null; scrubbing = false; loopFrom = null; toast = null; wf.clear();
     trial = { idx: i, held: 0, secs: 0, edits: 0, done: false, res: { ok: false, status: "" }, seed, hidden: t.hidden !== undefined || t.thenHidden !== undefined, guess: t.hidden ? { ...LAWFUL } : null,
@@ -290,6 +330,15 @@ export function createObservatory(hooks: Hooks): Observatory {
         const p = findHaven(l);
         if (p) { moveSel(l, { kind: "probe", id: "probe" }, p); l.sel = { kind: "probe", id: "probe" }; }
         say(p ? `HAVEN: in order for the next ${HAVEN_SPAN} s` : `no haven found for the next ${HAVEN_SPAN} s`);
+      }
+    }
+    else if (id === "fork") {
+      if (fork) { dropFork(); say("fork dropped: one reality again"); }
+      else if (!trial) { fork = { other: forkLab(l), editing: "B", id: ++forks }; say("pinned as reality A · now change the world (B)"); }
+    } else if (id === "swap") {
+      if (fork) {
+        fork = { other: swapFork(l, fork.other), editing: fork.editing === "A" ? "B" : "A", id: ++forks };
+        loopFrom = null; wf.clear(); say(`now in reality ${fork.editing}`);
       }
     }
     else if (id === "omap") { if (!trial) { omap = !omap; say(omap ? "ORDER MAP: teal = in order, red = inverted" : "ORDER MAP off"); } }
@@ -312,6 +361,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       if (trial) { if (custom) begin(custom, -1); else startTrial(trial.idx, pinSeed); say("trial reset"); return; }
       lab = newLab(defaultWorld());
       lab.tool = keepTool;
+      dropFork();
       wf.clear();
       say("world reset");
     } else if (id === "court") { if (trial?.hidden) say("the court would read out the hidden laws"); else courtOpen = !courtOpen;
@@ -1064,7 +1114,7 @@ export function createObservatory(hooks: Hooks): Observatory {
     for (const b of btns) {
       const isLaw = b.id.startsWith("law:");
       const bent = isLaw && !lawIsDefault(b.id.slice(4) as LawKey, shown(l));
-      const on = b.id === `grp:${tbGroup}` || (b.id === "bulk" && !!l.spec.bulk) || (b.id === l.tool) || (b.id === "heat" && !!l.heat) || (b.id === "omap" && omap) || (b.id === "play" && l.playing);
+      const on = b.id === `grp:${tbGroup}` || (b.id === "bulk" && !!l.spec.bulk) || (b.id === l.tool) || (b.id === "heat" && !!l.heat) || (b.id === "omap" && omap) || (b.id === "fork" && !!fork) || (b.id === "play" && l.playing);
       const col = bent ? "#ffb454" : "#7fdbca";
       c.fillStyle = bent ? "rgba(255,180,84,0.16)" : on ? "rgba(127,219,202,0.22)" : "rgba(255,255,255,0.05)";
       c.fillRect(b.x, b.y, b.w, b.h);
@@ -1308,12 +1358,13 @@ export function createObservatory(hooks: Hooks): Observatory {
     open(spec) {
       trial = null; custom = null; fg.goal = null; fg.start = null; fg.startProbe = null;
       loopFrom = null;
+      dropFork();
       lab = newLab(spec ?? defaultWorld());
       lastRev = -1;
       view = "map";
       drag = null; scrubbing = false; wf.clear();
     },
-    close() { trial = null; custom = null; shelfIdx = null; lab = null; drag = null; scrubbing = false; wf.clear(); },
+    close() { dropFork(); trial = null; custom = null; shelfIdx = null; lab = null; drag = null; scrubbing = false; wf.clear(); },
     draw(ctx, w, h, now, dt) {
       if (!lab) return;
       if (lab.playing) {
@@ -1338,7 +1389,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       ctx.fillStyle = "#05070b"; ctx.fillRect(0, 0, w, h);
       if (view === "st") drawSpacetime(ctx, lab);
       if (view === "sl") drawSlice(ctx, lab);
-      else { drawWorld(ctx, lab, now); drawOrderMap(ctx, lab); drawArray(ctx, lab); }
+      else { drawWorld(ctx, lab, now); drawOrderMap(ctx, lab); if (view === "map") drawFork(ctx, lab); drawArray(ctx, lab); }
       if (trial) drawTrial(ctx, now);
       else drawForge(ctx, lab);
       drawToolbar(ctx, lab);
