@@ -1,5 +1,6 @@
 import { TMAX, auditEmitter, bentSettled, causalOrder, feedbackAudit, hasFeedback, metrics, newLab, settleBent, triangulate, zetaFix } from "./lab.js";
 import type { Lab } from "./lab.js";
+import { tellAt, tellLine } from "./fork.js";
 import { arrivesOf, lawsOf, packJson, parseWorld, roundWorld, unpackJson } from "./world.js";
 import type { EpochDef, WorldSpec } from "./world.js";
 import { arriveTag, balancingDims, frontReach, frontShift, limitAtPoint, spreadExponent } from "../core/laws/index.js";
@@ -14,8 +15,8 @@ import type { Trial, TrialState } from "./trials.js";
  * making the world actually satisfy that audit, and it can only be published if its author has shown a world
  * that passes while the start state fails (a solvability witness checked at seal time).
  */
-export type GoalKind = "damped" | "marginal" | "passive" | "conserved" | "baseline" | "flat" | "ordered" | "causal" | "court";
-export const GOAL_KINDS: GoalKind[] = ["damped", "marginal", "passive", "conserved", "baseline", "flat", "ordered", "causal", "court"];
+export type GoalKind = "damped" | "marginal" | "passive" | "conserved" | "baseline" | "flat" | "ordered" | "causal" | "court" | "unseen";
+export const GOAL_KINDS: GoalKind[] = ["damped", "marginal", "passive", "conserved", "baseline", "flat", "ordered", "causal", "court", "unseen"];
 
 /** Goals about WHERE the probe stands: the sky is locked, only the probe may move, and the start probe travels in the link. */
 export const isProbeGoal = (g: Goal): boolean => g.kind === "flat" || g.kind === "ordered" || g.kind === "causal";
@@ -34,7 +35,7 @@ export interface Goal { kind: GoalKind; /** emitter the audit reads (conserved, 
  * Structure the solver must not simply delete: derived from the start world, never typed by the author.
  * `sky` (probe goals only) is the whole start world: the player may move the probe, not rewrite the universe.
  */
-export interface Keep { taps: number; dim: number; sky?: string; /** probe goals: one law the player may change (the sky is compared without it) and the probe is then pinned where the author left it */ free?: FreeLaw; pin?: ProbePos; /** court goal: the start world's measured laws stay */ laws?: LawKeep; /** court goal: the start world's law change (epoch) stays */ epoch?: EpochKeep; /** court goal: the start world's arrival-side change (ARRIVE) stays, with the lanes it makes too fast */ arrive?: ArriveKeep }
+export interface Keep { taps: number; dim: number; /** unseen goal: the start world, which the probe must not be able to tell from the edited one */ before?: WorldSpec; sky?: string; /** probe goals: one law the player may change (the sky is compared without it) and the probe is then pinned where the author left it */ free?: FreeLaw; pin?: ProbePos; /** court goal: the start world's measured laws stay */ laws?: LawKeep; /** court goal: the start world's law change (epoch) stays */ epoch?: EpochKeep; /** court goal: the start world's arrival-side change (ARRIVE) stays, with the lanes it makes too fast */ arrive?: ArriveKeep }
 
 /**
  * A law change the start world carries is a MEASUREMENT, not a knob: its time, both dimensions and (for a front) its
@@ -242,7 +243,7 @@ export const DAMPED_RATE = -0.01;
 const NAME_MAX = 28;
 
 const GOAL_TITLE: Record<GoalKind, string> = {
-  damped: "Damp the loop", marginal: "Ring forever", passive: "Make it passive", conserved: "Conserve energy", baseline: "Quiet the clock", flat: "Clear the sightline", ordered: "Restore the order", causal: "Cause before effect", court: "Pass the court",
+  damped: "Damp the loop", marginal: "Ring forever", passive: "Make it passive", conserved: "Conserve energy", baseline: "Quiet the clock", flat: "Clear the sightline", ordered: "Restore the order", causal: "Cause before effect", court: "Pass the court", unseen: "Change it unseen",
 };
 export const goalTitle = (k: GoalKind): string => GOAL_TITLE[k];
 
@@ -265,6 +266,7 @@ function skyBroken(lab: Lab, keep: Keep): string | null {
 export const keepOf = (spec: WorldSpec, goal?: Goal, free?: FreeLaw, pin?: ProbePos): Keep => ({
   taps: spec.emitters.filter((e) => e.fb).length, dim: lawsOf(spec).dim,
   ...(goal && isProbeGoal(goal) ? { sky: skyOf(spec, free), ...(free ? { free, ...(pin ? { pin } : {}) } : {}) } : {}),
+  ...(goal?.kind === "unseen" ? { before: spec } : {}),
   ...(goal?.kind === "court" ? (() => { const laws = lawKeepOf(spec), epoch = epochKeepOf(spec), arrive = arriveKeepOf(spec); return { ...(laws ? { laws } : {}), ...(epoch ? { epoch } : {}), ...(arrive ? { arrive } : {}) }; })() : {}),
 });
 
@@ -289,11 +291,42 @@ export function goalProblems(spec: WorldSpec, g: Goal): string[] {
       if (!spec.emitters.some((e) => e.relay)) return ["needs a relay (RELAY tool): a cause and its effect"];
       return [];
     case "court": return [];
+    case "unseen": {
+      if (!spec.domains.some((d) => d.id === g.target)) return ["select the patch whose clock must change (a domain)"];
+      const restless = spec.epoch || spec.arrive || spec.bulk || lawsOf(spec).path === "bent" || spec.domains.some((d) => d.changes.length > 0) || spec.emitters.some((e) => e.vx || e.vy || e.fb || e.relay || e.period > UNSEEN_PERIOD);
+      return restless ? [`UNSEEN needs a still world: no timed changes, motion, loops, relays, bulk or bent paths; periods ≤ ${UNSEEN_PERIOD}`] : [];
+    }
     default: return ["unknown goal"];
   }
 }
 
 const rate = (r: number): string => `${r >= 0 ? "+" : ""}${r.toFixed(3)}/s`;
+
+/** v1.72 UNSEEN: how much the patch's clock must change (either way), the longest source period, and how far the records are compared. */
+export const UNSEEN_FACTOR = 2;
+const UNSEEN_PERIOD = 10, UNSEEN_HORIZON = 60;
+let lastUnseen: { key: string; res: TrialState } | null = null;
+
+/**
+ * Has the patch really changed while the listener's record has not? The listener is pinned at the default probe, so
+ * walking the probe away proves nothing. A still world repeats, so agreement through the horizon is agreement for good.
+ */
+function unseen(lab: Lab, id: string, before: WorldSpec): TrialState {
+  const key = JSON.stringify([lab.spec, before]);
+  if (lastUnseen?.key === key) return lastUnseen.res;
+  const rest = (w: WorldSpec): string => packJson(roundWorld({ ...w, domains: w.domains.map((d) => (d.id === id ? { ...d, origin: [0, 0], rate: 1 } : d)) }));
+  const was = before.domains.find((d) => d.id === id), now = lab.spec.domains.find((d) => d.id === id);
+  const judged = (): TrialState => {
+    if (!was || !now || rest(lab.spec) !== rest(before)) return { ok: false, status: `only the place and clock rate of ${id} may change` };
+    const f = now.rate / was.rate;
+    if (f < UNSEEN_FACTOR && f > 1 / UNSEEN_FACTOR) return { ok: false, status: `${id} clock ×${f.toFixed(2)} of before · need ×${UNSEEN_FACTOR} or more (or ×${1 / UNSEEN_FACTOR} or less)` };
+    const tell = tellAt(newLab(before), lab, [DEFAULT_PROBE.x, DEFAULT_PROBE.y], UNSEEN_HORIZON);
+    return tell ? { ok: false, status: tellLine(tell, TMAX) } : { ok: true, status: `✓ ${id} clock ×${f.toFixed(2)} and the centre never knows` };
+  };
+  const res = judged();
+  lastUnseen = { key, res };
+  return res;
+}
 
 /** Judge a lab against a goal. Pure: reads only the Observatory's own audits. */
 export function checkGoal(lab: Lab, goal: Goal, keep: Keep): TrialState {
@@ -348,6 +381,7 @@ export function checkGoal(lab: Lab, goal: Goal, keep: Keep): TrialState {
       const broken = lawKeepBroken(lab, keep.laws) ?? epochKeepBroken(lab, keep.epoch) ?? arriveKeepBroken(lab, keep.arrive);
       return broken !== null ? { ok: false, status: broken } : courtCheck(lab, keep.taps);
     }
+    case "unseen": return goal.target && keep.before ? unseen(lab, goal.target, keep.before) : { ok: false, status: "no patch chosen" };
     default: return { ok: false, status: "unknown goal" };
   }
 }
@@ -381,6 +415,7 @@ export function briefOf(goal: Goal, keep: Keep): string {
     case "causal": return `The probe hears some relayed effects before the pulse that caused them. Move it to where every cause arrives first: 0 reversals among at least ${CAUSE_PAIRS} cause-effect pairs. Leave the sky alone.`;
     case "ordered": return `The probe hears these emitters out of order. Move it until every pulse arrives in the order it was sent: 0 inversions among at least ${ORDER_MIN_HEARD} pulses. Leave the sky alone.`;
     case "court": return `The court finds a principle broken in this world. Bring its verdict to no principle broken (COURT, key A).${keep.taps ? ` Keep ${taps}, each at gain 0.25 or more.` : ""}${keep.laws ? " The measured laws are data and stay: repair the laws that break the principles." : ""}${keep.arrive ? ` The measured arrival-side change at t ${keep.arrive.def.t} (${arriveTag(keep.arrive.def)}) stays${keep.arrive.def.front ? ` (its front starts at (${keep.arrive.def.front.x}, ${keep.arrive.def.front.y}): that origin stays and the front must still spread)` : ""}${keep.arrive.later && keep.arrive.later.length > 0 ? `, and so ${keep.arrive.later.length === 1 ? "does" : "do"} the ${keep.arrive.later.length} later one${keep.arrive.later.length === 1 ? "" : "s"} (${keep.arrive.later.map((q) => `t ${q.t} ${arriveTag(q)}`).join(", ")})` : ""}: repair the lanes and laws around it.` : ""}${keep.epoch ? ` The measured change D${keep.epoch.dimBefore}→D${keep.epoch.dimAfter} at t ${keep.epoch.t}${keep.epoch.front ? " and its origin" : ""} stays: repair its join and laws.${keep.epoch.post ? " What was measured of the new regime stays too." : ""}${keep.epoch.later && keep.epoch.later.length > 0 ? ` So do the ${keep.epoch.later.length} later change${keep.epoch.later.length === 1 ? "" : "s"} (${keep.epoch.later.map((q) => `t ${q.t} →D${q.dimAfter}`).join(", ")}).` : ""}` : ""}`;
+    case "unseen": return `Change ${goal.target} without the listener at the centre ever knowing: run its clock ×${UNSEEN_FACTOR} or more (or half or less). Only its place and rate may change.`;
     default: return "";
   }
 }

@@ -1,4 +1,11 @@
-# STATUS — Dissonance-Lock v1.71
+# STATUS — Dissonance-Lock v1.72
+
+## v1.72 — UNSEEN (change the world without the probe knowing)
+- Objective 1, built on FORK. Shelf 4 "Still Water": eight sources ring the centre; run patch Q's clock at least twice as fast (or half) while the centre's record stays identical. Lesson: a listener knows only the lines that reach it.
+- New Forge goal CHANGE IT UNSEEN (select the domain first). Still worlds only: no timed changes, motion, loops, relays, bulk or bent paths; source periods ≤ 10 s. Links carry it.
+- CLOCK− / CLOCK+ buttons: touch screens previously had no way to change a clock rate.
+- Limits: judged at the fixed centre (50,50) over 60 s; the trial card covers the lower part of the map, so solve in the upper or side gaps; browser-checked at 1000x760 and 390 px; 487 tests pass.
+- Next: (1) a shareable A/B link; (2) a trial card that can be collapsed, if a trial needs the covered area; (3) a second hidden-axis trial or bent-aware tools only when they teach something new.
 
 ## v1.71 — FORK (two realities, one probe)
 - Why first: every v1.70 next objective was conditional on a new capability, and the Directive's alternate realities had no instrument at all.

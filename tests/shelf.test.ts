@@ -18,7 +18,7 @@ const play = (ct: CustomTrial, edit?: (l: ReturnType<typeof newLab>) => void) =>
 
 test("shelf: every entry is sealed by the Forge, free-PATH, and survives its own link", () => {
   const all = shelf();
-  assert.equal(all.length, 3);
+  assert.equal(all.length, 4);
   assert.equal(new Set(all.map((e) => e.id)).size, all.length);
   for (const e of all.slice(0, 2)) {
     assert.equal(e.trial.free, "path");

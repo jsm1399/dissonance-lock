@@ -45,6 +45,18 @@ const RECIPES: Recipe[] = [
       ],
     }),
   },
+  {
+    // v1.72: FORK turned into a goal. Eight sources ring the listener, so its whole knowledge is eight straight lines.
+    // A clock changed between them, or out past them, is real to everyone there and does not exist for the listener.
+    id: "still-water", name: "Still Water", goal: { kind: "unseen", target: "Q" }, t: 40, probe: { x: 50, y: 50 },
+    repair: (w) => ({ ...w, domains: w.domains.map((d) => ({ ...d, origin: [91.6, 67.2] as [number, number], rate: 3 })) }),
+    start: () => ({
+      v: 1, rootSpeed: 6,
+      domains: [{ id: "Q", parent: "root", origin: [73, 50], scale: 1, extent: 14, echoSpeed: 6, rate: 1, shearMin: null, changes: [] }],
+      emitters: ([["N", 50, 4], ["NE", 96, 4], ["E", 96, 50], ["SE", 96, 96], ["S", 50, 96], ["SW", 4, 96], ["W", 4, 50], ["NW", 4, 4]] as const)
+        .map(([id, x, y], i) => ({ id, domain: "root", pos: [x, y] as [number, number], period: 4, phase: i * 0.4, hue: i * 45 })),
+    }),
+  },
 ];
 
 let built: ShelfEntry[] | null = null;

@@ -173,6 +173,8 @@ export function createObservatory(hooks) {
             R("link", "LINK"), ...(trial?.done && pinSeed !== null && !custom && hooks.dailyText ? [R("share", "SHARE")] : []), R("reset", "RESET"), R("menu", "MENU"),
             R("view", view === "st" ? "VIEW·SPACETIME" : view === "sl" ? "VIEW·SLICE" : "VIEW·MAP"),
             ...(view === "sl" ? [R("plane", `PLANE·${planeOf(l).join("").toUpperCase()}`)] : []),
+            // v1.72: touch screens have no - = keys
+            ...(l.spec.domains.length > 0 ? [B("clock:-1", "CLOCK−"), B("clock:1", "CLOCK+")] : []),
             B("bulk", l.spec.bulk ? (l.spec.bulk2 ? "BULK·4D" : "BULK·3D") : "BULK·OFF"),
             ...(l.spec.bulk ? [B("slide", `SLIDE·${(() => { const q = l.sel?.kind === "emitter" ? l.spec.emitters.find((x) => x.id === l.sel?.id) : undefined; return q?.vz === undefined ? "OFF" : `${q.vz > 0 ? "+" : ""}${q.vz}`; })()}`)] : []),
             B("move", `MOVE·${(() => { const q = l.sel?.kind === "emitter" ? l.spec.emitters.find((x) => x.id === l.sel?.id) : undefined; return q && traveling(q) ? `${q.vx ?? 0},${q.vy ?? 0}` : "OFF"; })()}`),
@@ -320,6 +322,12 @@ export function createObservatory(hooks) {
                 }
                 say(p ? `HAVEN: in order for the next ${HAVEN_SPAN} s` : `no haven found for the next ${HAVEN_SPAN} s`);
             }
+        }
+        else if (id.startsWith("clock:")) {
+            if (l.sel?.kind === "domain")
+                adjust(l, l.sel, "rate", id === "clock:1" ? 1 : -1);
+            else
+                say("select a domain first");
         }
         else if (id === "fork") {
             if (fork) {
@@ -509,6 +517,8 @@ export function createObservatory(hooks) {
             target = (selE ?? l.spec.emitters[0])?.id;
         if (next === "baseline")
             target = (selE?.zeta !== undefined ? selE : l.spec.emitters.find((e) => e.zeta !== undefined))?.id;
+        if (next === "unseen")
+            target = l.sel?.kind === "domain" ? l.sel.id : l.spec.domains[0]?.id;
         fg.goal = { kind: next, ...(target ? { target } : {}) };
         if (!canFree(fg.goal))
             fg.free = undefined;
