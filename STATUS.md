@@ -1,4 +1,12 @@
-# STATUS — Dissonance-Lock v1.72
+# STATUS — Dissonance-Lock v1.73
+
+## v1.73 — Desktop workspace (owner-approved: Observatory screen first)
+- The Observatory now has a tool rail on the left in five steps (BUILD, LAWS, CHANGE, OBSERVE, TEST), with only the current step's tools showing; play, speed, link, reset, menu and view stay put. A bent law marks the LAWS step.
+- The map is about 500 px square at 1000x760 (was about 300); trial cards sit beside it instead of covering it. No capability removed; keys unchanged.
+- Code: `Hooks.rail` (set by main.ts), `railLayout` in observatory.ts. Older UI tests run the flat toolbar; tests/rail.test.ts checks every flat tool is reachable in the rail. 489 tests pass; browser-checked at 1000x760.
+- Desktop only from here: owner says this is not a mobile app, so no phone work or phone checks. Narrow-window code is left as it was.
+- Milestone (proposed, then approved to start with the screen): one desktop workspace where you set up a system, change one thing and clearly see which effects change, when and why.
+- Next: wait for the owner's view of this screen before the next step. Candidate: make change-one-thing comparison (FORK) the clear centre of the TEST step. The A/B link is deferred until then.
 
 ## v1.72 — UNSEEN (change the world without the probe knowing)
 - Objective 1, built on FORK. Shelf 4 "Still Water": eight sources ring the centre; run patch Q's clock at least twice as fast (or half) while the centre's record stays identical. Lesson: a listener knows only the lines that reach it.

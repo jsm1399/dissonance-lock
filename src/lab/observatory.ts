@@ -4,7 +4,7 @@ import { auditLine, echoLine, lawsLine, sci } from "./lines.js";
 import { contour, sliceWavefront, wavefront } from "../core/strata/index.js";
 import type { Vec } from "../core/strata/index.js";
 import { FONT, hsl, text } from "../game/render.js";
-import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, ARRIVE_MAX, arriveTag } from "../core/laws/index.js";
+import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, ARRIVE_MAX, arriveTag, isLawful } from "../core/laws/index.js";
 import type { Laws } from "../core/laws/index.js";
 import {
   LAW_KEYS, SIZE, setArrive, addArrive, cycleArriveFront, moveArriveFront, arriveIndex, regimeBefore, clearArrive, cycleArrive, toggleRevert, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, travel, cycleTravel, traveling, dopplerOf, moveSpeed, parkTime, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, slide, cycleSlide, sliding, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo,
@@ -28,6 +28,8 @@ import type { PostGuess, Trial, TrialState } from "./trials.js";
 import type { WorldSpec } from "./world.js";
 
 export interface Hooks {
+  /** desktop workspace: a tool rail in four steps and a large world view */
+  rail?: boolean;
   onChange(spec: WorldSpec): void;
   onExit(): void;
   /** returns the shareable URL for a spec */
@@ -111,6 +113,8 @@ export function createObservatory(hooks: Hooks): Observatory {
   let loopFrom: string | null = null;
   /** narrow screens show one toolbar group at a time */
   let tbGroup = "build";
+  /** rail layout: the workflow step whose tools are showing */
+  let stage = "build";
   /** Calibration Trial in progress: the goal must hold for HOLD seconds */
   let trial: { idx: number; held: number; secs: number; edits: number; done: boolean; res: TrialState; seed: number; guess: Laws | null; post: PostGuess | null; hidden: boolean } | null = null;
   let attempt = 0;
@@ -259,6 +263,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       })()),
       ...(trial ? [] : arriveItems()),
     ];
+    if (hooks.rail && w >= 640) { railLayout(ctx, w, h, items, isLawful(laws)); return; }
     const narrow = w < 640;
     const groups = ["build", "run", "laws", ...(trial ? [] : ["forge"])];
     if (narrow && !groups.includes(tbGroup)) tbGroup = "build";
@@ -292,6 +297,31 @@ export function createObservatory(hooks: Hooks): Observatory {
     };
   }
 
+  /** v1.73 desktop workspace: steps and their tools on the left, the world as large as the window allows. */
+  function railLayout(ctx: CanvasRenderingContext2D, w: number, h: number, items: { id: string; label: string; g: string; brk?: boolean }[], lawful: boolean): void {
+    const stageOf = (it: { id: string; g: string }): string => ["play", "speed", "view", "link", "share", "reset", "menu"].includes(it.id) ? "foot"
+      : /^(epoch|arrive)/.test(it.id) ? "change" : it.g === "laws" ? "laws" : it.g === "forge" || ["fork", "swap", "court"].includes(it.id) ? "test"
+      : ["heat", "omap", "haven", "zeta", "plane"].includes(it.id) ? "observe" : "build";
+    ctx.font = `700 11px ${FONT}`;
+    btns = [["build", "1  BUILD"], ["laws", lawful ? "2  LAWS" : "2  LAWS •"], ["change", "3  CHANGE"], ["observe", "4  OBSERVE"], ["test", "5  TEST"]]
+      .map(([id, label], i) => ({ id: `stage:${id}`, label, x: 8 + (i % 2) * 136, y: 8 + Math.floor(i / 2) * 28, w: 132, h: 24 }));
+    let col = 0, y = 106;
+    const put = (name: string): void => {
+      for (const it of items.filter((q) => stageOf(q) === name)) {
+        const wide = ctx.measureText(it.label).width > 124;
+        if ((wide || it.brk) && col) { col = 0; y += 22; }
+        btns.push({ id: it.id, label: it.label, x: 8 + col * 136, y, w: wide ? 268 : 132, h: 20 });
+        if (wide || col) { col = 0; y += 22; } else col = 1;
+      }
+      if (col) { col = 0; y += 22; }
+    };
+    put(stage); y += 6; put("foot");
+    const R = 280, st = { x: R, y: 8, w: w - R - 8, h: Math.max(120, h - BOT_H - 16) };
+    let s = Math.max(120, Math.min(st.w, st.h)) / SIZE, x0 = trial ? R : R + (st.w - s * SIZE) / 2, y0 = 8;
+    if (view === "st") { const side = Math.max(110, Math.min(st.w * 0.28, st.h * 0.26)); s = side / SIZE; x0 = st.x + 46; y0 = st.y + 12; }
+    geo = { st, w, h, s, x0, y0, tbH: 4, botTop: h - BOT_H, trackX0: 64, trackX1: w - 20, trackY: h - BOT_H + 20 };
+  }
+
   const toWorld = (px: number, py: number): Vec => [(px - geo.x0) / geo.s, (py - geo.y0) / geo.s];
   const inWorld = (p: Vec) => p[0] >= 0 && p[0] <= SIZE && p[1] >= 0 && p[1] <= SIZE;
 
@@ -312,6 +342,7 @@ export function createObservatory(hooks: Hooks): Observatory {
   function begin(t: Trial, i: number): void {
     const seed = pinSeed !== null && !custom ? pinSeed : (hooks.seedBase?.() ?? 0) + ++attempt;
     lab = newLab(t.world(seed));
+    stage = lab.spec.epoch || lab.spec.arrive ? "change" : "laws"; // most trials turn a law
     lab.t = t.t;
     dropFork();
     if (t.probe) placeProbe(lab, t.probe);
@@ -323,6 +354,7 @@ export function createObservatory(hooks: Hooks): Observatory {
 
   function activate(id: string): void {
     if (id.startsWith("grp:")) { tbGroup = id.slice(4); return; }
+    if (id.startsWith("stage:")) { stage = id.slice(6); return; }
     const l = lab as Lab;
     if (id === "play") { if (l.t >= TMAX) l.t = 0; l.playing = !l.playing; }
     else if (id === "speed") l.speedIdx = (l.speedIdx + 1) % SPEEDS.length;
@@ -1017,11 +1049,12 @@ export function createObservatory(hooks: Hooks): Observatory {
   function drawTrial(c: CanvasRenderingContext2D, now: number): void {
     if (!trial) return;
     const t = cur(), { x0, y0, s } = geo;
-    const wv = Math.min(SIZE * s - 12, 560), x = x0 + 6;
+    const room = geo.w - (x0 + SIZE * s) - 16, side = !!hooks.rail && view === "map" && room >= 180;
+    const wv = side ? Math.min(room, 360) : Math.min(SIZE * s - 12, 560), x = side ? x0 + SIZE * s + 8 : x0 + 6;
     c.font = `400 10px ${FONT}`;
     // the brief wraps to at most 3 lines inside the panel and ends in an ellipsis rather than overflowing it
-    const lines = wrapLines((q) => c.measureText(q).width, t.briefFor ? t.briefFor(trial.seed) : t.brief, wv - 20, 3);
-    const hh = 38 + 12 * lines.length, y = y0 + SIZE * s - hh - 6;
+    const lines = wrapLines((q) => c.measureText(q).width, t.briefFor ? t.briefFor(trial.seed) : t.brief, wv - 20, side ? 28 : 3);
+    const hh = 38 + 12 * lines.length + (side ? 36 : 0), y = side ? y0 : y0 + SIZE * s - hh - 6;
     const cleared = trial.done || (!custom && pinSeed === null && (hooks.cleared?.().includes(t.id) ?? false)) || (shelfIdx !== null && (hooks.cleared?.().includes(shelf()[shelfIdx].id) ?? false));
     c.fillStyle = "rgba(3,5,9,0.88)"; c.fillRect(x, y, wv, hh);
     const col = trial.done ? "#7fdbca" : "#ffb454";
@@ -1029,7 +1062,9 @@ export function createObservatory(hooks: Hooks): Observatory {
     text(c, `${shelfIdx !== null ? `SHELF ${shelfIdx + 1}/${shelf().length}` : custom ? "SHARED TRIAL" : `TRIAL ${trial.idx + 1}/${TRIALS.length}`} · ${t.name.toUpperCase()}${cleared ? "  ✓" : ""}`, x + 10, y + 14, 12, col, "left", "700", wv - 20);
     lines.forEach((ln, i) => text(c, ln, x + 10, y + 29 + i * 12, 10, "rgba(220,230,245,0.9)"));
     const st = trial.done ? (shelfIdx !== null ? "✓ CLEARED · Tab: next shelf trial" : custom ? "✓ CLEARED · Tab: built-in trials" : pinSeed !== null && hooks.dailyText ? "✓ CLEARED · SHARE copies the result" : "✓ CLEARED · Tab: next trial") : trial.res.status;
-    text(c, st, x + 10, y + hh - 9, 10, trial.res.ok ? "#7fdbca" : "#ff7a90", "left", "700", wv - 20);
+    c.font = `700 10px ${FONT}`;
+    const said = side ? wrapLines((q) => c.measureText(q).width, st, wv - 20, 4) : [st];
+    said.forEach((ln, i) => text(c, ln, x + 10, y + hh - 9 - (said.length - 1 - i) * 12, 10, trial?.res.ok ? "#7fdbca" : "#ff7a90", "left", "700", wv - 20));
     if (!trial.done && trial.held > 0) { c.fillStyle = "#7fdbca"; c.fillRect(x, y + hh - 3, wv * Math.min(1, trial.held / HOLD), 2); }
     void now;
   }
@@ -1116,10 +1151,14 @@ export function createObservatory(hooks: Hooks): Observatory {
   }
 
   function drawToolbar(c: CanvasRenderingContext2D, l: Lab): void {
+    if (btns[0]?.id.startsWith("stage:")) {
+      const hint: Record<string, string> = { build: "Place sources and regions.", laws: "Set the physics.", change: "Change a law mid-run.", observe: "See what arrives, and where.", test: "Compare and judge." };
+      text(c, hint[stage], 8, 98, 10, "rgba(180,200,220,0.7)");
+    }
     for (const b of btns) {
       const isLaw = b.id.startsWith("law:");
       const bent = isLaw && !lawIsDefault(b.id.slice(4) as LawKey, shown(l));
-      const on = b.id === `grp:${tbGroup}` || (b.id === "bulk" && !!l.spec.bulk) || (b.id === l.tool) || (b.id === "heat" && !!l.heat) || (b.id === "omap" && omap) || (b.id === "fork" && !!fork) || (b.id === "play" && l.playing);
+      const on = b.id === `grp:${tbGroup}` || b.id === `stage:${stage}` || (b.id === "bulk" && !!l.spec.bulk) || (b.id === l.tool) || (b.id === "heat" && !!l.heat) || (b.id === "omap" && omap) || (b.id === "fork" && !!fork) || (b.id === "play" && l.playing);
       const col = bent ? "#ffb454" : "#7fdbca";
       c.fillStyle = bent ? "rgba(255,180,84,0.16)" : on ? "rgba(127,219,202,0.22)" : "rgba(255,255,255,0.05)";
       c.fillRect(b.x, b.y, b.w, b.h);

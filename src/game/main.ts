@@ -56,6 +56,7 @@ const SESSION_SEED = (() => {
   return Math.floor(Math.random() * 1e6);
 })();
 const obs = createObservatory({
+  rail: true,
   seedBase: () => SESSION_SEED,
   onChange(spec) {
     try { localStorage.setItem(LAB_KEY, JSON.stringify(spec)); } catch { /* storage unavailable */ }

@@ -52,6 +52,7 @@ const SESSION_SEED = (() => {
     return Math.floor(Math.random() * 1e6);
 })();
 const obs = createObservatory({
+    rail: true,
     seedBase: () => SESSION_SEED,
     onChange(spec) {
         try {
