@@ -1,4 +1,14 @@
-# STATUS — Dissonance-Lock v1.73
+# STATUS — Dissonance-Lock v1.74
+
+## v1.74 — The effects ledger (change one thing, see what changes)
+- With a world pinned by FORK, a panel beside the map lists every source: changed or unchanged at the probe, what changed (arrival, strength, clarity), when the probe first learns it ("learns at t" / "knows since t"), and the cause. Rows come in the order the probe learns things. On TEST with nothing pinned the same panel says how to start. It stays up on every step while a world is pinned. Reality A is always the first pin, B the changed one, even after a swap.
+- Causes are tested, not guessed. The difference between A and B is split into edits that can be undone alone (a region plus what sits inside it is one edit; a source plus its relays and cuts is one). For each changed source the edit is undone in a copy of B and its record compared with A: "cause" = undoing it restores A; "needs all of" = several are each needed; "shared by" = each undo alters it but none restores A; "any one of" = each edit alone is enough; "cause not isolated" otherwise. "Also shaped by" lists edits that matter without being needed. The record is every pulse through t 240 (arrival, strength, clarity), so "unchanged" means unchanged for the whole run.
+- Why: each row says how its path meets the cause (crosses d5: 28 of 54 units; sits inside c; its driver was changed; acts inside regions: N of M units; leg e1→r crosses d3 for relays), and whether pulses leave at other times or only fly differently.
+- Selecting a row (or clicking a source) draws its path on the map: solid in B, dashed in A, the stretches inside the blamed region in amber, edited regions outlined, a ring on every source that changed.
+- Code: `src/lab/effects.ts` (`diffEdits`, `transplant`, `compare`, `solveEffects` generator, `effectsOf`, wording helpers), `drawLedger`/`drawEffectPaths` in observatory.ts; the panel only exists in the rail (desktop) layout; `Observatory.effects()` for tests. Solving runs in 10 ms slices per frame; scrubbing time never recomputes it, only edits, probe moves and swaps do.
+- Limits: straight paths only (it says so under PATH·BENT); cause tests change one edit at a time, so a cancelling pair of edits shows as unchanged; pulses are paired by arrival order; the narrow flat toolbar keeps the old FORK text box.
+- 501 tests pass (tests/effects.test.ts, tests/effects-panel.test.ts); browser-checked at 1000x760.
+- Next: A/B share link (yardstick 5), then reading why-unchanged for paths that cross an edit.
 
 ## v1.73 — Desktop workspace (owner-approved: Observatory screen first)
 - The Observatory now has a tool rail on the left in five steps (BUILD, LAWS, CHANGE, OBSERVE, TEST), with only the current step's tools showing; play, speed, link, reset, menu and view stay put. A bent law marks the LAWS step.

@@ -6,6 +6,7 @@ import { FONT, hsl, text } from "../game/render.js";
 import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, ARRIVE_MAX, arriveTag, isLawful } from "../core/laws/index.js";
 import { LAW_KEYS, SIZE, setArrive, addArrive, cycleArriveFront, moveArriveFront, arriveIndex, regimeBefore, clearArrive, cycleArrive, toggleRevert, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, travel, cycleTravel, traveling, dopplerOf, moveSpeed, parkTime, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, slide, cycleSlide, sliding, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, orderAt, orderAtPos, findHaven, HAVEN_SPAN, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
 import { FORK_N, FORK_STEPS, forkLab, sameReality, swapFork, tellAt, tellLine } from "./fork.js";
+import { causeText, changeText, otherChanges, proofText, solveEffects } from "./effects.js";
 import { apparentDepth } from "./bulk.js";
 import { causalCone, spacetime } from "./spacetime.js";
 import { planesOf, rangeOf, setProbeOn, sliceOf } from "./slice.js";
@@ -64,14 +65,22 @@ export function createObservatory(hooks) {
     const fm = [];
     let fmKey = "", fmNext = 0;
     let ftell = null;
-    function dropFork() { fork = null; ftell = null; fmKey = ""; }
+    function dropFork() { fork = null; ftell = null; fmKey = ""; led = null; job = null; ledSel = null; ledStart = 0; ledHits = []; }
+    /** EFFECTS LEDGER: the solved comparison, the job solving the next one, the source in focus and the panel's rows */
+    let led = null;
+    let job = null;
+    let ledSel = null;
+    let ledStart = 0, ledJump = false;
+    let ledHits = [];
     /** Where the news of the change has arrived by now, and what the probe itself can tell. */
     function drawFork(c, l) {
         if (!fork || trial)
             return;
-        const { x0, y0, s } = geo, side = SIZE * s;
-        const line = (str, row, color) => text(c, str, x0 + 6, y0 + side - 24 + row * 14, 11, color, "left", "700", side - 12);
-        const back = () => { c.fillStyle = "rgba(5,7,11,0.85)"; c.fillRect(x0 + 1, y0 + side - 33, side - 2, 32); };
+        const { x0, y0, s } = geo, side = SIZE * s, panel = !!geo.led;
+        const line = (str, row, color) => { if (!panel)
+            text(c, str, x0 + 6, y0 + side - 24 + row * 14, 11, color, "left", "700", side - 12); };
+        const back = () => { if (panel)
+            return; c.fillStyle = "rgba(5,7,11,0.85)"; c.fillRect(x0 + 1, y0 + side - 33, side - 2, 32); };
         if (isBent(l) || isBent(fork.other)) {
             back();
             line("FORK needs straight paths in both realities", 0, "#ffb454");
@@ -99,15 +108,253 @@ export function createObservatory(hooks) {
         fm.forEach((t, i) => {
             if (t > l.t)
                 return;
-            c.fillStyle = l.t - t < 3 ? "rgba(255,210,120,0.45)" : "rgba(170,110,255,0.28)";
+            c.fillStyle = l.t - t < 3 ? (panel ? "rgba(255,210,120,0.3)" : "rgba(255,210,120,0.45)") : panel ? "rgba(170,110,255,0.13)" : "rgba(170,110,255,0.28)";
             c.fillRect(x0 + (i % FORK_N) * cell * s, y0 + Math.floor(i / FORK_N) * cell * s, cell * s + 0.5, cell * s + 0.5);
         });
         const tkey = `${l.rev}|${fork.id}|${l.probe.join(",")}|${hidden}`;
-        if (ftell?.key !== tkey)
+        if (!panel && ftell?.key !== tkey)
             ftell = { key: tkey, value: tellAt(fork.other, l) };
         back();
         line(`FORK · editing ${fork.editing} · shaded: already knows${fmNext < cells ? ` · mapping ${Math.floor((100 * fmNext) / cells)}%` : ""}`, 0, "#c9a6ff");
-        line(tellLine(ftell.value, l.t, fork.editing === "A"), 1, ftell.value && ftell.value.t <= l.t ? "#ffd278" : "#e8f1ff");
+        if (!panel && ftell)
+            line(tellLine(ftell.value, l.t, fork.editing === "A"), 1, ftell.value && ftell.value.t <= l.t ? "#ffd278" : "#e8f1ff");
+    }
+    /** A = the reality pinned first, B = the changed one, whichever of the two is on screen. */
+    const realities = (l) => (fork.editing === "B" ? [fork.other, l] : [l, fork.other]);
+    function solveLedger(l) {
+        if (!fork)
+            return;
+        const [a, b] = realities(l);
+        if (isBent(a) || isBent(b)) {
+            led = null;
+            job = null;
+            return;
+        }
+        const key = `${l.rev}|${fork.id}|${l.probe.join(",")}|${l.probeZ},${l.probeW}`;
+        if (led?.key === key) {
+            job = null;
+            return;
+        }
+        if (job?.key !== key) {
+            fork.other.probe = l.probe;
+            fork.other.probeZ = l.probeZ;
+            fork.other.probeW = l.probeW;
+            job = { key, gen: solveEffects(a, b, l.probe) };
+        }
+        const t0 = performance.now();
+        do {
+            const r = job.gen.next();
+            if (r.done) {
+                led = { key, value: r.value };
+                job = null;
+                return;
+            }
+        } while (performance.now() - t0 < 10);
+    }
+    const focusOf = (l, rows) => {
+        const id = ledSel ?? (l.sel?.kind === "emitter" ? l.sel.id : null);
+        return rows.find((r) => r.source === id) ?? rows.find((r) => r.change) ?? rows[0];
+    };
+    /** The focused source's path in both realities, the edited regions, and a ring on every source that changed. */
+    function drawEffectPaths(c, l, value, focus) {
+        const [a, b] = realities(l), { x0, y0, s } = geo;
+        const X = (x) => x0 + x * s, Y = (y) => y0 + y * s;
+        const causes = focus?.cause && focus.cause.kind !== "unknown" ? focus.cause.edits : [];
+        const ids = (list) => new Set(list.flatMap((e) => e.parts.filter((p) => p.kind === "domain").map((p) => p.id)));
+        const edited = ids(value.edits), blamed = ids(causes);
+        c.save();
+        c.beginPath();
+        c.rect(x0, y0, SIZE * s, SIZE * s);
+        c.clip();
+        for (const id of edited)
+            for (const w of [a, b]) {
+                const d = w.tree.domains().find((q) => q.id === id);
+                if (!d)
+                    continue;
+                c.strokeStyle = blamed.has(id) ? "#ffb454" : "rgba(255,180,84,0.45)";
+                c.lineWidth = blamed.has(id) ? 2 : 1;
+                c.setLineDash(w === a ? [3, 4] : []);
+                c.beginPath();
+                c.arc(X(d.centerRoot[0]), Y(d.centerRoot[1]), d.radiusRoot * s, 0, Math.PI * 2);
+                c.stroke();
+            }
+        c.setLineDash([]);
+        for (const r of value.rows) {
+            const q = r.legsB[r.legsB.length - 1] ?? r.legsA[r.legsA.length - 1];
+            if (!r.change || !q)
+                continue;
+            const first = (r.legsB.length ? r.legsB : r.legsA).find((g) => g.by === r.source) ?? q;
+            c.strokeStyle = "#ffb454";
+            c.lineWidth = 1.5;
+            c.beginPath();
+            c.arc(X(first.from[0]), Y(first.from[1]), 2.8 * s, 0, Math.PI * 2);
+            c.stroke();
+        }
+        if (focus) {
+            const line = (g) => { c.beginPath(); c.moveTo(X(g.from[0]), Y(g.from[1])); c.lineTo(X(g.to[0]), Y(g.to[1])); c.stroke(); };
+            c.strokeStyle = hsl(focus.hue, 85, 65);
+            c.lineWidth = 2.5;
+            focus.legsB.forEach(line);
+            // the stretches of the path that lie inside a region blamed for the change
+            const stretches = (legs, w) => {
+                for (const g of legs) {
+                    const len = g.segments.reduce((n, q) => n + q.length, 0) || 1;
+                    let at = 0;
+                    for (const q of g.segments) {
+                        const u = at / len, v = (at += q.length) / len;
+                        if (!w.tree.get(q.domain).chain.some((d) => blamed.has(d.id)))
+                            continue;
+                        c.beginPath();
+                        c.moveTo(X(g.from[0] + (g.to[0] - g.from[0]) * u), Y(g.from[1] + (g.to[1] - g.from[1]) * u));
+                        c.lineTo(X(g.from[0] + (g.to[0] - g.from[0]) * v), Y(g.from[1] + (g.to[1] - g.from[1]) * v));
+                        c.stroke();
+                    }
+                }
+            };
+            c.strokeStyle = "#ffb454";
+            c.lineWidth = 6;
+            c.globalAlpha = 0.75;
+            stretches(focus.legsB, b);
+            if ([...blamed].some((id) => !b.spec.domains.some((d) => d.id === id)))
+                stretches(focus.legsA, a);
+            c.globalAlpha = 1;
+            c.strokeStyle = "rgba(255,255,255,0.85)";
+            c.lineWidth = 1;
+            c.setLineDash([5, 5]);
+            focus.legsA.forEach(line);
+            c.setLineDash([]);
+        }
+        c.lineWidth = 1;
+        c.restore();
+    }
+    /** v1.74: the list beside the map: per source, what the change did, when the probe learns it, and why. */
+    function drawLedger(c, l) {
+        ledHits = [];
+        const box = geo.led;
+        if (!box)
+            return;
+        if (fork)
+            solveLedger(l);
+        const { x, y, w, h } = box, inner = w - 20;
+        c.fillStyle = "rgba(255,255,255,0.03)";
+        c.fillRect(x, y, w, h);
+        c.strokeStyle = "rgba(201,166,255,0.4)";
+        c.lineWidth = 1;
+        c.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+        let cy = y + 15;
+        const wrap = (str, size, width, max, weight = "400") => {
+            c.font = `${weight} ${size}px ${FONT}`;
+            return wrapLines((q) => c.measureText(q).width, str, width, max);
+        };
+        const para = (str, color, size = 10, max = 3, weight = "400", indent = 0) => {
+            for (const ln of wrap(str, size, inner - indent, max, weight)) {
+                text(c, ln, x + 10 + indent, cy, size, color, "left", weight, inner - indent);
+                cy += size + 3;
+            }
+        };
+        const soft = "rgba(200,215,235,0.75)", bright = "#e8f1ff", violet = "#c9a6ff", amber = "#ffd278";
+        para("What your change does", violet, 12, 1, "700");
+        cy += 3;
+        if (!fork) {
+            para("Compare this world with a changed one.", bright, 11, 3);
+            cy += 6;
+            para("1. Press FORK to pin this world as A.", soft, 10, 3);
+            cy += 3;
+            para("2. Change one thing in BUILD, LAWS or CHANGE.", soft, 10, 3);
+            cy += 3;
+            para("3. Read here which sources differ, when your probe learns it, and why.", soft, 10, 4);
+            return;
+        }
+        const [a, b] = realities(l);
+        if (isBent(a) || isBent(b)) {
+            para("The ledger needs straight paths in both realities: set PATH to STRAIGHT.", "#ffb454", 11, 4);
+            return;
+        }
+        const value = led?.value;
+        if (!value) {
+            para("Reading both realities…", soft, 11);
+            return;
+        }
+        const stale = job !== null;
+        if (!value.edits.length) {
+            para("A is pinned and nothing differs yet.", bright, 11, 3);
+            cy += 4;
+            para("Change one thing: move a source, edit a region or turn a law.", soft, 10, 4);
+            return;
+        }
+        const focus = focusOf(l, value.rows);
+        if (view === "map")
+            drawEffectPaths(c, l, value, focus);
+        value.edits.slice(0, 3).forEach((e) => para(`Changed: ${e.label}`, amber, 10, 2));
+        if (value.edits.length > 3)
+            para(`and ${value.edits.length - 3} more edits`, amber, 10, 1);
+        const n = value.rows.filter((r) => r.change).length;
+        para(stale ? "updating…" : `${n} of ${value.rows.length} sources differ at the probe${n ? "" : ` through t ${TMAX}`}`, soft, 10, 2);
+        cy += 4;
+        const bottom = y + h - 34;
+        if (ledJump) {
+            const i = value.rows.indexOf(focus);
+            if (i >= 0)
+                ledStart = i;
+            ledJump = false;
+        }
+        if (ledStart >= value.rows.length)
+            ledStart = 0;
+        let shown = ledStart;
+        for (; shown < value.rows.length; shown++) {
+            const r = value.rows[shown], on = r === focus;
+            const body = [];
+            const push = (t, color, size = 10, max = 3, weight = "400") => { for (const q of wrap(t, size, inner - 12, max, weight))
+                body.push({ t: q, color, size, weight }); };
+            if (r.change && r.cause) {
+                push(changeText(r.change), bright);
+                push(causeText(r.cause), amber, 10, 3, "700");
+                if (on) {
+                    for (const t of otherChanges(r.change))
+                        push(t, soft);
+                    if (r.change.a && r.change.b)
+                        push(r.change.fired ? (r.change.flight ? "pulses leave and travel differently" : "pulses leave at other times") : r.change.flight ? "same launches, other flight time" : "same timing", soft);
+                    if (r.path)
+                        push(r.path, soft);
+                    push(proofText(r.cause, r.source), "rgba(127,219,202,0.9)", 10, 4);
+                }
+            }
+            else if (on) {
+                push(r.heard ? `same record through t ${TMAX}` : `never heard here by t ${TMAX}, in A or B`, soft);
+                if (r.path)
+                    push(r.path, soft);
+            }
+            const height = 16 + body.reduce((m, q) => m + q.size + 3, 0) + 4;
+            if (cy + height > bottom && shown > ledStart)
+                break;
+            if (on) {
+                c.fillStyle = "rgba(201,166,255,0.13)";
+                c.fillRect(x + 4, cy - 9, w - 8, height);
+            }
+            c.fillStyle = hsl(r.hue, 80, 60);
+            c.beginPath();
+            c.arc(x + 14, cy, 4, 0, Math.PI * 2);
+            c.fill();
+            text(c, r.source, x + 24, cy, 12, bright, "left", "700", 60);
+            const when = r.change ? `${r.change.t <= l.t ? "knows since" : "learns at"} t ${r.change.t.toFixed(1)}` : r.heard ? "unchanged" : "not heard";
+            text(c, when, x + w - 10, cy, 10, r.change ? (r.change.t <= l.t ? amber : bright) : "rgba(127,219,202,0.8)", "right", "700");
+            ledHits.push({ id: `row:${r.source}`, x: x + 4, y: cy - 9, w: w - 8, h: height });
+            cy += 16;
+            for (const q of body) {
+                text(c, q.t, x + 22, cy, q.size, q.color, "left", q.weight, inner - 12);
+                cy += q.size + 3;
+            }
+            cy += 4;
+        }
+        const left = value.rows.length - shown;
+        if (left > 0 || ledStart > 0) {
+            const by = y + h - 30;
+            c.strokeStyle = "rgba(127,219,202,0.6)";
+            c.strokeRect(x + 8.5, by + 0.5, w - 17, 18);
+            text(c, left > 0 ? `${left} more below` : "back to the first", x + w / 2, by + 10, 10, "#7fdbca", "center", "700");
+            ledHits.push({ id: left > 0 ? `page:${shown}` : "page:0", x: x + 8, y: by, w: w - 16, h: 19 });
+        }
+        text(c, "dashed: A · solid: B · amber: edited · violet: news", x + 10, y + h - 6, 9, "rgba(180,200,220,0.6)", "left", "400", inner);
     }
     const OM = 24;
     let omap = false, omKey = "", omNext = 0;
@@ -298,14 +545,18 @@ export function createObservatory(hooks) {
         y += 6;
         put("foot");
         const R = 280, st = { x: R, y: 8, w: w - R - 8, h: Math.max(120, h - BOT_H - 16) };
-        let s = Math.max(120, Math.min(st.w, st.h)) / SIZE, x0 = trial ? R : R + (st.w - s * SIZE) / 2, y0 = 8;
+        // the ledger takes the right of the stage while a reality is pinned (and on TEST, to say how)
+        const want = view === "map" && !trial && (!!fork || stage === "test"), pw = Math.min(420, Math.max(268, st.w - st.h));
+        const panel = want && st.w - pw - 8 >= 240;
+        let s = Math.max(120, Math.min(panel ? st.w - pw - 8 : st.w, st.h)) / SIZE, x0 = trial || panel ? R : R + (st.w - s * SIZE) / 2, y0 = 8;
         if (view === "st") {
             const side = Math.max(110, Math.min(st.w * 0.28, st.h * 0.26));
             s = side / SIZE;
             x0 = st.x + 46;
             y0 = st.y + 12;
         }
-        geo = { st, w, h, s, x0, y0, tbH: 4, botTop: h - BOT_H, trackX0: 64, trackX1: w - 20, trackY: h - BOT_H + 20 };
+        const lx = x0 + SIZE * s + 8, led = panel ? { x: lx, y: 8, w: Math.min(440, w - lx - 8), h: st.h } : undefined;
+        geo = { led, st, w, h, s, x0, y0, tbH: 4, botTop: h - BOT_H, trackX0: 64, trackX1: w - 20, trackY: h - BOT_H + 20 };
     }
     const toWorld = (px, py) => [(px - geo.x0) / geo.s, (py - geo.y0) / geo.s];
     const inWorld = (p) => p[0] >= 0 && p[0] <= SIZE && p[1] >= 0 && p[1] <= SIZE;
@@ -828,6 +1079,8 @@ export function createObservatory(hooks) {
     }
     function place(p) {
         const l = lab;
+        ledSel = null;
+        ledJump = true;
         if (l.tool === "select") {
             const hit = hitTest(l, p);
             l.sel = hit;
@@ -1654,7 +1907,7 @@ export function createObservatory(hooks) {
     }
     function drawToolbar(c, l) {
         if (btns[0]?.id.startsWith("stage:")) {
-            const hint = { build: "Place sources and regions.", laws: "Set the physics.", change: "Change a law mid-run.", observe: "See what arrives, and where.", test: "Compare and judge." };
+            const hint = { build: "Place sources and regions.", laws: "Set the physics.", change: "Change a law mid-run.", observe: "See what arrives, and where.", test: "Pin A, change one thing, see effects." };
             text(c, hint[stage], 8, 98, 10, "rgba(180,200,220,0.7)");
         }
         for (const b of btns) {
@@ -1918,6 +2171,7 @@ export function createObservatory(hooks) {
         toScreen: (p) => [geo.x0 + p[0] * geo.s, geo.y0 + p[1] * geo.s],
         lab: () => lab,
         view: () => view,
+        effects: () => led?.value ?? null,
         openTrial(idx) { startTrial(idx); },
         openDaily(seed) { startTrial(TRIALS.findIndex((t) => t.id === "designer"), seed); },
         openCustom(ct) { shelfIdx = null; custom = asTrial(ct); begin(custom, -1); },
@@ -1990,6 +2244,9 @@ export function createObservatory(hooks) {
                     drawFork(ctx, lab);
                 drawArray(ctx, lab);
             }
+            ledHits = [];
+            if (view === "map")
+                drawLedger(ctx, lab);
             if (trial)
                 drawTrial(ctx, now);
             else
@@ -2186,6 +2443,19 @@ export function createObservatory(hooks) {
             const b = btns.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
             if (b) {
                 activate(b.id);
+                return;
+            }
+            const row = ledHits.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
+            if (row) {
+                if (row.id.startsWith("page:")) {
+                    ledStart = Number(row.id.slice(5));
+                    ledSel = null;
+                    l.sel = null;
+                }
+                else {
+                    ledSel = row.id.slice(4);
+                    l.sel = null;
+                }
                 return;
             }
             if (y >= geo.botTop && y <= geo.botTop + 40 && x >= geo.trackX0 - 12) {

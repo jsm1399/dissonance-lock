@@ -26,7 +26,7 @@ export function swapFork(lab, other) {
     return pinned;
 }
 /** The same observer, standing at p, inside `lab`'s world (its own arrival caches; launch times are shared). */
-function observer(lab, who, p) {
+export function observer(lab, who, p) {
     feedbackOf(lab);
     return { ...lab, probe: p, probeZ: who.probeZ, probeW: who.probeW, arrivals: new Map(), rays: new Map() };
 }
