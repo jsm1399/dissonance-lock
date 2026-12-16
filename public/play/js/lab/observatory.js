@@ -329,10 +329,16 @@ export function createObservatory(hooks) {
                     push(proofText(r.cause, r.source), "rgba(127,219,202,0.9)", 10, 4);
                 }
             }
-            else if (on) {
-                push(r.heard ? `same record through t ${TMAX}` : `never heard here by t ${TMAX}, in A or B`, soft);
-                if (r.path)
-                    push(r.path, soft);
+            else {
+                if (r.offset)
+                    push("edits cancel here", amber, 10, 1, "700");
+                if (on) {
+                    push(r.heard ? `same record through t ${TMAX}` : `never heard here by t ${TMAX}, in A or B`, soft);
+                    if (r.path)
+                        push(r.path, soft);
+                    if (r.why)
+                        push(r.why, "rgba(127,219,202,0.9)", 10, 4);
+                }
             }
             const height = 16 + body.reduce((m, q) => m + q.size + 3, 0) + 4;
             if (cy + height > bottom && shown > ledStart)

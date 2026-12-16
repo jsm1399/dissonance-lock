@@ -1,3 +1,6 @@
+## v1.76
+Ledger explains unchanged rows: each edit meeting the path is tried alone on A; offsetting edits are flagged "edits cancel here". Limit: only single edits are tried, straight paths only. Next: ledger for bent paths.
+
 # STATUS — Dissonance-Lock v1.75
 
 ## v1.75 — The A/B link (share and restore a comparison)

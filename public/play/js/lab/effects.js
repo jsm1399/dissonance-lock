@@ -380,6 +380,9 @@ export function* solveEffects(a, b, p = b.probe) {
             }
         }
     }
+    // one-edit worlds built on A, shared by every unchanged source that edit meets
+    const solo = new Map();
+    const still = sources.filter((e) => !changes.get(e.id)).map((e) => e.id);
     const rows = [];
     for (const e of sources) {
         const change = changes.get(e.id) ?? null, id = e.id;
@@ -392,7 +395,26 @@ export function* solveEffects(a, b, p = b.probe) {
         const legsB = b.spec.emitters.some((x) => x.id === id) ? legsOf(ob, id, change?.b?.local ?? rb.get(id)?.[0]?.local ?? null) : [];
         const about = cause && cause.kind !== "unknown" ? cause.edits : edits;
         const met = about.map((q) => meets(oa, ob, legsA, legsB, id, q));
+        // unchanged although an edit meets its path: try each such edit alone to see whether others offset it
+        const cancels = [], inert = [];
+        if (!change && (ra.has(id) || rb.has(id))) {
+            for (const [i, q] of about.entries()) {
+                if (!met[i].hit)
+                    continue;
+                if (!solo.has(q.id)) {
+                    const spec = transplant(a.spec, b.spec, q);
+                    solo.set(q.id, spec ? yield* world(spec, still) : null);
+                }
+                const h = solo.get(q.id);
+                if (h)
+                    (compare(ra.get(id), h.get(id)) ? cancels : inert).push(q);
+            }
+        }
+        const names = (l) => l.map((q) => q.label).join(", ");
+        const why = cancels.length ? `offset: ${names(cancels)} alone would change it; the other edits cancel that`
+            : inert.length ? `tested alone, no effect here: ${names(inert)}` : "";
         rows.push({
+            why, offset: cancels.length > 0,
             source: id, hue: e.hue, change, heard: ra.has(id) || rb.has(id), cause, legsA, legsB,
             path: (met.find((m) => m.hit) ?? met.find((m) => m.text))?.text ?? (edits.length ? "no edit lies on its path" : ""),
         });
