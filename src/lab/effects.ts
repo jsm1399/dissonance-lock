@@ -3,14 +3,14 @@
  * when it first learns that, and which edit did it. Reality A is the pinned world, B the changed one. A cause is
  * claimed only after it is tested: the edit is undone in a copy of B and the source's record is compared with A again.
  */
-import { TMAX, arrivalAt, auditPulse, emissionsUpTo, emitterPos, launchOf, newLab, probeSite } from "./lab.js";
+import { TMAX, arrivalAt, auditPulse, emissionsUpTo, emitterPos, BOX_MAX, BOX_MIN, BENT_N, fieldOf, isBent, launchOf, newLab, probeSite } from "./lab.js";
 import type { Lab } from "./lab.js";
 import { FORK_DT, FORK_REL, observer } from "./fork.js";
 import { buildTree, lawsOf, validate } from "./world.js";
 import type { DomainDef, EmitterDef, WorldSpec } from "./world.js";
 import { isLawful } from "../core/laws/index.js";
 import type { Laws } from "../core/laws/index.js";
-import { march } from "../core/strata/index.js";
+import { fermatField, march, sampleField, traceRoute } from "../core/strata/index.js";
 import type { Segment, Vec } from "../core/strata/index.js";
 
 // ---------- the edits that separate two worlds ----------
@@ -152,9 +152,22 @@ type Heard = Map<string, Pulse[]>;
 function* read(at: Lab, only?: ReadonlySet<string>): Generator<undefined, Heard> {
   const out: Heard = new Map();
   let n = 0;
+  // bent paths cost a field per pulse; once every clock has stopped changing, a fixed source's flight time repeats
+  const bent = isBent(at), flights = new Map<string, number>();
+  const steady = bent && !at.spec.arrive && !at.spec.epoch
+    ? Math.max(0, ...at.spec.domains.flatMap((d) => d.changes.map(([t]) => at.tree.toRootTime(d.parent, t)))) : Infinity;
   for (const em of emissionsUpTo(at, TMAX, 1e4)) {
     if (only && !only.has(em.emitter)) continue;
     if (++n % 8 === 0) yield;
+    if (bent) {
+      const key = `${em.emitter}|${em.k}`, from = `${em.emitter}|${em.pos.join(",")}`;
+      const known = em.launchRoot >= steady ? flights.get(from) : undefined;
+      if (known !== undefined) at.bent.set(key, em.launchRoot + known);
+      else {
+        if (!at.fields.has(key)) { yield; fieldOf(at, em, true); }
+        if (em.launchRoot >= steady) flights.set(from, arrivalAt(at, em) - em.launchRoot);
+      }
+    }
     const t = arrivalAt(at, em), e = at.spec.emitters.find((x) => x.id === em.emitter);
     if (t > TMAX || !e) continue;
     const a = auditPulse(at, e, em);
@@ -209,7 +222,25 @@ export function compare(x: readonly Pulse[] = [], y: readonly Pulse[] = []): Cha
 }
 
 // ---------- the path, and how it meets an edit ----------
-export interface Leg { from: [number, number]; to: [number, number]; by: string; toName: string; segments: Segment[] }
+export interface Leg { from: [number, number]; to: [number, number]; by: string; toName: string; segments: Segment[]; via?: [number, number][] }
+
+/** The route actually taken under PATH·BENT: null when the straight chord is as fast. */
+function bentRoute(lab: Lab, from: { domain: string; pos: Vec }, local: number, to: Vec): { via: [number, number][]; segments: Segment[] } | null {
+  const f = fermatField(lab.tree, from, local, BOX_MIN, BOX_MAX, BENT_N);
+  if (sampleField(f, BOX_MIN, BOX_MAX, to) >= march(lab.tree, from, local, { domain: "root", pos: to }, { maxStep: 1 }).rootTime - FORK_DT) return null;
+  const via = traceRoute(f, BOX_MIN, BOX_MAX, to).map((q): [number, number] => [q[0], q[1]]);
+  const segments: Segment[] = [];
+  let at: Vec = lab.tree.toRootPos(from.domain, from.pos), t = lab.tree.toRootTime(from.domain, local);
+  for (const next of via) {
+    const m = march(lab.tree, { domain: "root", pos: at }, t, { domain: "root", pos: next }, { maxStep: 1 });
+    for (const s of m.segments) {
+      const last = segments[segments.length - 1];
+      if (last && last.domain === s.domain) last.length += s.length; else segments.push({ ...s });
+    }
+    at = next; t = m.rootTime;
+  }
+  return { via, segments };
+}
 
 /** The legs a source's news travels: its relay chain from the driver down, then the last hop to the probe. */
 function legsOf(lab: Lab, id: string, local: number | null): Leg[] {
@@ -219,7 +250,8 @@ function legsOf(lab: Lab, id: string, local: number | null): Leg[] {
   for (let n = 0; e && n <= lab.spec.emitters.length; n++) {
     const tl = when ?? launchOf(lab, e.id, 1)?.launchLocal ?? 0, pos = emitterPos(lab, e, tl);
     const a = lab.tree.toRootPos(e.domain, pos), b = lab.tree.toRootPos(to.domain, to.pos);
-    out.unshift({ from: [a[0], a[1]], to: [b[0], b[1]], by: e.id, toName, segments: march(lab.tree, { domain: e.domain, pos }, tl, to, { maxStep: 1 }).segments });
+    const curve = isBent(lab) ? bentRoute(lab, { domain: e.domain, pos }, tl, b) : null;
+    out.unshift({ from: [a[0], a[1]], to: [b[0], b[1]], by: e.id, toName, ...(curve ?? { segments: march(lab.tree, { domain: e.domain, pos }, tl, to, { maxStep: 1 }).segments }) });
     to = { domain: e.domain, pos }; toName = e.id; when = null;
     const from: string | undefined = e.relay?.from;
     e = from ? lab.spec.emitters.find((x) => x.id === from) : undefined;
@@ -243,9 +275,12 @@ function meets(a: Lab, b: Lab, legsA: Leg[], legsB: Leg[], source: string, edit:
       }
       for (const leg of legs) {
         const len = within(lab, leg, (d) => d === p.id);
-        if (len > 0) return { hit: true, text: `${legs.length > 1 ? `leg ${leg.by}→${leg.toName}` : "path"} crosses ${p.id}: ${Math.round(len)} of ${Math.round(total(leg))} units` };
+        if (len > 0) return { hit: true, text: `${legs.length > 1 ? `leg ${leg.by}→${leg.toName}` : leg.via ? "bent path" : "path"} crosses ${p.id}: ${Math.round(len)} of ${Math.round(total(leg))} units` };
       }
-      miss ||= `path misses ${p.id}`;
+      // a bent route can dodge in one reality what it crossed in the other
+      const other = inB ? a : b, was = (inB ? legsA : legsB).some((l) => within(other, l, (d) => d === p.id) > 0);
+      if (was && legs.some((l) => l.via)) return { hit: true, text: `${inB ? "A" : "B"} crosses ${p.id}; ${inB ? "B" : "A"} bends clear of it` };
+      miss ||= `${legs.some((l) => l.via) ? "bent path" : "path"} misses ${p.id}`;
     } else if (p.kind === "emitter") {
       if (p.id === source) return { hit: true, text: "the source itself was changed" };
       if ([...legsA, ...legsB].some((l) => l.by === p.id)) return { hit: true, text: `its driver ${p.id} was changed` };

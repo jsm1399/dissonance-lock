@@ -49,7 +49,7 @@ export function swapFork(lab: Lab, other: Lab): Lab {
 /** The same observer, standing at p, inside `lab`'s world (its own arrival caches; launch times are shared). */
 export function observer(lab: Lab, who: Lab, p: Vec): Lab {
   feedbackOf(lab);
-  return { ...lab, probe: p, probeZ: who.probeZ, probeW: who.probeW, arrivals: new Map(), rays: new Map() };
+  return { ...lab, probe: p, probeZ: who.probeZ, probeW: who.probeW, arrivals: new Map(), rays: new Map(), bent: new Map(), exact: true };
 }
 
 interface Heard { t: number; em: Emission }

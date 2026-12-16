@@ -28,7 +28,7 @@ export function swapFork(lab, other) {
 /** The same observer, standing at p, inside `lab`'s world (its own arrival caches; launch times are shared). */
 export function observer(lab, who, p) {
     feedbackOf(lab);
-    return { ...lab, probe: p, probeZ: who.probeZ, probeW: who.probeW, arrivals: new Map(), rays: new Map() };
+    return { ...lab, probe: p, probeZ: who.probeZ, probeW: who.probeW, arrivals: new Map(), rays: new Map(), bent: new Map(), exact: true };
 }
 /** Everything heard by `until`, per source, in arrival order. */
 function record(at, until) {

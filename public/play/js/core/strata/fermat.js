@@ -84,6 +84,7 @@ export function fermatField(tree, from, tEmitLocal, min, max, n, step) {
     const centre = (i, j) => [min[0] + (i + 0.5) * cw, min[1] + (j + 0.5) * ch];
     const dist = new Float64Array(n * n).fill(Infinity);
     const done = new Uint8Array(n * n);
+    const prev = new Int32Array(n * n).fill(-1);
     const heap = new MinHeap();
     // seed: the cells around the source, reached straight from it
     const si = Math.floor((src[0] - min[0]) / cw), sj = Math.floor((src[1] - min[1]) / ch);
@@ -116,6 +117,7 @@ export function fermatField(tree, from, tEmitLocal, min, max, n, step) {
             const nt = t + edgeTime(tree, a, centre(ni, nj), t, maxStep);
             if (nt < dist[nk]) {
                 dist[nk] = nt;
+                prev[nk] = k;
                 heap.push(nt, nk);
             }
         }
@@ -127,7 +129,7 @@ export function fermatField(tree, from, tEmitLocal, min, max, n, step) {
         if (v > tmax)
             tmax = v;
     }
-    return { n, values: dist, tmin, tmax };
+    return { n, values: dist, tmin, tmax, prev };
 }
 /** Bilinear sample of a field at root position p (clamped to the box). */
 export function sampleField(f, min, max, p) {
@@ -137,6 +139,20 @@ export function sampleField(f, min, max, p) {
     const fx = gx - i, fy = gy - j;
     const v = (a, b) => f.values[b * f.n + a];
     return (v(i, j) * (1 - fx) + v(i + 1, j) * fx) * (1 - fy) + (v(i, j + 1) * (1 - fx) + v(i + 1, j + 1) * fx) * fy;
+}
+/** The bent route to p as points after the source: cell centres back-tracked from the earliest cell around p, then p. */
+export function traceRoute(f, min, max, p) {
+    const n = f.n, cw = (max[0] - min[0]) / n, ch = (max[1] - min[1]) / n;
+    const cell = (v) => Math.min(n - 2, Math.max(0, Math.floor(v - 0.5)));
+    const i = cell((p[0] - min[0]) / cw), j = cell((p[1] - min[1]) / ch);
+    let k = j * n + i;
+    for (const q of [k + 1, k + n, k + n + 1])
+        if (f.values[q] < f.values[k])
+            k = q;
+    const out = [p];
+    for (; k >= 0 && f.prev; k = f.prev[k])
+        out.unshift([min[0] + ((k % n) + 0.5) * cw, min[1] + (Math.floor(k / n) + 0.5) * ch]);
+    return out;
 }
 /** Marching-squares contour of a field at `level`: line segments [x1,y1,x2,y2] in root coordinates. */
 export function contour(f, min, max, level) {

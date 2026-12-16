@@ -157,7 +157,7 @@ export function createObservatory(hooks: Hooks): Observatory {
     const { x0, y0, s } = geo, side = SIZE * s, panel = !!geo.led;
     const line = (str: string, row: number, color: string): void => { if (!panel) text(c, str, x0 + 6, y0 + side - 24 + row * 14, 11, color, "left", "700", side - 12); };
     const back = (): void => { if (panel) return; c.fillStyle = "rgba(5,7,11,0.85)"; c.fillRect(x0 + 1, y0 + side - 33, side - 2, 32); };
-    if (isBent(l) || isBent(fork.other)) { back(); line("FORK needs straight paths in both realities", 0, "#ffb454"); return; }
+    if (isBent(l) || isBent(fork.other)) { back(); line("FORK map needs straight paths", 0, "#ffb454"); return; }
     if (sameReality(fork.other, l)) { back(); line(`FORK · A = B · change the world and watch the news travel`, 0, "#c9a6ff"); return; }
     const hidden = `${l.probeZ},${l.probeW}`;
     const horizon = FORK_STEPS.find((h) => h >= l.t) ?? TMAX;
@@ -195,7 +195,6 @@ export function createObservatory(hooks: Hooks): Observatory {
   function solveLedger(l: Lab): void {
     if (!fork) return;
     const [a, b] = realities(l);
-    if (isBent(a) || isBent(b)) { led = null; job = null; return; }
     const key = `${l.rev}|${fork.id}|${l.probe.join(",")}|${l.probeZ},${l.probeW}`;
     if (led?.key === key) { job = null; return; }
     if (job?.key !== key) {
@@ -239,21 +238,31 @@ export function createObservatory(hooks: Hooks): Observatory {
       c.beginPath(); c.arc(X(first.from[0]), Y(first.from[1]), 2.8 * s, 0, Math.PI * 2); c.stroke();
     }
     if (focus) {
-      const line = (g: Leg): void => { c.beginPath(); c.moveTo(X(g.from[0]), Y(g.from[1])); c.lineTo(X(g.to[0]), Y(g.to[1])); c.stroke(); };
+      const points = (g: Leg): [number, number][] => [g.from, ...(g.via ?? [g.to])];
+      const line = (g: Leg): void => { c.beginPath(); points(g).forEach((q, i) => (i ? c.lineTo(X(q[0]), Y(q[1])) : c.moveTo(X(q[0]), Y(q[1])))); c.stroke(); };
       c.strokeStyle = hsl(focus.hue, 85, 65); c.lineWidth = 2.5;
       focus.legsB.forEach(line);
       // the stretches of the path that lie inside a region blamed for the change
       const stretches = (legs: Leg[], w: Lab): void => {
         for (const g of legs) {
           const len = g.segments.reduce((n, q) => n + q.length, 0) || 1;
+          const pts = points(g), lens = pts.slice(1).map((q, k) => Math.hypot(q[0] - pts[k][0], q[1] - pts[k][1]));
+          const total = lens.reduce((n, d) => n + d, 0) || 1;
           let at = 0;
           for (const q of g.segments) {
             const u = at / len, v = (at += q.length) / len;
             if (!w.tree.get(q.domain).chain.some((d) => blamed.has(d.id))) continue;
-            c.beginPath();
-            c.moveTo(X(g.from[0] + (g.to[0] - g.from[0]) * u), Y(g.from[1] + (g.to[1] - g.from[1]) * u));
-            c.lineTo(X(g.from[0] + (g.to[0] - g.from[0]) * v), Y(g.from[1] + (g.to[1] - g.from[1]) * v));
-            c.stroke();
+            // the part of the drawn route between fractions u and v
+            let done = 0;
+            lens.forEach((d, k) => {
+              const lo = Math.max(u * total, done), hi = Math.min(v * total, done + d);
+              if (hi > lo) {
+                const xy = (m: number): [number, number] => [pts[k][0] + (pts[k + 1][0] - pts[k][0]) * (m - done) / d, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * (m - done) / d];
+                const p = xy(lo), r = xy(hi);
+                c.beginPath(); c.moveTo(X(p[0]), Y(p[1])); c.lineTo(X(r[0]), Y(r[1])); c.stroke();
+              }
+              done += d;
+            });
           }
         }
       };
@@ -296,7 +305,6 @@ export function createObservatory(hooks: Hooks): Observatory {
       return;
     }
     const [a, b] = realities(l);
-    if (isBent(a) || isBent(b)) { para("The ledger needs straight paths in both realities: set PATH to STRAIGHT.", "#ffb454", 11, 4); return; }
     const value = led?.value;
     if (!value) { para("Reading both realities…", soft, 11); return; }
     const stale = job !== null;

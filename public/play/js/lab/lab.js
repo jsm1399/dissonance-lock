@@ -783,7 +783,7 @@ export function rayAt(lab, em) {
     return r;
 }
 export const BENT_N = 40;
-const BOX_MIN = [0, 0], BOX_MAX = [SIZE, SIZE];
+export const BOX_MIN = [0, 0], BOX_MAX = [SIZE, SIZE];
 /** Bent (Fermat) paths are solved on a flat grid; a bulk world uses straight chords. */
 export const isBent = (lab) => lawsOf(lab.spec).path === "bent" && !lab.spec.bulk;
 /** Bent-path arrival field of one emission; null until solved (see `pumpFields`). */
@@ -803,6 +803,9 @@ export function fieldOf(lab, em, build = false) {
 export function arrivalAt(lab, em) {
     const key = `${em.emitter}|${em.k}`;
     if (isBent(lab)) {
+        const reused = lab.bent.get(key); // includes flight times the ledger carried over without a field
+        if (reused !== undefined)
+            return reused;
         const f = fieldOf(lab, em);
         if (!f)
             return rayAt(lab, em).rootTime;

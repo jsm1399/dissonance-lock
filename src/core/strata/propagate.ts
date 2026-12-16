@@ -90,6 +90,8 @@ export function wavefront(
 }
 
 export interface ArrivalField {
+  /** bent fields only: the cell each cell was reached from (-1 = straight from the source) */
+  prev?: Int32Array;
   n: number;
   /** row-major n*n arrival root-times; cell (i,j) centre = min + (i+.5, j+.5) * span / n */
   values: Float64Array;

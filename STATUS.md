@@ -3,6 +3,12 @@ Ledger explains unchanged rows: each edit meeting the path is tried alone on A; 
 
 # STATUS — Dissonance-Lock v1.75
 
+## v1.77: the ledger on bent paths
+- The effects ledger now runs under PATH·BENT: it draws the route actually taken and says when one reality crosses an edited region and the other bends clear.
+- Flight times are reused once every clock has stopped changing; default world with one edit solved in about 1.1 s (node).
+- Limits: strength and clarity are still judged along the straight chord (as the audit does); the FORK map still needs straight paths; large bent comparisons may stutter.
+- 514 tests passing; src typecheck clean. Next: ledger rows for edits to time-dependent things (epochs, ARRIVE, bulk).
+
 ## v1.75 — The A/B link (share and restore a comparison)
 - With a world pinned by FORK, LINK (button or L) copies `#ab=...`: both realities (A as pinned, B as changed), which one is on screen, the probe (including its hidden z/w), and the focused source. Opening it restores FORK with the ledger solving on its own; no setup. The address bar carries the same link while a comparison is pinned, so a reload restores it (nothing extra is stored; leaving the Observatory or dropping the pin ends it, and the single-world `#w=` link takes over again). Old `#w=` links open exactly as before.
 - Compact: A is carried whole, B only as what differs from A (top-level fields; domains and emitters by id). No compression library or stream was needed. Measured (characters of the encoded part): default world 780, default A/B with a law and a period changed 1106; largest world the lab allows (24 domains, 24 emitters) 6698 alone, 7098 with a small change, 13874 if every domain and emitter differs (about two worlds). Browsers handle all of these; the 14k worst case is long for chat apps, which may cut links near 2k-8k.
