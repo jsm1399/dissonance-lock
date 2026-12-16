@@ -17,6 +17,8 @@ import { decodeTrial, encodeTrial } from "../lab/forge.js";
 import { shelf } from "../lab/shelf.js";
 import type { CustomTrial } from "../lab/forge.js";
 import { decodeWorld, encodeWorld, parseWorld } from "../lab/world.js";
+import { decodeAB, encodeAB } from "../lab/ablink.js";
+import type { AbLink } from "../lab/ablink.js";
 import type { WorldSpec } from "../lab/world.js";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
@@ -55,14 +57,26 @@ const SESSION_SEED = (() => {
   } catch { /* no location */ }
   return Math.floor(Math.random() * 1e6);
 })();
+const abLink = (ab: AbLink) => `${location.origin}${location.pathname}#ab=${encodeAB(ab)}`;
+/** while a comparison is pinned the address carries both realities (#ab=); the reload and the shared link restore FORK */
+let pinned: AbLink | null = null;
 const obs = createObservatory({
   rail: true,
   seedBase: () => SESSION_SEED,
   onChange(spec) {
     try { localStorage.setItem(LAB_KEY, JSON.stringify(spec)); } catch { /* storage unavailable */ }
-    try { history.replaceState(null, "", `#w=${encodeWorld(spec)}`); } catch { /* ignore */ }
+    if (!pinned) { try { history.replaceState(null, "", `#w=${encodeWorld(spec)}`); } catch { /* ignore */ } }
   },
+  onFork(ab) {
+    pinned = ab;
+    try {
+      if (ab) history.replaceState(null, "", `#ab=${encodeAB(ab)}`);
+      else { const l = obs.lab(); if (l) history.replaceState(null, "", `#w=${encodeWorld(l.spec)}`); }
+    } catch { /* ignore */ }
+  },
+  abLink,
   onExit() {
+    pinned = null;
     obs.close();
     try { history.replaceState(null, "", location.pathname + location.search); } catch { /* ignore */ }
     toMenu();
@@ -84,6 +98,15 @@ const obs = createObservatory({
     try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
   },
 });
+function openFork(ab: AbLink): void {
+  game = null;
+  tutor = null;
+  ui.hint = null;
+  pinned = null;
+  obs.openFork(ab);
+  ui.screen = "lab";
+  sfx.unlock();
+}
 function openLab(spec?: WorldSpec): void {
   let w = spec;
   if (!w) {
@@ -512,6 +535,7 @@ resize();
   lab: () => obs.lab(),
   screen: (p: [number, number]) => obs.toScreen(p),
   openLab,
+  openFork,
   openTrials,
   openShelf,
   openDaily,
@@ -526,6 +550,10 @@ resize();
 if (location.hash.startsWith("#w=")) {
   const shared = decodeWorld(location.hash.slice(3));
   if (shared) openLab(shared);
+}
+if (location.hash.startsWith("#ab=")) {
+  const ab = decodeAB(location.hash.slice(4));
+  if (ab) openFork(ab);
 }
 if (location.hash.startsWith("#t=")) {
   const ct = decodeTrial(location.hash.slice(3));

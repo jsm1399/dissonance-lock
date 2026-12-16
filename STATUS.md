@@ -1,4 +1,13 @@
-# STATUS — Dissonance-Lock v1.74
+# STATUS — Dissonance-Lock v1.75
+
+## v1.75 — The A/B link (share and restore a comparison)
+- With a world pinned by FORK, LINK (button or L) copies `#ab=...`: both realities (A as pinned, B as changed), which one is on screen, the probe (including its hidden z/w), and the focused source. Opening it restores FORK with the ledger solving on its own; no setup. The address bar carries the same link while a comparison is pinned, so a reload restores it (nothing extra is stored; leaving the Observatory or dropping the pin ends it, and the single-world `#w=` link takes over again). Old `#w=` links open exactly as before.
+- Compact: A is carried whole, B only as what differs from A (top-level fields; domains and emitters by id). No compression library or stream was needed. Measured (characters of the encoded part): default world 780, default A/B with a law and a period changed 1106; largest world the lab allows (24 domains, 24 emitters) 6698 alone, 7098 with a small change, 13874 if every domain and emitter differs (about two worlds). Browsers handle all of these; the 14k worst case is long for chat apps, which may cut links near 2k-8k.
+- Updates to the address are throttled to one per 0.3 s, so dragging the probe does not hammer history.
+- Malformed or inconsistent `#ab=` links open nothing (B must itself be a valid world).
+- Code: `src/lab/ablink.ts` (`encodeAB`, `decodeAB`, `deltaOf`, `applyDelta`); `Hooks.abLink`/`Hooks.onFork`, `Observatory.openFork`/`share` in observatory.ts; `#ab=` handling and `pinned` in main.ts. Tests: tests/ablink.test.ts (510 tests pass).
+- Limits: time and tool state are not in the link; only the on-screen reality is editable on open (SWAP still works); a shared link with a focused source that does not exist falls back to the first changed row.
+- Next: show why a source is unchanged when its path crosses an edit with no net effect, or the next capability the owner approves.
 
 ## v1.74 — The effects ledger (change one thing, see what changes)
 - With a world pinned by FORK, a panel beside the map lists every source: changed or unchanged at the probe, what changed (arrival, strength, clarity), when the probe first learns it ("learns at t" / "knows since t"), and the cause. Rows come in the order the probe learns things. On TEST with nothing pinned the same panel says how to start. It stays up on every step while a world is pinned. Reality A is always the first pin, B the changed one, even after a swap.

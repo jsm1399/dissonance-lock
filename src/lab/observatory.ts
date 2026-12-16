@@ -7,7 +7,7 @@ import { FONT, hsl, text } from "../game/render.js";
 import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, ARRIVE_MAX, arriveTag, isLawful } from "../core/laws/index.js";
 import type { Laws } from "../core/laws/index.js";
 import {
-  LAW_KEYS, SIZE, setArrive, addArrive, cycleArriveFront, moveArriveFront, arriveIndex, regimeBefore, clearArrive, cycleArrive, toggleRevert, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, travel, cycleTravel, traveling, dopplerOf, moveSpeed, parkTime, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, slide, cycleSlide, sliding, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo,
+  LAW_KEYS, SIZE, DEPTH_MAX, setArrive, addArrive, cycleArriveFront, moveArriveFront, arriveIndex, regimeBefore, clearArrive, cycleArrive, toggleRevert, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, travel, cycleTravel, traveling, dopplerOf, moveSpeed, parkTime, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, slide, cycleSlide, sliding, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo,
   fieldOf, hitTest, isBent, metrics, orderAt, orderAtPos, findHaven, HAVEN_SPAN, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws,
 } from "./lab.js";
 import { FORK_N, FORK_STEPS, forkLab, sameReality, swapFork, tellAt, tellLine } from "./fork.js";
@@ -28,6 +28,7 @@ import type { CustomTrial, FreeLaw, Goal, GoalKind } from "./forge.js";
 import { nextLaw } from "./lab.js";
 import type { PostGuess, Trial, TrialState } from "./trials.js";
 import type { WorldSpec } from "./world.js";
+import type { AbLink } from "./ablink.js";
 
 export interface Hooks {
   /** desktop workspace: a tool rail in four steps and a large world view */
@@ -49,6 +50,10 @@ export interface Hooks {
   trialLink?(ct: CustomTrial): string;
   /** base added to every attempt seed of seeded trials, so each session meets different universes (default 0 = the fixed sequence 1, 2, 3 ...) */
   seedBase?(): number;
+  /** the shareable URL for a pinned comparison (both realities, the probe and the focused source) */
+  abLink?(ab: AbLink): string;
+  /** the comparison on screen changed (null: no comparison any more); keeps the address bar restorable */
+  onFork?(ab: AbLink | null): void;
 }
 
 interface Btn { id: string; label: string; x: number; y: number; w: number; h: number }
@@ -92,6 +97,10 @@ export interface Observatory {
   view(): "map" | "st" | "sl";
   /** the effects ledger of the pinned comparison once solved (test/inspection) */
   effects(): Effects | null;
+  /** open a shared comparison: both realities pinned, the probe and the focused source restored */
+  openFork(ab: AbLink): void;
+  /** the comparison on screen as a link payload, or null when nothing is pinned */
+  share(): AbLink | null;
   /** canvas pixel of a world point (test/inspection) */
   toScreen(p: Vec): [number, number];
 }
@@ -172,6 +181,16 @@ export function createObservatory(hooks: Hooks): Observatory {
   }
   /** A = the reality pinned first, B = the changed one, whichever of the two is on screen. */
   const realities = (l: Lab): [Lab, Lab] => (fork!.editing === "B" ? [fork!.other, l] : [l, fork!.other]);
+
+  /** The comparison as a link payload: A and B whichever is on screen, the probe, and the source in focus. */
+  function shareState(l: Lab): AbLink | null {
+    if (!fork || trial) return null;
+    const [a, b] = realities(l);
+    const focus = ledSel ?? (l.sel?.kind === "emitter" ? l.sel.id : null);
+    return { a: a.spec, b: b.spec, editing: fork.editing, probe: [l.probe[0], l.probe[1]], z: l.probeZ, w: l.probeW, focus };
+  }
+  const SHARE_GAP = 300;
+  let shareKey = "", shareAt = -1e9, sharedOn = false;
 
   function solveLedger(l: Lab): void {
     if (!fork) return;
@@ -334,7 +353,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       text(c, left > 0 ? `${left} more below` : "back to the first", x + w / 2, by + 10, 10, "#7fdbca", "center", "700");
       ledHits.push({ id: left > 0 ? `page:${shown}` : "page:0", x: x + 8, y: by, w: w - 16, h: 19 });
     }
-    text(c, "dashed: A · solid: B · amber: edited · violet: news", x + 10, y + h - 6, 9, "rgba(180,200,220,0.6)", "left", "400", inner);
+    text(c, "dashed A · solid B · amber edited · LINK = A+B", x + 10, y + h - 6, 9, "rgba(180,200,220,0.6)", "left", "400", inner);
   }
   const OM = 24;
   let omap = false, omKey = "", omNext = 0;
@@ -571,7 +590,8 @@ export function createObservatory(hooks: Hooks): Observatory {
         void hooks.copy(hooks.dailyText({ laws, secs: trial.secs, edits: trial.edits })).then((ok) => say(ok ? "result copied" : "copy unavailable"));
       }
     } else if (id === "link") {
-      void hooks.copy(hooks.link(l.spec)).then((ok) => say(ok ? "link copied" : "copy unavailable"));
+      const ab = hooks.abLink ? shareState(l) : null;
+      void hooks.copy(ab && hooks.abLink ? hooks.abLink(ab) : hooks.link(l.spec)).then((ok) => say(ok ? (ab ? "comparison link copied: A and B" : "link copied") : "copy unavailable"));
     } else if (id === "reset") {
       const keepTool = l.tool;
       if (trial) { if (custom) begin(custom, -1); else startTrial(trial.idx, pinSeed); say("trial reset"); return; }
@@ -1590,12 +1610,33 @@ export function createObservatory(hooks: Hooks): Observatory {
       view = "map";
       drag = null; scrubbing = false; wf.clear();
     },
+    share: () => (lab ? shareState(lab) : null),
+    openFork(ab) {
+      trial = null; custom = null; fg.goal = null; fg.start = null; fg.startProbe = null;
+      loopFrom = null;
+      dropFork();
+      const mine = ab.editing === "B" ? ab.b : ab.a, other = ab.editing === "B" ? ab.a : ab.b;
+      lab = newLab(JSON.parse(JSON.stringify(mine)) as WorldSpec);
+      const pin = newLab(JSON.parse(JSON.stringify(other)) as WorldSpec);
+      const at = (v: number): number => Math.min(SIZE, Math.max(0, v));
+      for (const q of [lab, pin]) { q.probe = [at(ab.probe[0]), at(ab.probe[1])]; q.probeZ = Math.min(DEPTH_MAX, Math.max(-DEPTH_MAX, ab.z)); q.probeW = Math.min(DEPTH_MAX, Math.max(-DEPTH_MAX, ab.w)); }
+      fork = { other: pin, editing: ab.editing, id: ++forks };
+      ledSel = ab.focus && (mine.emitters.some((e) => e.id === ab.focus) || other.emitters.some((e) => e.id === ab.focus)) ? ab.focus : null;
+      ledJump = ledSel !== null;
+      stage = "test";
+      lastRev = -1; view = "map"; drag = null; scrubbing = false; wf.clear();
+    },
     close() { dropFork(); trial = null; custom = null; shelfIdx = null; lab = null; drag = null; scrubbing = false; wf.clear(); },
     draw(ctx, w, h, now, dt) {
       if (!lab) return;
       if (lab.playing) {
         lab.t += dt * SPEEDS[lab.speedIdx];
         if (lab.t >= TMAX) { lab.t = TMAX; lab.playing = false; }
+      }
+      if (hooks.onFork) {
+        const key = fork && !trial ? `${lab.rev}|${fork.id}|${fork.editing}|${lab.probe[0]},${lab.probe[1]}|${lab.probeZ},${lab.probeW}|${ledSel ?? (lab.sel?.kind === "emitter" ? lab.sel.id : "")}` : "";
+        if (!key) { if (sharedOn) { sharedOn = false; shareKey = ""; hooks.onFork(null); } }
+        else if (key !== shareKey && now - shareAt >= SHARE_GAP) { shareKey = key; shareAt = now; sharedOn = true; hooks.onFork(shareState(lab)); }
       }
       if (lab.rev !== lastRev) { lastRev = lab.rev; if (!trial) hooks.onChange(lab.spec); }
       if (trial) {
