@@ -42,12 +42,14 @@ export function echoLine(lf: LawFitResult, narrow: boolean): string {
 export function auditLine(emitter: string, a: RayAudit, narrow: boolean): string {
   const pct = (a.relResidual * 100).toFixed(1);
   const ep = a.epoch ? ` · epoch r${a.epoch.rc.toFixed(0)} ${a.epoch.join} ${a.epoch.jump === 0 ? "±0" : `${a.epoch.jump > 0 ? "+" : ""}${(a.epoch.jump * 100).toFixed(0)}%`}${a.epoch.crossings && a.epoch.crossings > 1 ? ` ×${a.epoch.crossings}` : ""}` : "";
+  const solving = a.solving ? " · straight line while the route solves" : "";
   if (narrow) {
     const p0 = (a.relResidual * 100).toFixed(0);
     const v = a.verdict === "conserved" ? "✓ energy" : a.verdict === "created" ? `✗ CREATED +${p0}%` : `✗ DESTROYED ${p0}%`;
-    return `${emitter} r${a.r.toFixed(0)} · ${v} · flux ${sci(a.intensity)} · fid ${(a.fidelity * 100).toFixed(0)}% · abs ${sci(a.absorbedTotal)}${ep}`;
+    return `${emitter} r${a.r.toFixed(0)}${a.straight === undefined ? "" : " bent"} · ${v} · flux ${sci(a.intensity)} · fid ${(a.fidelity * 100).toFixed(0)}% · abs ${sci(a.absorbedTotal)}${ep}${solving}`;
   }
   const verdict = a.verdict === "conserved" ? "energy ✓ conserved"
     : a.verdict === "created" ? `energy ✗ CREATED +${pct}%` : `energy ✗ DESTROYED ${pct}%`;
-  return `${emitter}→probe r ${a.r.toFixed(0)} · ${verdict} · flux ${sci(a.intensity)} · fidelity ${(a.fidelity * 100).toFixed(0)}% · absorbed ${sci(a.absorbedTotal)}${ep}`;
+  const length = a.straight === undefined ? `r ${a.r.toFixed(0)}` : `bent ${a.r.toFixed(0)} (straight ${a.straight.toFixed(0)})`;
+  return `${emitter}→probe ${length} · ${verdict} · flux ${sci(a.intensity)} · fidelity ${(a.fidelity * 100).toFixed(0)}% · absorbed ${sci(a.absorbedTotal)}${ep}${solving}`;
 }

@@ -3,14 +3,14 @@
  * when it first learns that, and which edit did it. Reality A is the pinned world, B the changed one. A cause is
  * claimed only after it is tested: the edit is undone in a copy of B and the source's record is compared with A again.
  */
-import { TMAX, arrivalAt, auditPulse, emissionsUpTo, emitterPos, BOX_MAX, BOX_MIN, BENT_N, fieldOf, isBent, launchOf, newLab, probeSite } from "./lab.js";
+import { TMAX, arrivalAt, auditPulse, emissionsUpTo, emitterPos, bentLeg, BOX_MAX, BOX_MIN, BENT_N, fieldOf, isBent, launchOf, newLab, probeSite } from "./lab.js";
 import type { Lab } from "./lab.js";
 import { FORK_DT, FORK_REL, observer } from "./fork.js";
-import { buildTree, lawsOf, validate } from "./world.js";
+import { arrivesOf, buildTree, epochsOf, lawsOf, regimesOf, validate } from "./world.js";
 import type { DomainDef, EmitterDef, WorldSpec } from "./world.js";
 import { isLawful } from "../core/laws/index.js";
 import type { Laws } from "../core/laws/index.js";
-import { fermatField, march, sampleField, traceRoute } from "../core/strata/index.js";
+import { fermatField, march } from "../core/strata/index.js";
 import type { Segment, Vec } from "../core/strata/index.js";
 
 // ---------- the edits that separate two worlds ----------
@@ -58,6 +58,40 @@ function emitterLabel(a: EmitterDef | undefined, b: EmitterDef | undefined): str
   return `${q.id} ${out.join(", ") || "rewired"}`;
 }
 
+/** Each mid-run law change in words: when, and which laws it moves. */
+function epochWords(s: WorldSpec): string[] {
+  const books = regimesOf(s) as unknown as Record<string, unknown>[];
+  return epochsOf(s).map((ep, i) => {
+    const was = books[i], now = books[i + 1];
+    const moved = [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((k) => was[k] !== now[k])
+      .map((k) => `${LAW_NAME[k] ?? k} ${lawText(k, was[k])}→${lawText(k, now[k])}`);
+    if (ep.join === "energy") moved.push("energy join");
+    if (ep.front) moved.push(`front ×${num(ep.front.speed)} from ${num(ep.front.x)},${num(ep.front.y)}`);
+    return `t ${num(ep.t)} ${moved.join(", ") || "same laws"}`;
+  });
+}
+
+/** Each mid-run arrival-side edit in words. */
+function arriveWords(s: WorldSpec): string[] {
+  return arrivesOf(s).map((a) => {
+    const moved: string[] = [];
+    if (a.time !== undefined) moved.push(`TIME→${a.time.toUpperCase()}`);
+    if (a.medium !== undefined) moved.push(`MEDIUM→${a.medium.toUpperCase()}`);
+    if (a.limit !== undefined) moved.push(`LIMIT→${a.limit === null ? "OFF" : `×${a.limit}`}`);
+    if (a.front) moved.push("as a front");
+    return `t ${num(a.t)}${a.until === undefined ? "" : `–${num(a.until)}`} ${moved.join(", ")}`;
+  });
+}
+
+/** How the schedule of one kind of mid-run change differs between A and B. */
+function scheduleLabel(what: string, a: string[], b: string[]): string {
+  if (!a.length) return `${what} at ${b.join("; ")}`;
+  if (!b.length) return `${what} at ${a.join("; ")} removed`;
+  const fresh = b.filter((w) => !a.includes(w)), gone = a.filter((w) => !b.includes(w));
+  return fresh.length ? `${what} now ${fresh.join("; ")}${gone.length ? ` (was ${gone.join("; ")})` : ""}`
+    : gone.length ? `${what} at ${gone.join("; ")} removed` : `${what} details changed`;
+}
+
 export function diffEdits(a: WorldSpec, b: WorldSpec): Edit[] {
   const parts = new Map<string, Part & { label: string }>();
   const add = (kind: PartKind, id: string, label: string): void => { parts.set(`${kind}:${id}`, { kind, id, label }); };
@@ -69,8 +103,8 @@ export function diffEdits(a: WorldSpec, b: WorldSpec): Edit[] {
   for (const k of new Set([...Object.keys(la), ...Object.keys(lb)])) if (la[k] !== lb[k]) add("law", k, `law ${LAW_NAME[k] ?? k} ${lawText(k, la[k])} → ${lawText(k, lb[k])}`);
   const ca = new Set(cutsOf(a)), cb = new Set(cutsOf(b));
   for (const c of new Set([...ca, ...cb])) if (ca.has(c) !== cb.has(c)) add("cut", c, `${c.replace("|", " pulse ")} ${cb.has(c) ? "cut" : "restored"}`);
-  if (!same([a.epoch, a.later ?? []], [b.epoch, b.later ?? []])) add("epoch", "", "mid-run law change");
-  if (!same([a.arrive, a.arriveLater ?? []], [b.arrive, b.arriveLater ?? []])) add("arrive", "", "mid-run arrival edit");
+  if (!same([a.epoch, a.later ?? []], [b.epoch, b.later ?? []])) add("epoch", "", scheduleLabel("law change", epochWords(a), epochWords(b)));
+  if (!same([a.arrive, a.arriveLater ?? []], [b.arrive, b.arriveLater ?? []])) add("arrive", "", scheduleLabel("arrival change", arriveWords(a), arriveWords(b)));
   if (!!a.bulk !== !!b.bulk || !!a.bulk2 !== !!b.bulk2) add("dims", "", "hidden dimensions");
   if (a.rootSpeed !== b.rootSpeed) add("speed", "", `signal speed ${num(a.rootSpeed)} → ${num(b.rootSpeed)}`);
 
@@ -153,26 +187,29 @@ function* read(at: Lab, only?: ReadonlySet<string>): Generator<undefined, Heard>
   const out: Heard = new Map();
   let n = 0;
   // bent paths cost a field per pulse; once every clock has stopped changing, a fixed source's flight time repeats
-  const bent = isBent(at), flights = new Map<string, number>();
+  const bent = isBent(at), flights = new Map<string, { time: number; flux: number; clarity: number }>();
   const steady = bent && !at.spec.arrive && !at.spec.epoch
     ? Math.max(0, ...at.spec.domains.flatMap((d) => d.changes.map(([t]) => at.tree.toRootTime(d.parent, t)))) : Infinity;
   for (const em of emissionsUpTo(at, TMAX, 1e4)) {
     if (only && !only.has(em.emitter)) continue;
     if (++n % 8 === 0) yield;
-    if (bent) {
-      const key = `${em.emitter}|${em.k}`, from = `${em.emitter}|${em.pos.join(",")}`;
-      const known = em.launchRoot >= steady ? flights.get(from) : undefined;
-      if (known !== undefined) at.bent.set(key, em.launchRoot + known);
-      else {
-        if (!at.fields.has(key)) { yield; fieldOf(at, em, true); }
-        if (em.launchRoot >= steady) flights.set(from, arrivalAt(at, em) - em.launchRoot);
-      }
-    }
+    // a repeated flight takes the same route, so its time and its losses carry over
+    const from = `${em.emitter}|${em.pos.join(",")}`;
+    const known = bent && em.launchRoot >= steady ? flights.get(from) : undefined;
+    if (known) at.bent.set(`${em.emitter}|${em.k}`, em.launchRoot + known.time);
+    else if (bent && !at.fields.has(`${em.emitter}|${em.k}`)) { yield; fieldOf(at, em, true); }
     const t = arrivalAt(at, em), e = at.spec.emitters.find((x) => x.id === em.emitter);
-    if (t > TMAX || !e) continue;
-    const a = auditPulse(at, e, em);
+    if (!e || (t > TMAX && !bent)) continue;
+    let flux: number, clarity: number;
+    if (known) ({ flux, clarity } = known);
+    else {
+      const a = auditPulse(at, e, em);
+      flux = a.intensity; clarity = a.fidelity;
+      if (bent && em.launchRoot >= steady) flights.set(from, { time: t - em.launchRoot, flux, clarity });
+    }
+    if (t > TMAX) continue;
     const list = out.get(e.id) ?? [];
-    list.push({ t, launch: em.launchRoot, local: em.launchLocal, flux: a.intensity * (em.amp ?? 1), clarity: a.fidelity });
+    list.push({ t, launch: em.launchRoot, local: em.launchLocal, flux: flux * (em.amp ?? 1), clarity });
     out.set(e.id, list);
   }
   for (const list of out.values()) list.sort((x, y) => x.t - y.t || x.launch - y.launch);
@@ -225,21 +262,10 @@ export function compare(x: readonly Pulse[] = [], y: readonly Pulse[] = []): Cha
 export interface Leg { from: [number, number]; to: [number, number]; by: string; toName: string; segments: Segment[]; via?: [number, number][] }
 
 /** The route actually taken under PATH·BENT: null when the straight chord is as fast. */
-function bentRoute(lab: Lab, from: { domain: string; pos: Vec }, local: number, to: Vec): { via: [number, number][]; segments: Segment[] } | null {
+function legRoute(lab: Lab, from: { domain: string; pos: Vec }, local: number, to: Vec): { via: [number, number][]; segments: Segment[] } | null {
   const f = fermatField(lab.tree, from, local, BOX_MIN, BOX_MAX, BENT_N);
-  if (sampleField(f, BOX_MIN, BOX_MAX, to) >= march(lab.tree, from, local, { domain: "root", pos: to }, { maxStep: 1 }).rootTime - FORK_DT) return null;
-  const via = traceRoute(f, BOX_MIN, BOX_MAX, to).map((q): [number, number] => [q[0], q[1]]);
-  const segments: Segment[] = [];
-  let at: Vec = lab.tree.toRootPos(from.domain, from.pos), t = lab.tree.toRootTime(from.domain, local);
-  for (const next of via) {
-    const m = march(lab.tree, { domain: "root", pos: at }, t, { domain: "root", pos: next }, { maxStep: 1 });
-    for (const s of m.segments) {
-      const last = segments[segments.length - 1];
-      if (last && last.domain === s.domain) last.length += s.length; else segments.push({ ...s });
-    }
-    at = next; t = m.rootTime;
-  }
-  return { via, segments };
+  const route = bentLeg(lab.tree, f, from, local, to, march(lab.tree, from, local, { domain: "root", pos: to }, { maxStep: 1 }).rootTime);
+  return route && { via: route.via.map((q): [number, number] => [q[0], q[1]]), segments: route.segments };
 }
 
 /** The legs a source's news travels: its relay chain from the driver down, then the last hop to the probe. */
@@ -250,7 +276,7 @@ function legsOf(lab: Lab, id: string, local: number | null): Leg[] {
   for (let n = 0; e && n <= lab.spec.emitters.length; n++) {
     const tl = when ?? launchOf(lab, e.id, 1)?.launchLocal ?? 0, pos = emitterPos(lab, e, tl);
     const a = lab.tree.toRootPos(e.domain, pos), b = lab.tree.toRootPos(to.domain, to.pos);
-    const curve = isBent(lab) ? bentRoute(lab, { domain: e.domain, pos }, tl, b) : null;
+    const curve = isBent(lab) ? legRoute(lab, { domain: e.domain, pos }, tl, b) : null;
     out.unshift({ from: [a[0], a[1]], to: [b[0], b[1]], by: e.id, toName, ...(curve ?? { segments: march(lab.tree, { domain: e.domain, pos }, tl, to, { maxStep: 1 }).segments }) });
     to = { domain: e.domain, pos }; toName = e.id; when = null;
     const from: string | undefined = e.relay?.from;

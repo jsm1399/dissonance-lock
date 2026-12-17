@@ -1,7 +1,15 @@
 ## v1.76
 Ledger explains unchanged rows: each edit meeting the path is tried alone on A; offsetting edits are flagged "edits cancel here". Limit: only single edits are tried, straight paths only. Next: ledger for bent paths.
 
-# STATUS — Dissonance-Lock v1.75
+# STATUS — Dissonance-Lock v1.78
+
+## v1.78: readings follow the bent route
+- Under PATH·BENT, strength and clarity (AUDIT line, effects ledger) are read along the route the signal takes: loss and noise are summed over it, spreading uses its length, and law changes split it where the pulse had got to. The route is pulled taut first so grid zig-zag does not inflate it.
+- AUDIT says `bent N (straight M)`, or that it is on the straight line while the route solves.
+- Ledger labels say when a mid-run change strikes and what it moves (`law change at t 60 DIM 2→3`); epoch, ARRIVE and hidden-dimension edits are now exercised through the ledger.
+- Limits: focusing and defocusing of neighbouring rays is not modelled; only the first arrival's route counts; LAWS fit and triangulation still read straight lines; the FORK map still needs straight paths; bent comparisons with mid-run changes take about 2 s to solve.
+- Tests: tests/bent-reading.test.ts (521 pass).
+- Next: the owner's verdict on the ledger; candidates: hidden-dimension depth in the ledger's path text, LAWS fit on bent routes.
 
 ## v1.77: the ledger on bent paths
 - The effects ledger now runs under PATH·BENT: it draws the route actually taken and says when one reality crosses an edited region and the other bends clear.

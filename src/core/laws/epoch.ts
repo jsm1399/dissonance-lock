@@ -218,13 +218,16 @@ export function auditCuts(
  */
 export function frontCuts(
   trace: readonly (readonly [number, number])[], from: readonly number[], to: readonly number[], T: number, f: EpochFront,
+  /** the point at distance s, when the path is not the straight chord */
+  point?: (s: number) => readonly number[],
 ): { cuts: number[]; startsNew: boolean } {
   const D = Math.hypot(...from.map((v, i) => v - (to[i] ?? 0)));
   if (trace.length === 0) return { cuts: [], startsNew: false };
   const dir = from.map((v, i) => ((to[i] ?? 0) - v) / (D || 1));
   const g = (s: number, t: number): number => {
     let d2 = 0;
-    for (let i = 0; i < from.length; i++) { const o = i === 0 ? f.x : i === 1 ? f.y : 0, q = from[i] + dir[i] * s - o; d2 += q * q; }
+    const p = point?.(s);
+    for (let i = 0; i < from.length; i++) { const o = i === 0 ? f.x : i === 1 ? f.y : 0, q = (p ? p[i] : from[i] + dir[i] * s) - o; d2 += q * q; }
     return t - (T + Math.sqrt(d2) / f.speed);
   };
   const cuts: number[] = [];

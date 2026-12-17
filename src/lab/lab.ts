@@ -1,5 +1,5 @@
-import { reach, FB_BASE, analyzeFeedback, arrivalField, countInversions, calibrateBeacon, fermatField, lagSpread, locateND, locateSource, march, runFeedback, sampleField, zeroCountUpTo, zetaZero } from "../core/strata/index.js";
-import type { Arrival, ArrivalField, BeaconFix, LocateFix, FbAudit, FbEdge, FbNode, FbPulse, FbResult, FbSeed, StrataTree, Vec } from "../core/strata/index.js";
+import { bentRoute, coveredAt, pointAlong, reach, FB_BASE, analyzeFeedback, arrivalField, countInversions, calibrateBeacon, fermatField, lagSpread, locateND, locateSource, march, runFeedback, sampleField, zeroCountUpTo, zetaZero } from "../core/strata/index.js";
+import type { Arrival, ArrivalField, BentRoute, Site, BeaconFix, LocateFix, FbAudit, FbEdge, FbNode, FbPulse, FbResult, FbSeed, StrataTree, Vec } from "../core/strata/index.js";
 import { DIM_MAX, DIM_MIN, EPOCH_GAP, EPOCH_LATER_MAX, EPOCH_TMIN, LAWFUL, auditCuts, auditEpoch, auditRegimes, frontCuts, fluxPart, LOSS_STEPS, NOISE_STEPS, NOISEPOW_STEPS, SPREAD_STEPS, LOSSPOW_STEPS, LIMIT_STEPS, auditRay, consistentLaws, fitAbsorption, fitDelay, fitNoisePow } from "../core/laws/index.js";
 import type { DelayFit, EpochAudit, EpochDef, LawGuess, Laws, SpreadFit } from "../core/laws/index.js";
 import { DEPTH_CAP, LIMITS, MOVE_MAX, SLIDE_MAX, arrivesOf, buildTree, defaultWorld, epochsOf, hiddenAxes, lawsAfter, lawsOf, regimesOf, wellIds, moveBox } from "./world.js";
@@ -745,6 +745,8 @@ export function rayAt(lab: Lab, em: Emission): Arrival {
   return r;
 }
 
+/** A bent signal must beat the straight line by this much (s) to count as having gone another way. */
+export const BENT_GAIN = 0.01;
 export const BENT_N = 40;
 export const BOX_MIN: Vec = [0, 0], BOX_MAX: Vec = [SIZE, SIZE];
 /** Bent (Fermat) paths are solved on a flat grid; a bulk world uses straight chords. */
@@ -759,6 +761,33 @@ export function fieldOf(lab: Lab, em: Emission, build = false): ArrivalField | n
     lab.fields.set(key, f);
   }
   return f ?? null;
+}
+
+/**
+ * The route one pulse takes to a point under the bent law: null when the straight line is as fast. `chord` is the
+ * straight line's arrival time. Strength and clarity are read along whatever this returns.
+ */
+export function bentLeg(tree: StrataTree, f: ArrivalField, from: Site, local: number, to: Vec, chord: number): BentRoute | null {
+  if (sampleField(f, BOX_MIN, BOX_MAX, to) >= chord - BENT_GAIN) return null;
+  const route = bentRoute(tree, f, BOX_MIN, BOX_MAX, from, local, to);
+  return route.trace[route.trace.length - 1][1] < chord - BENT_GAIN / 2 ? route : null;
+}
+
+/** Routes per solved field and probe position (a field is dropped whenever its world or launch changes). */
+const routes = new WeakMap<ArrivalField, Map<string, BentRoute | null>>();
+/** The bent route of an emission to the probe; null = straight (or not solved yet: see `fieldOf`). */
+export function routeOf(lab: Lab, em: Emission): BentRoute | null {
+  const f = isBent(lab) ? fieldOf(lab, em) : null;
+  if (!f) return null;
+  let per = routes.get(f);
+  if (!per) routes.set(f, per = new Map());
+  const key = lab.probe.join(",");
+  let route = per.get(key);
+  if (route === undefined) {
+    route = bentLeg(lab.tree, f, { domain: em.domain, pos: em.pos }, em.launchLocal, lab.probe, rayAt(lab, em).rootTime);
+    per.set(key, route);
+  }
+  return route;
 }
 
 /**
@@ -1243,7 +1272,7 @@ function tracedRay(lab: Lab, em: Emission): Arrival {
   return arr;
 }
 
-/** Conservation audit of the latest emission of an emitter (default: selected, else first) along the chord to the probe. */
+/** Conservation audit of the latest emission of an emitter (default: selected, else first) on its way to the probe. */
 export function auditEmitter(lab: Lab, emitterId?: string): { emitter: string; audit: EpochAudit } | null {
   const id = emitterId ?? (lab.sel?.kind === "emitter" ? lab.sel.id : lab.spec.emitters[0]?.id);
   const e = lab.spec.emitters.find((x) => x.id === id);
@@ -1252,36 +1281,49 @@ export function auditEmitter(lab: Lab, emitterId?: string): { emitter: string; a
   return em ? { emitter: e.id, audit: auditPulse(lab, e, em) } : null;
 }
 
-/** The audit of one given pulse of an emitter along the chord to the probe. */
+/** The audit of one given pulse of an emitter, along the path it takes to the probe (bent worlds: the solved route). */
 export function auditPulse(lab: Lab, e: EmitterDef, em: Emission): EpochAudit {
-  const ray = rayAt(lab, em);
+  const route = routeOf(lab, em);
+  const audit = auditAlong(lab, e, em, route);
+  if (route) {
+    const from = lab.tree.toRootPos(e.domain, emitterPos(lab, e, em.launchLocal));
+    audit.straight = dist(from, probeSite(lab));
+  } else if (isBent(lab) && !fieldOf(lab, em)) audit.solving = true;
+  return audit;
+}
+
+/**
+ * Loss and clarity are summed along the path; spreading uses the path's length. Focusing or defocusing of
+ * neighbouring rays is not modelled.
+ */
+function auditAlong(lab: Lab, e: EmitterDef, em: Emission, route: BentRoute | null): EpochAudit {
+  const segments = route ? route.segments : rayAt(lab, em).segments;
   const from = lab.tree.toRootPos(e.domain, emitterPos(lab, e, em.launchLocal));
-  const r = dist(from, probeSite(lab));
   const to = probeSite(lab);
+  const r = route ? route.length : dist(from, to);
+  const dir = from.map((v, i) => ((to[i] ?? 0) - v) / (r || 1));
+  /** how far the pulse had got along its path at root time T */
+  const got = (T: number): number => (route ? coveredAt(route.trace, T) : reach(lab.tree, from, dir, em.launchRoot, T, r, 1));
   const ep = lab.spec.epoch;
   if (ep && lab.spec.later && lab.spec.later.length > 0) {
-    // several regimes: where the shell stood at each change decides the regime of every stretch of the chord
-    const eps = epochsOf(lab.spec), dir = from.map((v, i) => ((to[i] ?? 0) - v) / (r || 1));
+    // several regimes: where the shell stood at each change decides the regime of every stretch of the path
+    const eps = epochsOf(lab.spec);
     let start = 0;
     while (start < eps.length && em.launchRoot >= eps[start].t) start++;
     const cuts: number[] = [];
-    for (let i = start; i < eps.length; i++) cuts.push(reach(lab.tree, from, dir, em.launchRoot, eps[i].t, r, 1));
-    return auditRegimes(regimesOf(lab.spec), eps.map((q) => q.join), start, cuts, ray.segments, wellIds(lab.spec), ENERGY, r);
+    for (let i = start; i < eps.length; i++) cuts.push(got(eps[i].t));
+    return auditRegimes(regimesOf(lab.spec), eps.map((q) => q.join), start, cuts, segments, wellIds(lab.spec), ENERGY, r);
   }
   if (ep?.front) {
-    // a finite front: the pulse's own clock against each chord point's change time decides the regimes it lived in
-    const tr = tracedRay(lab, em);
-    const { cuts, startsNew } = frontCuts(tr.trace ?? [], from, to, ep.t, ep.front);
-    return auditCuts(lawsOf(lab.spec), lawsAfter(lab.spec), ep.join, startsNew, cuts, tr.segments, wellIds(lab.spec), ENERGY, r);
+    // a finite front: the pulse's own clock against each path point's change time decides the regimes it lived in
+    const trace = route ? route.trace : tracedRay(lab, em).trace ?? [];
+    const { cuts, startsNew } = frontCuts(trace, from, to, ep.t, ep.front, route ? (s) => pointAlong(route.points, s) : undefined);
+    return auditCuts(lawsOf(lab.spec), lawsAfter(lab.spec), ep.join, startsNew, cuts, route ? segments : tracedRay(lab, em).segments, wellIds(lab.spec), ENERGY, r);
   }
-  if (ep && em.launchRoot < ep.t) {
-    // the shell's reach at the change decides which regime each stretch of the chord lived under
-    const dir = from.map((v, i) => ((to[i] ?? 0) - v) / (r || 1));
-    const rc = reach(lab.tree, from, dir, em.launchRoot, ep.t, r, 1);
-    return auditEpoch(lawsOf(lab.spec), lawsAfter(lab.spec), ep.join, ray.segments, wellIds(lab.spec), ENERGY, r, rc);
-  }
+  // the shell's reach at the change decides which regime each stretch of the path lived under
+  if (ep && em.launchRoot < ep.t) return auditEpoch(lawsOf(lab.spec), lawsAfter(lab.spec), ep.join, segments, wellIds(lab.spec), ENERGY, r, got(ep.t));
   const laws = ep ? lawsAfter(lab.spec) : lawsOf(lab.spec);
-  return auditRay(laws, ray.segments, wellIds(lab.spec), ENERGY, r);
+  return auditRay(laws, segments, wellIds(lab.spec), ENERGY, r);
 }
 
 export const ENERGY = 100;

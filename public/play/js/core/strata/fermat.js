@@ -1,3 +1,4 @@
+import { march } from "./propagate.js";
 /**
  * Bent (Fermat) propagation: earliest-arrival field of one emission, found by a time-dependent
  * Dijkstra over a 2D grid with a 32-neighbour stencil. Unlike `march` (one straight chord, an
@@ -153,6 +154,67 @@ export function traceRoute(f, min, max, p) {
     for (; k >= 0 && f.prev; k = f.prev[k])
         out.unshift([min[0] + ((k % n) + 0.5) * cw, min[1] + (Math.floor(k / n) + 0.5) * ch]);
     return out;
+}
+/**
+ * The route to p as a taut polyline. The back-tracked grid route zig-zags (only certain headings exist), which would
+ * overstate its length, so waypoints are skipped wherever going straight takes no longer. Each leg is then marched.
+ */
+export function bentRoute(tree, f, min, max, from, tEmitLocal, p) {
+    const src = tree.toRootPos(from.domain, from.pos);
+    const pts = [[src[0], src[1]], ...traceRoute(f, min, max, p)];
+    const leg = (a, b, t) => march(tree, { domain: "root", pos: a }, t, { domain: "root", pos: b }, { maxStep: 1, trace: true });
+    const t0 = tree.toRootTime(from.domain, tEmitLocal);
+    const at = [t0];
+    for (let i = 1; i < pts.length; i++)
+        at.push(leg(pts[i - 1], pts[i], at[i - 1]).rootTime);
+    const points = [pts[0]], segments = [], trace = [[0, t0]];
+    let t = t0, length = 0;
+    for (let a = 0; a < pts.length - 1;) {
+        let best = a + 1, m = leg(pts[a], pts[best], t);
+        for (let j = a + 2; j < pts.length; j++) {
+            const q = leg(pts[a], pts[j], t);
+            if (q.rootTime - t > at[j] - at[a] + 1e-3)
+                break;
+            best = j;
+            m = q;
+        }
+        for (const [s, when] of (m.trace ?? []).slice(1))
+            trace.push([length + s, when]);
+        for (const s of m.segments) {
+            const last = segments[segments.length - 1];
+            if (last && last.domain === s.domain)
+                last.length += s.length;
+            else
+                segments.push({ ...s });
+        }
+        length += Math.hypot(pts[best][0] - pts[a][0], pts[best][1] - pts[a][1]);
+        points.push(pts[best]);
+        t = m.rootTime;
+        a = best;
+    }
+    return { via: points.slice(1), points, segments, trace, length };
+}
+/** Distance covered along a traced route by root time T (0 before launch, the whole length after arrival). */
+export function coveredAt(trace, T) {
+    if (trace.length === 0 || T <= trace[0][1])
+        return 0;
+    for (let i = 1; i < trace.length; i++) {
+        const [s0, t0] = trace[i - 1], [s1, t1] = trace[i];
+        if (T <= t1)
+            return s0 + ((s1 - s0) * (T - t0)) / (t1 - t0 || 1);
+    }
+    return trace[trace.length - 1][0];
+}
+/** The point at distance s along a polyline. */
+export function pointAlong(points, s) {
+    let left = Math.max(0, s);
+    for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1], b = points[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (left <= d && d > 0)
+            return [a[0] + ((b[0] - a[0]) * left) / d, a[1] + ((b[1] - a[1]) * left) / d];
+        left -= d;
+    }
+    return points[points.length - 1];
 }
 /** Marching-squares contour of a field at `level`: line segments [x1,y1,x2,y2] in root coordinates. */
 export function contour(f, min, max, level) {

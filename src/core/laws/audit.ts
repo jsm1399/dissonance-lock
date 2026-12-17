@@ -23,6 +23,10 @@ export interface RayAudit {
   fidelity: number;
   /** fidelity lost per well, for the ledger */
   noiseBy: Record<string, number>;
+  /** set when r is the length of a bent route: the straight-line distance it is longer than */
+  straight?: number;
+  /** a bent world whose route is not solved yet: this reading is along the straight line for now */
+  solving?: boolean;
 }
 
 export const TOL = 1e-9;
