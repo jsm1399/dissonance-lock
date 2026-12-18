@@ -3,7 +3,7 @@
  * when it first learns that, and which edit did it. Reality A is the pinned world, B the changed one. A cause is
  * claimed only after it is tested: the edit is undone in a copy of B and the source's record is compared with A again.
  */
-import { TMAX, arrivalAt, auditPulse, emissionsUpTo, emitterPos, bentLeg, BOX_MAX, BOX_MIN, BENT_N, fieldOf, isBent, launchOf, newLab, probeSite } from "./lab.js";
+import { TMAX, arrivalAt, auditPulse, emissionsUpTo, emitterPos, bentLeg, BOX_MAX, BOX_MIN, BENT_N, fieldOf, isBent, launchOf, newLab, probeSite, strikesOf } from "./lab.js";
 import { FORK_DT, FORK_REL, observer } from "./fork.js";
 import { arrivesOf, buildTree, epochsOf, lawsOf, regimesOf, validate } from "./world.js";
 import { isLawful } from "../core/laws/index.js";
@@ -240,6 +240,8 @@ export function transplant(target, source, edit) {
         return null;
     }
 }
+/** The emission behind each pulse of a reading (kept aside so records still compare by value). */
+const emitted = new WeakMap();
 /** Everything the probe hears from every source through t = TMAX, in arrival order. Yields so a frame can stay short. */
 function* read(at, only) {
     const out = new Map();
@@ -278,7 +280,9 @@ function* read(at, only) {
         if (t > TMAX)
             continue;
         const list = out.get(e.id) ?? [];
-        list.push({ t, launch: em.launchRoot, local: em.launchLocal, flux: flux * (em.amp ?? 1), clarity });
+        const pulse = { t, launch: em.launchRoot, local: em.launchLocal, flux: flux * (em.amp ?? 1), clarity };
+        emitted.set(pulse, em);
+        list.push(pulse);
         out.set(e.id, list);
     }
     for (const list of out.values())
@@ -344,6 +348,7 @@ function legsOf(lab, id, local) {
 }
 const total = (leg) => leg.segments.reduce((s, q) => s + q.length, 0);
 const within = (lab, leg, test) => leg.segments.filter((q) => lab.tree.get(q.domain).chain.some((d) => d.parent && test(d.id))).reduce((s, q) => s + q.length, 0);
+const MIDRUN = "the rules change mid-run";
 /** One factual line on how a source's path meets an edit; hit = false when the edit is nowhere on it. */
 function meets(a, b, legsA, legsB, source, edit) {
     let miss = "";
@@ -386,7 +391,7 @@ function meets(a, b, legsA, legsB, source, edit) {
             return { hit: true, text };
         }
         else {
-            return { hit: true, text: p.kind === "cut" ? "pulses were removed" : p.kind === "epoch" || p.kind === "arrive" ? "the rules change mid-run" : p.kind === "dims" ? "the space itself changed" : "signal speed changed everywhere" };
+            return { hit: true, text: p.kind === "cut" ? "pulses were removed" : p.kind === "epoch" || p.kind === "arrive" ? MIDRUN : p.kind === "dims" ? "the space itself changed" : "signal speed changed everywhere" };
         }
     }
     return { hit: false, text: miss };
@@ -455,6 +460,7 @@ export function* solveEffects(a, b, p = b.probe) {
         }
     }
     // one-edit worlds built on A, shared by every unchanged source that edit meets
+    const timed = edits.some((q) => q.parts.some((p) => p.kind === "epoch"));
     const solo = new Map();
     const still = sources.filter((e) => !changes.get(e.id)).map((e) => e.id);
     const rows = [];
@@ -484,13 +490,38 @@ export function* solveEffects(a, b, p = b.probe) {
                     (compare(ra.get(id), h.get(id)) ? cancels : inert).push(q);
             }
         }
+        const strikes = [];
+        if (timed) {
+            for (const [world, lab, heard, first] of [["A", oa, ra.get(id), change?.a], ["B", ob, rb.get(id), change?.b]]) {
+                const struck = lab.spec.epoch?.t, src = lab.spec.emitters.find((x) => x.id === id);
+                if (!src || struck === undefined)
+                    continue;
+                // the pulse the change is read from, else the first one still in the air when the first change struck
+                const pulse = first ?? heard?.find((q) => q.launch < struck && q.t > struck) ?? null;
+                const em = pulse ? emitted.get(pulse) : undefined;
+                if (!pulse || !em)
+                    continue;
+                if (isBent(lab) && !fieldOf(lab, em)) {
+                    yield;
+                    fieldOf(lab, em, true);
+                }
+                const list = strikesOf(lab, src, em);
+                if (list.length)
+                    strikes.push({ world, launch: pulse.launch, list });
+            }
+        }
+        const strike = strikeText(strikes);
         const names = (l) => l.map((q) => q.label).join(", ");
         const why = cancels.length ? `offset: ${names(cancels)} alone would change it; the other edits cancel that`
             : inert.length ? `tested alone, no effect here: ${names(inert)}` : "";
         rows.push({
             why, offset: cancels.length > 0,
             source: id, hue: e.hue, change, heard: ra.has(id) || rb.has(id), cause, legsA, legsB,
-            path: (met.find((m) => m.hit) ?? met.find((m) => m.text))?.text ?? (edits.length ? "no edit lies on its path" : ""),
+            strikes,
+            path: (() => {
+                const base = (met.find((m) => m.hit) ?? met.find((m) => m.text))?.text ?? (edits.length ? "no edit lies on its path" : "");
+                return strike && base === MIDRUN ? strike : base;
+            })(),
         });
         yield;
     }
@@ -509,6 +540,22 @@ export function effectsOf(a, b, p = b.probe) {
     }
 }
 // ---------- words ----------
+const spotWords = (k, launch) => {
+    const route = k.bent ? "bent route" : "path";
+    if (k.state === "unlaunched")
+        return `its pulse left at t ${n1(launch)}, after the change at t ${num(k.t)}`;
+    if (k.state === "arrived")
+        return `its pulse from t ${n1(launch)} had already arrived when the change struck at t ${num(k.t)}`;
+    return `its pulse from t ${n1(launch)} was ${Math.round(k.s)} of ${Math.round(k.of)} units along the ${route} when the change struck at t ${num(k.t)}`;
+};
+/** Where the pulse was when the mid-run changes struck, in words ("" when no change is involved). */
+export function strikeText(marks) {
+    const one = marks.length === 1 && marks[0].world === "B";
+    return marks.map((m) => {
+        const parts = m.list.slice(0, 3).map((k) => spotWords(k, m.launch));
+        return `${one ? "" : `${m.world}: `}${parts.join("; ")}${m.list.length > 3 ? "; …" : ""}`;
+    }).join(" | ");
+}
 const n1 = (x) => x.toFixed(1);
 const meter = (x) => (x !== 0 && Math.abs(x) < 0.01 ? x.toExponential(1) : x.toPrecision(3));
 export function changeText(c, kind) {

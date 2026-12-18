@@ -1,7 +1,18 @@
 ## v1.76
 Ledger explains unchanged rows: each edit meeting the path is tried alone on A; offsetting edits are flagged "edits cancel here". Limit: only single edits are tried, straight paths only. Next: ledger for bent paths.
 
-# STATUS — Dissonance-Lock v1.78
+# STATUS — Dissonance-Lock v1.79
+
+## v1.79: the ledger locates mid-run changes on the path
+- When the compared worlds differ by a mid-run law change, the focused source's row now says where its pulse was when the change struck: `its pulse from t 32.0 was 73 of 87 units along the path when the change struck at t 46` (bent: `...along the bent route...`; also `its pulse left at t 60.0, after the change at t 60` and `...had already arrived when the change struck...`). The vague line "the rules change mid-run" is replaced by this wherever a pulse could be read.
+- The map marks the spot on the drawn path: a solid amber diamond with `t N` for a pulse in the air, a hollow one (`later`/`past`) otherwise; dashed for reality A, solid for B. Finite fronts give one mark per crossing; several law changes give one mark each.
+- The pulse shown is the one the ledger's first difference was read from, else the first pulse in the air when the first change struck. Unchanged rows get it too (this is the "why" for a source an edit did not move).
+- The spot is computed by the same path and clock as the audit: under PATH·BENT it equals the radius where the audit split the route (tested to 1e-6 and tested to lie on the drawn route).
+- Code: `strikesOf` and `Strike` in lab.ts; `Row.strikes`, `StrikeMark`, `strikeText` in effects.ts (pulses keep their emission in a WeakMap, so records still compare by value); marks drawn in `drawEffectPaths`.
+- Limits: only law changes (not ARRIVE edits); one pulse per reality per row; a bent row builds one extra route field per focused pulse; several sequential regimes use the same simultaneous-change reading as the audit.
+- Tests: tests/strike.test.ts (526 pass). Browser-checked at 1000x760 from an `#ab=` link; no page errors.
+- Next: LAWS fit and triangulation under PATH·BENT still read straight lines; then the owner's verdict on the ledger.
+
 
 ## v1.78: readings follow the bent route
 - Under PATH·BENT, strength and clarity (AUDIT line, effects ledger) are read along the route the signal takes: loss and noise are summed over it, spreading uses its length, and law changes split it where the pulse had got to. The route is pulled taut first so grid zig-zag does not inflate it.

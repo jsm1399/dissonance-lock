@@ -241,6 +241,28 @@ export function createObservatory(hooks) {
             c.setLineDash([5, 5]);
             focus.legsA.forEach(line);
             c.setLineDash([]);
+            // where its pulse stood when each mid-run law change struck it: solid diamond in the air, hollow before or after
+            for (const m of focus.strikes)
+                for (const k of m.list) {
+                    const px = X(k.at[0]), py = Y(k.at[1]), d = 1.7 * s;
+                    c.beginPath();
+                    c.moveTo(px, py - d);
+                    c.lineTo(px + d, py);
+                    c.lineTo(px, py + d);
+                    c.lineTo(px - d, py);
+                    c.closePath();
+                    c.lineWidth = 1.5;
+                    c.strokeStyle = "#ffd278";
+                    c.setLineDash(m.world === "A" ? [2, 2] : []);
+                    if (k.state === "flying") {
+                        c.fillStyle = "#ffd278";
+                        c.fill();
+                    }
+                    c.stroke();
+                    c.setLineDash([]);
+                    const tag = `t ${String(+k.t.toFixed(1))}${k.state === "flying" ? "" : k.state === "arrived" ? " past" : " later"}`;
+                    text(c, tag, px + d + 3, py - d, 9, "#ffd278", "left", "700");
+                }
         }
         c.lineWidth = 1;
         c.restore();

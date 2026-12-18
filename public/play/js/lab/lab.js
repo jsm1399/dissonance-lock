@@ -1438,6 +1438,57 @@ function auditAlong(lab, e, em, route) {
     const laws = ep ? lawsAfter(lab.spec) : lawsOf(lab.spec);
     return auditRay(laws, segments, wellIds(lab.spec), ENERGY, r);
 }
+/** Root time at which a traced route has covered distance s (inverse of `coveredAt`). */
+function timeAt(trace, s) {
+    if (trace.length === 0)
+        return 0;
+    if (s <= trace[0][0])
+        return trace[0][1];
+    for (let i = 1; i < trace.length; i++) {
+        const [s0, t0] = trace[i - 1], [s1, t1] = trace[i];
+        if (s <= s1)
+            return t0 + ((t1 - t0) * (s - s0)) / (s1 - s0 || 1);
+    }
+    return trace[trace.length - 1][1];
+}
+/**
+ * Where a pulse was on its way to the probe when each mid-run law change struck it, in the order the changes come.
+ * It reads the same path and the same clock as the audit, so the spot is exactly where the audit split the route.
+ * A finite front gives one entry per crossing instead.
+ */
+export function strikesOf(lab, e, em) {
+    const eps = epochsOf(lab.spec);
+    if (eps.length === 0)
+        return [];
+    const route = routeOf(lab, em), bent = route !== null;
+    const from = lab.tree.toRootPos(e.domain, emitterPos(lab, e, em.launchLocal));
+    const to = probeSite(lab);
+    const r = route ? route.length : dist(from, to);
+    const spot = (s) => {
+        if (route) {
+            const q = pointAlong(route.points, s);
+            return [q[0], q[1]];
+        }
+        const f = r > 0 ? Math.min(1, Math.max(0, s / r)) : 0;
+        return [from[0] + (to[0] - from[0]) * f, from[1] + (to[1] - from[1]) * f];
+    };
+    const ep = eps[0];
+    if (eps.length === 1 && ep.front) {
+        const trace = route ? route.trace : tracedRay(lab, em).trace ?? [];
+        const { cuts } = frontCuts(trace, from, to, ep.t, ep.front, route ? (s) => pointAlong(route.points, s) : undefined);
+        return cuts.map((s) => ({ t: timeAt(trace, s), state: "flying", s, of: r, at: spot(s), bent }));
+    }
+    const dir = from.map((v, i) => ((to[i] ?? 0) - v) / (r || 1));
+    const got = (T) => (route ? coveredAt(route.trace, T) : reach(lab.tree, from, dir, em.launchRoot, T, r, 1));
+    return eps.map((q) => {
+        if (em.launchRoot >= q.t)
+            return { t: q.t, state: "unlaunched", s: 0, of: r, at: spot(0), bent };
+        const s = got(q.t);
+        if (s >= r - 1e-9)
+            return { t: q.t, state: "arrived", s: r, of: r, at: spot(r), bent };
+        return { t: q.t, state: "flying", s, of: r, at: spot(s), bent };
+    });
+}
 export const ENERGY = 100;
 /**
  * Law inference: measure the flux of one emitter's latest pulse at ring of virtual probes (6 radii x 8 bearings),
