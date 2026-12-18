@@ -1510,6 +1510,10 @@ export function lawFit(lab, emitterId, after = false) {
     const samples = [];
     const noiseS = [], delayS = [];
     const t0 = lab.tree.toRootTime(e.domain, 0);
+    // PATH·BENT: the fit pulse's Fermat field gives every virtual probe the route it would really be reached by
+    const bentOn = isBent(lab) && lab.tree.domains().length > 0;
+    const bentField = bentOn ? fieldOf(lab, { emitter: e.id, hue: e.hue, k: 0, domain: e.domain, pos: here, launchLocal: 0, launchRoot: t0 }, true) : null;
+    let bentN = 0;
     for (let b = 0; b < 8; b++) {
         const th = (b * Math.PI) / 4;
         for (const r of [4, 8, 14, 22, 32, 44]) {
@@ -1518,11 +1522,16 @@ export function lawFit(lab, emitterId, after = false) {
                 continue;
             const site = [x, y, ...probeHidden(lab)];
             const ray = march(lab.tree, { domain: e.domain, pos: here }, 0, { domain: "root", pos: site }, MARCH);
-            const rr = dist(from, site);
-            const a = auditRay(laws, ray.segments, wells, ENERGY, rr);
+            const route = bentField ? bentLeg(lab.tree, bentField, { domain: e.domain, pos: here }, 0, [x, y], ray.rootTime) : null;
+            if (route)
+                bentN++;
+            const segs = route ? route.segments : ray.segments;
+            const rr = route ? route.length : dist(from, site);
+            const arrival = route ? route.trace[route.trace.length - 1][1] : ray.rootTime;
+            const a = auditRay(laws, segs, wells, ENERGY, rr);
             const inside = [], well = [];
             const per = {};
-            for (const s of ray.segments)
+            for (const s of segs)
                 if (s.domain !== "root") {
                     inside.push(s.length);
                     per[s.domain] = (per[s.domain] ?? 0) + s.length;
@@ -1531,7 +1540,7 @@ export function lawFit(lab, emitterId, after = false) {
                 }
             samples.push({ r: rr, intensity: a.intensity, parts: inside });
             noiseS.push({ fidelity: a.fidelity, parts: well });
-            delayS.push({ D: rr, lag: ray.rootTime - t0, per });
+            delayS.push({ D: rr, lag: arrival - t0, per });
         }
     }
     const fit = fitAbsorption(samples), nf = fitNoisePow(noiseS);
@@ -1541,6 +1550,7 @@ export function lawFit(lab, emitterId, after = false) {
         noise: nf ? nf.noise : null, absorbPow: fit.loss === null ? null : fit.pow, noisePow: nf ? nf.pow : null, delay: fitDelay(delayS),
         consistent: laws.spread !== undefined ? Math.abs(fit.n - laws.spread) <= 0.08
             : consistentLaws(fit.n, 0.08).some((g) => g.dim === laws.dim && g.gauss === laws.gauss),
+        ...(bentOn ? { bent: { routes: bentN, of: samples.length } } : {}),
     } : null;
     if (after)
         lab.lawFitAfter = { key, value };
@@ -1571,7 +1581,9 @@ export function triangulate(lab, emitterId) {
     const e = lab.spec.emitters.find((x) => x.id === id);
     if (!e)
         return null;
-    const key = `${lab.rev}|${e.id}|${lab.probe[0]}|${lab.probe[1]}|${lab.probeZ}|${lab.probeW}|${Math.round(lab.t * 2)}`;
+    const bentOn = isBent(lab) && lab.tree.domains().length > 0;
+    // under PATH·BENT the reading changes when another route field is solved, so the solved count is part of the key
+    const key = `${lab.rev}|${e.id}|${lab.probe[0]}|${lab.probe[1]}|${lab.probeZ}|${lab.probeW}|${Math.round(lab.t * 2)}${bentOn ? `|${lab.fields.size}` : ""}`;
     if (lab.tri && lab.tri.key === key)
         return lab.tri.value;
     const sites = triSites(lab), gp = probeHidden(lab), hid = gp.length;
@@ -1584,7 +1596,30 @@ export function triangulate(lab, emitterId) {
         const a = ems[i], b = ems[i + 1];
         if (b.k !== a.k - 1)
             continue;
-        const ta = arrive(a), tb = arrive(b);
+        let ta = arrive(a), tb = arrive(b), bentSites = 0;
+        if (bentOn) {
+            // each site hears a pulse when the faster of the straight line and the Fermat route delivers it
+            const chordHeard = !ta.some((x) => x > lab.t) && !tb.some((x) => x > lab.t);
+            const fA = fieldOf(lab, a, chordHeard), fB = fieldOf(lab, b, chordHeard);
+            if (!fA || !fB)
+                continue;
+            // a route only counts when it really beats the chord (the grid field alone is accurate to a few hundredths of a second)
+            const take = (f, m, ts) => {
+                let n = 0;
+                const t = ts.map((x, i) => {
+                    const r = bentLeg(lab.tree, f, { domain: m.domain, pos: m.pos }, m.launchLocal, sites[i], x);
+                    if (!r)
+                        return x;
+                    n++;
+                    return r.trace[r.trace.length - 1][1];
+                });
+                return { t, n };
+            };
+            const na = take(fA, a, ta), nb = take(fB, b, tb);
+            bentSites = na.n;
+            ta = na.t;
+            tb = nb.t;
+        }
         if (ta.some((x) => x > lab.t) || tb.some((x) => x > lab.t))
             continue;
         const fa = locateSource(sites, ta, lab.spec.rootSpeed), fb = locateSource(sites, tb, lab.spec.rootSpeed);
@@ -1646,6 +1681,7 @@ export function triangulate(lab, emitterId) {
             rateEst: dRoot > 1e-9 ? dLocal / dRoot : NaN, rateTrue: lab.tree.rateToRoot(dom, (a.launchRoot + b.launchRoot) / 2),
             verdict: fa.converged && fb.converged && Math.max(fa.residual, fb.residual, lift?.residual ?? 0) <= TRI_FLAT ? "flat" : "warped",
             lift, drift, track,
+            ...(bentOn ? { bent: { sites: bentSites, of: sites.length } } : {}),
         };
     }
     lab.tri = { key, value };

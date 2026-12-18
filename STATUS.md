@@ -1,7 +1,17 @@
 ## v1.76
 Ledger explains unchanged rows: each edit meeting the path is tried alone on A; offsetting edits are flagged "edits cancel here". Limit: only single edits are tried, straight paths only. Next: ledger for bent paths.
 
-# STATUS — Dissonance-Lock v1.79
+# STATUS — Dissonance-Lock v1.80
+
+## v1.80: LAWS fit and TRI read the route taken
+- Under PATH·BENT the LAWS fit (spread exponent, absorption, fidelity loss) and the ECHO speed map now measure each virtual probe along the bent route the signal takes to it (the fit pulse's Fermat field, same `bentLeg` rule as the audit and ledger); spreading uses the route's length. The LAWS line ends `read along N of M bent routes` when any route bent. In a world where a slow well sits between source and probes the well's measured speed factor rises (routes avoid it): 0.35 on chords, 0.53 along routes in the test world.
+- TRI: each array site hears a pulse when the faster of the chord and its Fermat route delivers it. The TRI line adds `N of 5 arrivals bent (model assumes straight)`. Negative result, kept: the locator still assumes a straight uniform medium, so a detoured array reads WARPED and its position is not trustworthy (it only fits the arrivals better: misfit 3.17 s on chords, 0.40 s on routes in the test world). With nothing to bend around, bent and straight arrays are identical (flat, same fix).
+- A route counts only when it beats the chord by BENT_GAIN (grid fields alone are good to a few hundredths of a second, which would otherwise spoil a flat reading). TRI waits for route fields rather than guessing; its cache key includes the solved-field count.
+- Code: `lawFit` and `triangulate` in lab.ts (`LawFitResult.bent`, `TriResult.bent`), `bentTag` in lines.ts, TRI line in observatory.ts. The fit pulse is field key `emitter|0` (real pulses start at k = 1). First bent LAWS reading builds one field (~70 ms in node).
+- Limits: focusing and defocusing are not modelled; only the first arrival's route counts; TRI's lifted arrays and bulk worlds stay straight (bent paths are flat-grid only); relays/moving sources under bent TRI not specifically tested.
+- Tests: tests/bent-instruments.test.ts (534 pass). Browser-checked at 1000x760 on a bent world with an emitter selected; no page errors.
+- Next candidates: locate ARRIVE edits on the path (as v1.79 did for law changes); hidden-dimension depth in the ledger's path text; the owner's verdict on the ledger.
+
 
 ## v1.79: the ledger locates mid-run changes on the path
 - When the compared worlds differ by a mid-run law change, the focused source's row now says where its pulse was when the change struck: `its pulse from t 32.0 was 73 of 87 units along the path when the change struck at t 46` (bent: `...along the bent route...`; also `its pulse left at t 60.0, after the change at t 60` and `...had already arrived when the change struck...`). The vague line "the rules change mid-run" is replaced by this wherever a pulse could be read.

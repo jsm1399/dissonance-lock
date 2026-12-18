@@ -2106,6 +2106,8 @@ export function createObservatory(hooks) {
                     col = "#ffb454";
                 }
             }
+            if (tr?.bent && tr.bent.sites > 0)
+                msg += ` · ${tr.bent.sites} of ${tr.bent.of} arrivals bent (model assumes straight)`;
             text(c, "TRI", 14, botTop + 184, 10, "rgba(180,200,220,0.6)");
             text(c, msg, 64, botTop + 184, 11, col, "left", "400", w - 72);
             const se = l.spec.emitters.find((q) => q.id === l.sel?.id);
