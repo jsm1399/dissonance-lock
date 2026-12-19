@@ -1,7 +1,7 @@
 import { bentRoute, coveredAt, pointAlong, reach, FB_BASE, analyzeFeedback, arrivalField, countInversions, calibrateBeacon, fermatField, lagSpread, locateND, locateSource, march, runFeedback, sampleField, zeroCountUpTo, zetaZero } from "../core/strata/index.js";
 import { DIM_MAX, DIM_MIN, EPOCH_GAP, EPOCH_LATER_MAX, EPOCH_TMIN, LAWFUL, auditCuts, auditEpoch, auditRegimes, frontCuts, fluxPart, LOSS_STEPS, NOISE_STEPS, NOISEPOW_STEPS, SPREAD_STEPS, LOSSPOW_STEPS, LIMIT_STEPS, auditRay, consistentLaws, fitAbsorption, fitDelay, fitNoisePow } from "../core/laws/index.js";
 import { DEPTH_CAP, LIMITS, MOVE_MAX, SLIDE_MAX, arrivesOf, buildTree, defaultWorld, epochsOf, hiddenAxes, lawsAfter, lawsOf, regimesOf, wellIds, moveBox } from "./world.js";
-import { isLawful, ARRIVE_GAP, ARRIVE_LIMIT_STEPS, ARRIVE_MAX, ARRIVE_NAMES, ARRIVE_TMAX, ARRIVE_TMIN, applyEdit, baseRegime, regimeAt, validateArrives } from "../core/laws/index.js";
+import { frontShift, isLawful, ARRIVE_GAP, ARRIVE_LIMIT_STEPS, ARRIVE_MAX, ARRIVE_NAMES, ARRIVE_TMAX, ARRIVE_TMIN, applyEdit, baseRegime, regimeAt, validateArrives } from "../core/laws/index.js";
 export const SIZE = 100;
 export const TMAX = 240;
 export const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
@@ -1452,13 +1452,14 @@ function timeAt(trace, s) {
     return trace[trace.length - 1][1];
 }
 /**
- * Where a pulse was on its way to the probe when each mid-run law change struck it, in the order the changes come.
+ * Where a pulse was on its way to the probe when each mid-run change struck it, in the order the changes come.
  * It reads the same path and the same clock as the audit, so the spot is exactly where the audit split the route.
- * A finite front gives one entry per crossing instead.
+ * A finite front gives one entry per crossing instead. Arrival-side (ARRIVE) edits are located the same way: the
+ * tree already carries their regimes, so the pulse's own clock says how far along it was when each one struck or was undone.
  */
 export function strikesOf(lab, e, em) {
-    const eps = epochsOf(lab.spec);
-    if (eps.length === 0)
+    const eps = epochsOf(lab.spec), arr = arrivesOf(lab.spec);
+    if (eps.length === 0 && arr.length === 0)
         return [];
     const route = routeOf(lab, em), bent = route !== null;
     const from = lab.tree.toRootPos(e.domain, emitterPos(lab, e, em.launchLocal));
@@ -1472,22 +1473,71 @@ export function strikesOf(lab, e, em) {
         const f = r > 0 ? Math.min(1, Math.max(0, s / r)) : 0;
         return [from[0] + (to[0] - from[0]) * f, from[1] + (to[1] - from[1]) * f];
     };
-    const ep = eps[0];
-    if (eps.length === 1 && ep.front) {
-        const trace = route ? route.trace : tracedRay(lab, em).trace ?? [];
-        const { cuts } = frontCuts(trace, from, to, ep.t, ep.front, route ? (s) => pointAlong(route.points, s) : undefined);
-        return cuts.map((s) => ({ t: timeAt(trace, s), state: "flying", s, of: r, at: spot(s), bent }));
-    }
     const dir = from.map((v, i) => ((to[i] ?? 0) - v) / (r || 1));
     const got = (T) => (route ? coveredAt(route.trace, T) : reach(lab.tree, from, dir, em.launchRoot, T, r, 1));
-    return eps.map((q) => {
-        if (em.launchRoot >= q.t)
-            return { t: q.t, state: "unlaunched", s: 0, of: r, at: spot(0), bent };
-        const s = got(q.t);
+    const pointAt = route ? (s) => pointAlong(route.points, s) : undefined;
+    const traceOf = () => (route ? route.trace : tracedRay(lab, em).trace ?? []);
+    /** one simultaneous strike at root time T */
+    const at = (T, extra = {}) => {
+        if (em.launchRoot >= T)
+            return { t: T, state: "unlaunched", s: 0, of: r, at: spot(0), bent, ...extra };
+        const s = got(T);
         if (s >= r - 1e-9)
-            return { t: q.t, state: "arrived", s: r, of: r, at: spot(r), bent };
-        return { t: q.t, state: "flying", s, of: r, at: spot(s), bent };
-    });
+            return { t: T, state: "arrived", s: r, of: r, at: spot(r), bent, ...extra };
+        return { t: T, state: "flying", s, of: r, at: spot(s), bent, ...extra };
+    };
+    const out = [];
+    if (eps.length === 1 && eps[0].front) {
+        const trace = traceOf();
+        const { cuts } = frontCuts(trace, from, to, eps[0].t, eps[0].front, pointAt);
+        for (const s of cuts)
+            out.push({ t: timeAt(trace, s), state: "flying", s, of: r, at: spot(s), bent });
+    }
+    else
+        for (const q of eps)
+            out.push(at(q.t));
+    // ARRIVE edits (v1.81)
+    const named = arr.length > 1;
+    for (const a of arr) {
+        const what = named && a.name ? a.name : "the arrival change";
+        const moments = [{ T: a.t, undo: false }, ...(a.until === undefined ? [] : [{ T: a.until, undo: true }])];
+        for (const { T, undo } of moments) {
+            const tag = { what, ...(undo ? { undo: true } : {}) };
+            if (!a.front) {
+                out.push(at(T, tag));
+                continue;
+            }
+            const f = a.front;
+            if (a.time !== undefined && a.medium === undefined && a.limit === undefined) {
+                // TIME alone: a clock domain is one clock, so each domain the path crosses switches when the front reaches its centre
+                const ids = new Set();
+                const segs = route ? route.segments : rayAt(lab, em).segments;
+                for (const sg of segs)
+                    for (const d of lab.tree.get(sg.domain).chain)
+                        if (d.parent)
+                            ids.add(d.id);
+                const per = [...ids].map((id) => at(T + frontShift(a, lab.tree.get(id).centerRoot), { ...tag, domain: id }));
+                if (per.length) {
+                    out.push(...per);
+                    continue;
+                }
+                out.push(at(T + frontShift(a, from), tag)); // the path crosses no clock domain: TIME is not felt here
+                continue;
+            }
+            // MEDIUM and LIMIT change point by point: the pulse meets the front where its own clock reaches the retarded time
+            const trace = traceOf();
+            const { cuts, startsNew } = frontCuts(trace, from, to, T, f, pointAt);
+            if (cuts.length === 0) {
+                // no crossing: the pulse lived entirely in the new regime (left after the front passed its source) or entirely in the old one (delivered before the front reached the probe)
+                out.push(startsNew ? { t: T + frontShift(a, from), state: "unlaunched", s: 0, of: r, at: spot(0), bent, ...tag }
+                    : { t: T + frontShift(a, to), state: "arrived", s: r, of: r, at: spot(r), bent, ...tag });
+            }
+            else
+                for (const s of cuts)
+                    out.push({ t: timeAt(trace, s), state: "flying", s, of: r, at: spot(s), bent, ...tag });
+        }
+    }
+    return out.sort((x, y) => x.t - y.t);
 }
 export const ENERGY = 100;
 /**

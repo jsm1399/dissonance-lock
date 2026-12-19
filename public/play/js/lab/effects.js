@@ -460,7 +460,7 @@ export function* solveEffects(a, b, p = b.probe) {
         }
     }
     // one-edit worlds built on A, shared by every unchanged source that edit meets
-    const timed = edits.some((q) => q.parts.some((p) => p.kind === "epoch"));
+    const timed = edits.some((q) => q.parts.some((p) => p.kind === "epoch" || p.kind === "arrive"));
     const solo = new Map();
     const still = sources.filter((e) => !changes.get(e.id)).map((e) => e.id);
     const rows = [];
@@ -493,7 +493,8 @@ export function* solveEffects(a, b, p = b.probe) {
         const strikes = [];
         if (timed) {
             for (const [world, lab, heard, first] of [["A", oa, ra.get(id), change?.a], ["B", ob, rb.get(id), change?.b]]) {
-                const struck = lab.spec.epoch?.t, src = lab.spec.emitters.find((x) => x.id === id);
+                const times = [lab.spec.epoch?.t, lab.spec.arrive?.t].filter((x) => x !== undefined);
+                const struck = times.length ? Math.min(...times) : undefined, src = lab.spec.emitters.find((x) => x.id === id);
                 if (!src || struck === undefined)
                     continue;
                 // the pulse the change is read from, else the first one still in the air when the first change struck
@@ -542,11 +543,15 @@ export function effectsOf(a, b, p = b.probe) {
 // ---------- words ----------
 const spotWords = (k, launch) => {
     const route = k.bent ? "bent route" : "path";
+    const what = k.what ?? "the change";
+    const event = k.undo ? `${what} was undone at t ${num(k.t)}`
+        : k.domain ? `${what} reached the clock of ${k.domain} at t ${num(k.t)}`
+            : `${what} struck at t ${num(k.t)}`;
     if (k.state === "unlaunched")
-        return `its pulse left at t ${n1(launch)}, after the change at t ${num(k.t)}`;
+        return `its pulse left at t ${n1(launch)}, after ${k.undo ? `${what} was undone` : k.domain ? `${what} reached ${k.domain}` : what} at t ${num(k.t)}`;
     if (k.state === "arrived")
-        return `its pulse from t ${n1(launch)} had already arrived when the change struck at t ${num(k.t)}`;
-    return `its pulse from t ${n1(launch)} was ${Math.round(k.s)} of ${Math.round(k.of)} units along the ${route} when the change struck at t ${num(k.t)}`;
+        return `its pulse from t ${n1(launch)} had already arrived when ${event}`;
+    return `its pulse from t ${n1(launch)} was ${Math.round(k.s)} of ${Math.round(k.of)} units along the ${route} when ${event}`;
 };
 /** Where the pulse was when the mid-run changes struck, in words ("" when no change is involved). */
 export function strikeText(marks) {

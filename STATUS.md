@@ -1,7 +1,15 @@
 ## v1.76
 Ledger explains unchanged rows: each edit meeting the path is tried alone on A; offsetting edits are flagged "edits cancel here". Limit: only single edits are tried, straight paths only. Next: ledger for bent paths.
 
-# STATUS — Dissonance-Lock v1.80
+# STATUS — Dissonance-Lock v1.81
+
+## v1.81: the ledger locates ARRIVE edits on the path
+- `strikesOf` (lab.ts) now covers arrival-side (ARRIVE) edits as well as law changes: for each source's pulse it says how far along its path (chord or bent route) it was when each edit struck AND when each was undone (`until`). Same clock as the pulse's own march, since the tree already carries the regimes. `Strike` gained `what` (ALPHA... or "the arrival change"), `undo`, `domain`.
+- Fronts: MEDIUM/LIMIT edits are met point by point (where the pulse's clock reaches the retarded time, via `frontCuts`; no crossing = delivered before the front reached the probe, or left after it passed the source). A TIME-only edit with a front switches each clock domain the path crosses when the front reaches that domain's centre, one mark per domain.
+- Ledger words: "...was 36 of 80 units along the path when the arrival change struck at t 46" / "ALPHA was undone at t 52" / "reached the clock of d1 at t 47.33". Map marks carry the edit's name and "undo"; marks sharing a spot stack their labels.
+- Limits: a mixed TIME + MEDIUM edit with a front is read point by point; TIME acts only inside domains but a simultaneous TIME edit is still marked where the pulse stood; one pulse per reality per row (the pulse the change is read from).
+- Tests: tests/arrive-strike.test.ts (543 pass). Browser-checked at 1000x760 (two edits, one undone), no page errors.
+- Next candidates: hidden-dimension depth in the ledger's path text; the owner's verdict on v1.74-v1.81.
 
 ## v1.80: LAWS fit and TRI read the route taken
 - Under PATH·BENT the LAWS fit (spread exponent, absorption, fidelity loss) and the ECHO speed map now measure each virtual probe along the bent route the signal takes to it (the fit pulse's Fermat field, same `bentLeg` rule as the audit and ledger); spreading uses the route's length. The LAWS line ends `read along N of M bent routes` when any route bent. In a world where a slow well sits between source and probes the well's measured speed factor rises (routes avoid it): 0.35 on chords, 0.53 along routes in the test world.

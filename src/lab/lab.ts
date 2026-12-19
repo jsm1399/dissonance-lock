@@ -3,7 +3,7 @@ import type { Arrival, ArrivalField, BentRoute, Site, BeaconFix, LocateFix, FbAu
 import { DIM_MAX, DIM_MIN, EPOCH_GAP, EPOCH_LATER_MAX, EPOCH_TMIN, LAWFUL, auditCuts, auditEpoch, auditRegimes, frontCuts, fluxPart, LOSS_STEPS, NOISE_STEPS, NOISEPOW_STEPS, SPREAD_STEPS, LOSSPOW_STEPS, LIMIT_STEPS, auditRay, consistentLaws, fitAbsorption, fitDelay, fitNoisePow } from "../core/laws/index.js";
 import type { DelayFit, EpochAudit, EpochDef, LawGuess, Laws, SpreadFit } from "../core/laws/index.js";
 import { DEPTH_CAP, LIMITS, MOVE_MAX, SLIDE_MAX, arrivesOf, buildTree, defaultWorld, epochsOf, hiddenAxes, lawsAfter, lawsOf, regimesOf, wellIds, moveBox } from "./world.js";
-import { isLawful, ARRIVE_GAP, ARRIVE_LIMIT_STEPS, ARRIVE_MAX, ARRIVE_NAMES, ARRIVE_TMAX, ARRIVE_TMIN, applyEdit, baseRegime, regimeAt, validateArrives } from "../core/laws/index.js";
+import { frontShift, isLawful, ARRIVE_GAP, ARRIVE_LIMIT_STEPS, ARRIVE_MAX, ARRIVE_NAMES, ARRIVE_TMAX, ARRIVE_TMIN, applyEdit, baseRegime, regimeAt, validateArrives } from "../core/laws/index.js";
 import type { ArriveDef, ArriveRegime } from "../core/laws/index.js";
 import type { DomainDef, EmitterDef, WorldSpec } from "./world.js";
 
@@ -1326,7 +1326,7 @@ function auditAlong(lab: Lab, e: EmitterDef, em: Emission, route: BentRoute | nu
   return auditRay(laws, segments, wellIds(lab.spec), ENERGY, r);
 }
 
-/** Where one pulse stood when a mid-run law change struck it (v1.79). */
+/** Where one pulse stood when a mid-run change struck it (v1.79 law changes; v1.81 arrival-side edits too). */
 export interface Strike {
   /** root time of the change as this pulse met it (a finite front: the time its path met the front) */
   t: number;
@@ -1339,6 +1339,12 @@ export interface Strike {
   at: [number, number];
   /** true when the path is a bent route */
   bent: boolean;
+  /** v1.81: an ARRIVE edit's designation ("the arrival change" when the world has just one); absent for a law (epoch) change */
+  what?: string;
+  /** v1.81: this moment is the edit being undone (`until`), not struck */
+  undo?: boolean;
+  /** v1.81: a TIME edit with a front reaches each clock domain separately; the domain this moment belongs to */
+  domain?: string;
 }
 
 /** Root time at which a traced route has covered distance s (inverse of `coveredAt`). */
@@ -1353,13 +1359,14 @@ function timeAt(trace: readonly (readonly [number, number])[], s: number): numbe
 }
 
 /**
- * Where a pulse was on its way to the probe when each mid-run law change struck it, in the order the changes come.
+ * Where a pulse was on its way to the probe when each mid-run change struck it, in the order the changes come.
  * It reads the same path and the same clock as the audit, so the spot is exactly where the audit split the route.
- * A finite front gives one entry per crossing instead.
+ * A finite front gives one entry per crossing instead. Arrival-side (ARRIVE) edits are located the same way: the
+ * tree already carries their regimes, so the pulse's own clock says how far along it was when each one struck or was undone.
  */
 export function strikesOf(lab: Lab, e: EmitterDef, em: Emission): Strike[] {
-  const eps = epochsOf(lab.spec);
-  if (eps.length === 0) return [];
+  const eps = epochsOf(lab.spec), arr = arrivesOf(lab.spec);
+  if (eps.length === 0 && arr.length === 0) return [];
   const route = routeOf(lab, em), bent = route !== null;
   const from = lab.tree.toRootPos(e.domain, emitterPos(lab, e, em.launchLocal));
   const to = probeSite(lab);
@@ -1369,20 +1376,55 @@ export function strikesOf(lab: Lab, e: EmitterDef, em: Emission): Strike[] {
     const f = r > 0 ? Math.min(1, Math.max(0, s / r)) : 0;
     return [from[0] + (to[0] - from[0]) * f, from[1] + (to[1] - from[1]) * f];
   };
-  const ep = eps[0];
-  if (eps.length === 1 && ep.front) {
-    const trace = route ? route.trace : tracedRay(lab, em).trace ?? [];
-    const { cuts } = frontCuts(trace, from, to, ep.t, ep.front, route ? (s) => pointAlong(route.points, s) : undefined);
-    return cuts.map((s) => ({ t: timeAt(trace, s), state: "flying" as const, s, of: r, at: spot(s), bent }));
-  }
   const dir = from.map((v, i) => ((to[i] ?? 0) - v) / (r || 1));
   const got = (T: number): number => (route ? coveredAt(route.trace, T) : reach(lab.tree, from, dir, em.launchRoot, T, r, 1));
-  return eps.map((q): Strike => {
-    if (em.launchRoot >= q.t) return { t: q.t, state: "unlaunched", s: 0, of: r, at: spot(0), bent };
-    const s = got(q.t);
-    if (s >= r - 1e-9) return { t: q.t, state: "arrived", s: r, of: r, at: spot(r), bent };
-    return { t: q.t, state: "flying", s, of: r, at: spot(s), bent };
-  });
+  const pointAt = route ? (s: number) => pointAlong(route.points, s) : undefined;
+  const traceOf = (): readonly (readonly [number, number])[] => (route ? route.trace : tracedRay(lab, em).trace ?? []);
+  /** one simultaneous strike at root time T */
+  const at = (T: number, extra: Partial<Strike> = {}): Strike => {
+    if (em.launchRoot >= T) return { t: T, state: "unlaunched", s: 0, of: r, at: spot(0), bent, ...extra };
+    const s = got(T);
+    if (s >= r - 1e-9) return { t: T, state: "arrived", s: r, of: r, at: spot(r), bent, ...extra };
+    return { t: T, state: "flying", s, of: r, at: spot(s), bent, ...extra };
+  };
+  const out: Strike[] = [];
+  if (eps.length === 1 && eps[0].front) {
+    const trace = traceOf();
+    const { cuts } = frontCuts(trace, from, to, eps[0].t, eps[0].front, pointAt);
+    for (const s of cuts) out.push({ t: timeAt(trace, s), state: "flying", s, of: r, at: spot(s), bent });
+  } else for (const q of eps) out.push(at(q.t));
+
+  // ARRIVE edits (v1.81)
+  const named = arr.length > 1;
+  for (const a of arr) {
+    const what = named && a.name ? a.name : "the arrival change";
+    const moments: { T: number; undo: boolean }[] = [{ T: a.t, undo: false }, ...(a.until === undefined ? [] : [{ T: a.until, undo: true }])];
+    for (const { T, undo } of moments) {
+      const tag: Partial<Strike> = { what, ...(undo ? { undo: true } : {}) };
+      if (!a.front) { out.push(at(T, tag)); continue; }
+      const f = a.front;
+      if (a.time !== undefined && a.medium === undefined && a.limit === undefined) {
+        // TIME alone: a clock domain is one clock, so each domain the path crosses switches when the front reaches its centre
+        const ids = new Set<string>();
+        const segs = route ? route.segments : rayAt(lab, em).segments;
+        for (const sg of segs) for (const d of lab.tree.get(sg.domain).chain) if (d.parent) ids.add(d.id);
+        const per = [...ids].map((id) => at(T + frontShift(a, lab.tree.get(id).centerRoot), { ...tag, domain: id }));
+        if (per.length) { out.push(...per); continue; }
+        out.push(at(T + frontShift(a, from), tag)); // the path crosses no clock domain: TIME is not felt here
+        continue;
+      }
+      // MEDIUM and LIMIT change point by point: the pulse meets the front where its own clock reaches the retarded time
+      const trace = traceOf();
+      const { cuts, startsNew } = frontCuts(trace, from, to, T, f, pointAt);
+      if (cuts.length === 0) {
+        // no crossing: the pulse lived entirely in the new regime (left after the front passed its source) or entirely in the old one (delivered before the front reached the probe)
+        out.push(startsNew ? { t: T + frontShift(a, from), state: "unlaunched", s: 0, of: r, at: spot(0), bent, ...tag }
+          : { t: T + frontShift(a, to), state: "arrived", s: r, of: r, at: spot(r), bent, ...tag });
+      }
+      else for (const s of cuts) out.push({ t: timeAt(trace, s), state: "flying", s, of: r, at: spot(s), bent, ...tag });
+    }
+  }
+  return out.sort((x, y) => x.t - y.t);
 }
 
 export const ENERGY = 100;
