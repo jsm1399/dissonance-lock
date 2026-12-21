@@ -12,7 +12,7 @@ import {
 } from "./lab.js";
 import { FORK_N, FORK_STEPS, forkLab, sameReality, swapFork, tellAt, tellLine } from "./fork.js";
 import type { Tell } from "./fork.js";
-import { causeText, changeText, otherChanges, proofText, solveEffects } from "./effects.js";
+import { causeText, changeText, orderLines, otherChanges, proofText, solveEffects } from "./effects.js";
 import type { Effects, Leg, Row } from "./effects.js";
 import type { ArriveKnob, EpochKnob, LawKey, Lab, Sel, Tool } from "./lab.js";
 import { apparentDepth } from "./bulk.js";
@@ -332,6 +332,7 @@ export function createObservatory(hooks: Hooks): Observatory {
     if (value.edits.length > 3) para(`and ${value.edits.length - 3} more edits`, amber, 10, 1);
     const n = value.rows.filter((r) => r.change).length;
     para(stale ? "updating…" : `${n} of ${value.rows.length} sources differ at the probe${n ? "" : ` through t ${TMAX}`}`, soft, 10, 2);
+    if (!stale) for (const q of orderLines(value.order)) para(q.text, q.tone === "warn" ? amber : q.tone === "good" ? "rgba(127,219,202,0.9)" : soft, 10, q.tone === "plain" ? 4 : 2);
     cy += 4;
     const bottom = y + h - 34;
     if (ledJump) { const i = value.rows.indexOf(focus as Row); if (i >= 0) ledStart = i; ledJump = false; }

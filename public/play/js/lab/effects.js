@@ -322,6 +322,57 @@ export function compare(x = [], y = []) {
     }
     return out;
 }
+const ORDER_MARGIN = 0.25;
+/** Out of order = left earlier by more than the margin, heard later by more than the margin (as the PROBE readout counts). */
+const crossed = (x, y) => {
+    const [e, l] = x.launch <= y.launch ? [x, y] : [y, x];
+    return e.launch + ORDER_MARGIN < l.launch && e.t > l.t + ORDER_MARGIN;
+};
+function beatsOf(h) {
+    const out = [];
+    for (const [source, list] of h)
+        for (const p of list) {
+            const em = emitted.get(p);
+            if (em)
+                out.push({ source, k: em.k, launch: p.launch, t: p.t });
+        }
+    return out.sort((x, y) => x.launch - y.launch || x.t - y.t);
+}
+const beatKey = (b) => `${b.source}|${b.k}`;
+const pairKey = (o) => `${beatKey(o.early)}~${beatKey(o.late)}`;
+/** Every pair of pulses heard out of launch order. Only pulses launched within the longest flight can swap. */
+export function overtakes(beats) {
+    const out = new Map();
+    let span = 0;
+    for (const b of beats)
+        span = Math.max(span, b.t - b.launch);
+    for (let i = 0; i < beats.length; i++) {
+        for (let j = i + 1; j < beats.length && beats[j].launch - beats[i].launch <= span; j++) {
+            if (crossed(beats[i], beats[j])) {
+                const o = beats[i].launch <= beats[j].launch ? { early: beats[i], late: beats[j] } : { early: beats[j], late: beats[i] };
+                out.set(pairKey(o), o);
+            }
+        }
+    }
+    return out;
+}
+/** The pair under the other orientation of its key (a world where the two left in the opposite order). */
+const flipKey = (k) => k.split("~").reverse().join("~");
+/**
+ * `fresh` counts only true flips: both pulses are heard in the other reality too (matched by source and pulse number)
+ * and are in order there. Pulses one reality never delivers are not counted as a change of order.
+ */
+function side(mine, other, there) {
+    let fresh = 0, first = null;
+    for (const [k, o] of mine) {
+        if (!there.has(beatKey(o.early)) || !there.has(beatKey(o.late)) || other.has(k) || other.has(flipKey(k)))
+            continue;
+        fresh++;
+        if (!first || o.early.t < first.early.t)
+            first = o;
+    }
+    return { pairs: mine.size, fresh, first };
+}
 /** The route actually taken under PATH·BENT: null when the straight chord is as fast. */
 function legRoute(lab, from, local, to) {
     const f = fermatField(lab.tree, from, local, BOX_MIN, BOX_MAX, BENT_N);
@@ -526,10 +577,35 @@ export function* solveEffects(a, b, p = b.probe) {
         });
         yield;
     }
+    // does the probe hear things in another ORDER? A pair of pulses is out of order when the earlier one is heard later
+    yield;
+    const oa2 = overtakes(beatsOf(ra)), ob2 = overtakes(beatsOf(rb));
+    const keysA = new Set(beatsOf(ra).map(beatKey)), keysB = new Set(beatsOf(rb).map(beatKey));
+    const sa = side(oa2, ob2, keysB), sb = side(ob2, oa2, keysA);
+    const order = { a: sa, b: sb, cause: null };
+    const lead = sb.first ? { world: "B", o: sb.first } : sa.first ? { world: "A", o: sa.first } : null;
+    if (lead) {
+        const [mine, other] = lead.world === "B" ? [b.spec, a.spec] : [a.spec, b.spec];
+        const pair = [lead.o.early.source, lead.o.late.source], fixes = [];
+        let tested = 0;
+        for (const edit of edits) {
+            const spec = transplant(mine, other, edit);
+            if (!spec)
+                continue;
+            tested++;
+            const h = yield* read(observer(newLab(spec), b, p), new Set(pair));
+            const find = (x) => beatsOf(h).find((q) => beatKey(q) === beatKey(x));
+            const e = find(lead.o.early), l = find(lead.o.late);
+            if (e && l && !crossed(e, l))
+                fixes.push(edit);
+            yield;
+        }
+        order.cause = { world: lead.world, fixes, tested };
+    }
     // effects in the order the probe learns them, then the untouched, then what it never hears
     const rank = (r) => (r.change ? r.change.t : r.heard ? 1e6 : 2e6);
     rows.sort((x, y) => rank(x) - rank(y));
-    return { edits, rows };
+    return { edits, rows, order };
 }
 /** Run the ledger to the end at once (tests, scripts). */
 export function effectsOf(a, b, p = b.probe) {
@@ -562,6 +638,35 @@ export function strikeText(marks) {
     }).join(" | ");
 }
 const n1 = (x) => x.toFixed(1);
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+/** The order the probe hears things in, A against B, in words: lines of {text, tone}. */
+export function orderLines(o) {
+    const lines = [];
+    const { a, b } = o;
+    if (!a.pairs && !b.pairs)
+        return [{ text: `ORDER: the probe hears every pulse in the order it left, in A and B`, tone: "good" }];
+    if (!a.fresh && !b.fresh)
+        return [{ text: `ORDER: no pair changes order between A and B (heard out of order: A ${a.pairs} · B ${b.pairs})`, tone: "plain" }];
+    lines.push({ text: `ORDER: pairs heard out of the order they left: A ${a.pairs} · B ${b.pairs}`, tone: "warn" });
+    const lead = b.first ? { world: "B", other: "A", o: b.first } : { world: "A", other: "B", o: a.first };
+    const { early, late } = lead.o;
+    lines.push({
+        text: `${plural(b.fresh, "pair")} go out of order in B, ${plural(a.fresh, "pair")} in A (heard in order in the other). First, in ${lead.world} by t ${n1(early.t)}: ${early.source}'s pulse from t ${n1(early.launch)} is heard at t ${n1(early.t)}, after ${late.source}'s from t ${n1(late.launch)} at t ${n1(late.t)}`,
+        tone: "plain",
+    });
+    const c = o.cause;
+    if (c) {
+        const fixes = c.fixes.map((e) => e.label);
+        lines.push({
+            text: !c.tested ? "no edit could be undone alone to test it"
+                : fixes.length === 1 ? `tested: undo "${fixes[0]}" and that pair is heard in order again`
+                    : fixes.length ? `tested: undoing any one of ${fixes.map((f) => `"${f}"`).join(" / ")} puts that pair back in order`
+                        : "tested: no single undo puts that pair back in order",
+            tone: "good",
+        });
+    }
+    return lines;
+}
 const meter = (x) => (x !== 0 && Math.abs(x) < 0.01 ? x.toExponential(1) : x.toPrecision(3));
 export function changeText(c, kind) {
     const { a, b } = c;

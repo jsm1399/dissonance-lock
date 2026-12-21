@@ -1,7 +1,16 @@
 ## v1.76
 Ledger explains unchanged rows: each edit meeting the path is tried alone on A; offsetting edits are flagged "edits cancel here". Limit: only single edits are tried, straight paths only. Next: ledger for bent paths.
 
-# STATUS — Dissonance-Lock v1.81
+# STATUS — Dissonance-Lock v1.82
+
+## v1.82: the ledger reads the ORDER the probe hears things in
+- New cross-source effect. For both realities the ledger lists every pair of pulses the probe hears out of the order they left (earlier launch, later arrival, both beyond the 0.25 s margin the PROBE readout uses), through t 240. The panel shows A against B, then the first pair that flips (in order in one reality, out of order in the other), then a tested cause.
+- Honest matching: a pulse is matched across realities by source and pulse number. A flip is counted only when both pulses reach the probe in both realities; pulses one reality never delivers are not called an order change. When an edit re-times a source (clock, period) many pairs flip both ways, so read the totals A·B first and the flip counts second.
+- Cause is tested, not guessed: each edit is undone alone on the reality that holds the first flipped pair, only the two sources involved are re-read, and the edits after which that pair is heard in order again are named. "No single undo" is said when none does.
+- Code: `overtakes`, `OrderReport`, `Effects.order`, `orderLines` in effects.ts; panel lines in `drawLedger`. Cost: default world 20-150 ms in node, no extra field builds under PATH·BENT (only two sources are re-read per edit).
+- Limits: one flipped pair is traced (the first); same-source overtaking (clock drift, fronts) counts like any other pair; pairs are matched by pulse number, not by physical event.
+- Tests: tests/order-effects.test.ts (547 pass). Browser-checked at 1000x760 from an `#ab=` link; no page errors.
+- Next candidates: show the first flipped pair on the map (the two paths and their arrival times); hidden-dimension depth in the ledger's path text; the owner's verdict on v1.74-v1.82.
 
 ## v1.81: the ledger locates ARRIVE edits on the path
 - `strikesOf` (lab.ts) now covers arrival-side (ARRIVE) edits as well as law changes: for each source's pulse it says how far along its path (chord or bent route) it was when each edit struck AND when each was undone (`until`). Same clock as the pulse's own march, since the tree already carries the regimes. `Strike` gained `what` (ALPHA... or "the arrival change"), `undo`, `domain`.

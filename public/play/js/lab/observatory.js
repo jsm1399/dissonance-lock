@@ -6,7 +6,7 @@ import { FONT, hsl, text } from "../game/render.js";
 import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, ARRIVE_MAX, arriveTag, isLawful } from "../core/laws/index.js";
 import { LAW_KEYS, SIZE, DEPTH_MAX, setArrive, addArrive, cycleArriveFront, moveArriveFront, arriveIndex, regimeBefore, clearArrive, cycleArrive, toggleRevert, setEpoch, clearEpoch, addEpoch, epochIndex, cycleEpoch, EPOCH_KNOBS, cycleFront, stepFront, moveFront, SPEEDS, TMAX, causalOrder, addDomain, addEmitter, addFeedback, addRelay, adjust, adjustFeedback, clearCuts, clearDrifts, emitterPos, lawFit, triangulate, travel, cycleTravel, traveling, dopplerOf, moveSpeed, parkTime, triSites, feedbackAudit, feedbackOf, hasFeedback, hasZeta, isEcho, removeFeedback, setDepth, slide, cycleSlide, sliding, toggleZeta, zetaFix, cycleBulk, probeSite, toggleCut, auditEmitter, computeHeat, cycleLaw, driftRate, emissionsUpTo, fieldOf, hitTest, isBent, metrics, orderAt, orderAtPos, findHaven, HAVEN_SPAN, moveSel, newLab, perceived, pumpFields, removeSel, resetLaws, } from "./lab.js";
 import { FORK_N, FORK_STEPS, forkLab, sameReality, swapFork, tellAt, tellLine } from "./fork.js";
-import { causeText, changeText, otherChanges, proofText, solveEffects } from "./effects.js";
+import { causeText, changeText, orderLines, otherChanges, proofText, solveEffects } from "./effects.js";
 import { apparentDepth } from "./bulk.js";
 import { causalCone, spacetime } from "./spacetime.js";
 import { planesOf, rangeOf, setProbeOn, sliceOf } from "./slice.js";
@@ -329,6 +329,9 @@ export function createObservatory(hooks) {
             para(`and ${value.edits.length - 3} more edits`, amber, 10, 1);
         const n = value.rows.filter((r) => r.change).length;
         para(stale ? "updating…" : `${n} of ${value.rows.length} sources differ at the probe${n ? "" : ` through t ${TMAX}`}`, soft, 10, 2);
+        if (!stale)
+            for (const q of orderLines(value.order))
+                para(q.text, q.tone === "warn" ? amber : q.tone === "good" ? "rgba(127,219,202,0.9)" : soft, 10, q.tone === "plain" ? 4 : 2);
         cy += 4;
         const bottom = y + h - 34;
         if (ledJump) {
