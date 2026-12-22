@@ -23,6 +23,7 @@ import { arrivesOf, defaultWorld, epochsOf, hiddenAxes, lawsOf, timelineOf } fro
 import { judgeTrial, POW_CHOICES, TRIALS, aftermathStart, coldStart, designOf, freeStart, hushedStart, longStart } from "./trials.js";
 import { GOAL_KINDS, asTrial, canFree, forge, goalProblems, goalTitle, judge, keepOf, placeProbe, probeOf } from "./forge.js";
 import { shelf } from "./shelf.js";
+import { createSunBench } from "./sun.js";
 import type { ProbePos } from "./forge.js";
 import type { CustomTrial, FreeLaw, Goal, GoalKind } from "./forge.js";
 import { nextLaw } from "./lab.js";
@@ -152,6 +153,9 @@ export function createObservatory(hooks: Hooks): Observatory {
   let ledStart = 0, ledJump = false;
   /** the flipped pair of the ORDER line is on the map, and the time its replay pauses at */
   let ledPair = false, pairStop: number | null = null;
+  /** order details stay folded until asked */
+  let ledMore = false;
+  const sunBench = createSunBench();
   let ledHits: { id: string; x: number; y: number; w: number; h: number }[] = [];
   /** Where the news of the change has arrived by now, and what the probe itself can tell. */
   function drawFork(c: CanvasRenderingContext2D, l: Lab): void {
@@ -382,6 +386,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       cy += 8; button("PIN THIS WORLD (FORK)", "act:fork", x + 10, cy - 8, inner); cy += 26;
       para("Then change one thing: move a source, edit a region or turn a law.", soft, 10, 3);
       cy += 5; para("This panel lists which sources differ, when your probe learns it, and why.", soft, 10, 3);
+      cy += 16; button("SUN TEST: A REAL MEASUREMENT", "sun:open", x + 10, cy - 8, inner);
       return;
     }
     const [a, b] = realities(l);
@@ -391,6 +396,7 @@ export function createObservatory(hooks: Hooks): Observatory {
     if (!value.edits.length) {
       para("A is pinned and nothing differs yet.", bright, 11, 3);
       cy += 4; para("Change one thing: move a source, edit a region or turn a law.", soft, 10, 4);
+      cy += 16; button("SUN TEST: A REAL MEASUREMENT", "sun:open", x + 10, cy - 8, inner);
       return;
     }
     const focus = focusOf(l, value.rows);
@@ -400,11 +406,13 @@ export function createObservatory(hooks: Hooks): Observatory {
       drawEffectPaths(c, l, value, ledPair && pair ? undefined : focus);
       if (ledPair && pair) drawPair(c, l, pair);
     }
+    const first = stale ? undefined : value.rows.filter((r) => r.change).sort((p, q) => p.change!.t - q.change!.t)[0];
+    if (!stale) { para(first ? `Your probe ${first.change!.t <= l.t ? "has known since" : "first learns of it at"} t ${first.change!.t.toFixed(1)}, from ${first.source}.` : `Your probe sees no difference through t ${TMAX}.`, bright, 13, 3, "700"); cy += 4; }
     value.edits.slice(0, 3).forEach((e) => para(`Changed: ${e.label}`, amber, 10, 2));
     if (value.edits.length > 3) para(`and ${value.edits.length - 3} more edits`, amber, 10, 1);
     const n = value.rows.filter((r) => r.change).length;
     para(stale ? "updating…" : `${n} of ${value.rows.length} sources differ at the probe${n ? "" : ` through t ${TMAX}`}`, soft, 10, 2);
-    if (!stale) for (const q of orderLines(value.order)) para(q.text, q.tone === "warn" ? amber : q.tone === "good" ? "rgba(127,219,202,0.9)" : soft, 10, q.tone === "plain" ? 6 : 3);
+    if (!stale && ledMore) for (const q of orderLines(value.order)) para(q.text, q.tone === "warn" ? amber : q.tone === "good" ? "rgba(127,219,202,0.9)" : soft, 10, q.tone === "plain" ? 6 : 3);
     if (pair) {
       if (ledPair) {
         button("REPLAY THE PAIR", "replay", x + 10, cy - 7, (inner - 6) / 2);
@@ -412,7 +420,9 @@ export function createObservatory(hooks: Hooks): Observatory {
       } else button("PLAY THIS PAIR ON THE MAP", "pair", x + 10, cy - 7, inner);
       cy += 22;
     }
-    cy += 4;
+    button(ledMore ? "HIDE ORDER" : "ORDER DETAILS", "more", x + 10, cy - 7, (inner - 6) / 2);
+    button("SUN TEST", "sun:open", x + 16 + (inner - 6) / 2, cy - 7, (inner - 6) / 2);
+    cy += 26;
     const bottom = y + h - 34;
     if (ledJump) { const i = value.rows.indexOf(focus as Row); if (i >= 0) ledStart = i; ledJump = false; }
     if (ledStart >= value.rows.length) ledStart = 0;
@@ -1732,7 +1742,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       stage = "test";
       lastRev = -1; view = "map"; drag = null; scrubbing = false; wf.clear();
     },
-    close() { dropFork(); trial = null; custom = null; shelfIdx = null; lab = null; drag = null; scrubbing = false; wf.clear(); },
+    close() { sunBench.open = false; dropFork(); trial = null; custom = null; shelfIdx = null; lab = null; drag = null; scrubbing = false; wf.clear(); },
     draw(ctx, w, h, now, dt) {
       if (!lab) return;
       if (lab.playing) {
@@ -1769,6 +1779,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       if (view === "map") drawLedger(ctx, lab);
       if (trial) drawTrial(ctx, now);
       else drawForge(ctx, lab);
+      if (sunBench.open && geo.led) ledHits = sunBench.draw(ctx, geo.x0, geo.y0, geo.led.x + geo.led.w - geo.x0, Math.max(SIZE * geo.s, geo.led.h));
       drawToolbar(ctx, lab);
       drawBottom(ctx, lab, now);
     },
@@ -1820,7 +1831,7 @@ export function createObservatory(hooks: Hooks): Observatory {
         case "u": activate("uncut"); return true;
         case "h": activate("heat"); return true;
         case "l": activate("link"); return true;
-        case "escape": hooks.onExit(); return true;
+        case "escape": if (sunBench.open) { sunBench.open = false; return true; } hooks.onExit(); return true;
         case "delete": case "backspace": if (l.sel) removeSel(l, l.sel); return true;
         case "[": if (l.sel) adjust(l, l.sel, "size", -1); return true;
         case "]": if (l.sel) adjust(l, l.sel, "size", 1); return true;
@@ -1853,7 +1864,10 @@ export function createObservatory(hooks: Hooks): Observatory {
       if (b) { activate(b.id); return; }
       const row = ledHits.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
       if (row) {
-        if (row.id.startsWith("act:")) activate(row.id.slice(4));
+        if (row.id === "sun:open") sunBench.open = true;
+        else if (row.id.startsWith("sun:")) sunBench.act(row.id);
+        else if (row.id === "more") ledMore = !ledMore;
+        else if (row.id.startsWith("act:")) activate(row.id.slice(4));
         else if (row.id === "replay") replayPair(l);
         else if (row.id === "pair") { ledPair = !ledPair; if (ledPair) replayPair(l); else { l.playing = false; pairStop = null; } }
         else if (row.id.startsWith("page:")) { ledStart = Number(row.id.slice(5)); ledSel = null; l.sel = null; }
@@ -1861,6 +1875,7 @@ export function createObservatory(hooks: Hooks): Observatory {
         return;
       }
       if (y >= geo.botTop && y <= geo.botTop + 40 && x >= geo.trackX0 - 12) { scrubbing = true; setT(x); return; }
+      if (sunBench.open) return;
       const p = toWorld(x, y);
       if (view === "sl") { if (inWorld(p)) { sliceDrag = true; sliceMove(l, p); } return; }
       if (inWorld(p)) place(p);

@@ -14,6 +14,7 @@ import { arrivesOf, defaultWorld, epochsOf, hiddenAxes, lawsOf, timelineOf } fro
 import { judgeTrial, POW_CHOICES, TRIALS, aftermathStart, coldStart, designOf, freeStart, hushedStart, longStart } from "./trials.js";
 import { GOAL_KINDS, asTrial, canFree, forge, goalProblems, goalTitle, judge, keepOf, placeProbe, probeOf } from "./forge.js";
 import { shelf } from "./shelf.js";
+import { createSunBench } from "./sun.js";
 import { nextLaw } from "./lab.js";
 const TOOLS = [
     { id: "select", label: "SELECT" }, { id: "fast", label: "FAST" }, { id: "well", label: "WELL" },
@@ -73,6 +74,9 @@ export function createObservatory(hooks) {
     let ledStart = 0, ledJump = false;
     /** the flipped pair of the ORDER line is on the map, and the time its replay pauses at */
     let ledPair = false, pairStop = null;
+    /** order details stay folded until asked */
+    let ledMore = false;
+    const sunBench = createSunBench();
     let ledHits = [];
     /** Where the news of the change has arrived by now, and what the probe itself can tell. */
     function drawFork(c, l) {
@@ -385,6 +389,8 @@ export function createObservatory(hooks) {
             para("Then change one thing: move a source, edit a region or turn a law.", soft, 10, 3);
             cy += 5;
             para("This panel lists which sources differ, when your probe learns it, and why.", soft, 10, 3);
+            cy += 16;
+            button("SUN TEST: A REAL MEASUREMENT", "sun:open", x + 10, cy - 8, inner);
             return;
         }
         const [a, b] = realities(l);
@@ -398,6 +404,8 @@ export function createObservatory(hooks) {
             para("A is pinned and nothing differs yet.", bright, 11, 3);
             cy += 4;
             para("Change one thing: move a source, edit a region or turn a law.", soft, 10, 4);
+            cy += 16;
+            button("SUN TEST: A REAL MEASUREMENT", "sun:open", x + 10, cy - 8, inner);
             return;
         }
         const focus = focusOf(l, value.rows);
@@ -408,12 +416,17 @@ export function createObservatory(hooks) {
             if (ledPair && pair)
                 drawPair(c, l, pair);
         }
+        const first = stale ? undefined : value.rows.filter((r) => r.change).sort((p, q) => p.change.t - q.change.t)[0];
+        if (!stale) {
+            para(first ? `Your probe ${first.change.t <= l.t ? "has known since" : "first learns of it at"} t ${first.change.t.toFixed(1)}, from ${first.source}.` : `Your probe sees no difference through t ${TMAX}.`, bright, 13, 3, "700");
+            cy += 4;
+        }
         value.edits.slice(0, 3).forEach((e) => para(`Changed: ${e.label}`, amber, 10, 2));
         if (value.edits.length > 3)
             para(`and ${value.edits.length - 3} more edits`, amber, 10, 1);
         const n = value.rows.filter((r) => r.change).length;
         para(stale ? "updating…" : `${n} of ${value.rows.length} sources differ at the probe${n ? "" : ` through t ${TMAX}`}`, soft, 10, 2);
-        if (!stale)
+        if (!stale && ledMore)
             for (const q of orderLines(value.order))
                 para(q.text, q.tone === "warn" ? amber : q.tone === "good" ? "rgba(127,219,202,0.9)" : soft, 10, q.tone === "plain" ? 6 : 3);
         if (pair) {
@@ -425,7 +438,9 @@ export function createObservatory(hooks) {
                 button("PLAY THIS PAIR ON THE MAP", "pair", x + 10, cy - 7, inner);
             cy += 22;
         }
-        cy += 4;
+        button(ledMore ? "HIDE ORDER" : "ORDER DETAILS", "more", x + 10, cy - 7, (inner - 6) / 2);
+        button("SUN TEST", "sun:open", x + 16 + (inner - 6) / 2, cy - 7, (inner - 6) / 2);
+        cy += 26;
         const bottom = y + h - 34;
         if (ledJump) {
             const i = value.rows.indexOf(focus);
@@ -2366,7 +2381,7 @@ export function createObservatory(hooks) {
             scrubbing = false;
             wf.clear();
         },
-        close() { dropFork(); trial = null; custom = null; shelfIdx = null; lab = null; drag = null; scrubbing = false; wf.clear(); },
+        close() { sunBench.open = false; dropFork(); trial = null; custom = null; shelfIdx = null; lab = null; drag = null; scrubbing = false; wf.clear(); },
         draw(ctx, w, h, now, dt) {
             if (!lab)
                 return;
@@ -2445,6 +2460,8 @@ export function createObservatory(hooks) {
                 drawTrial(ctx, now);
             else
                 drawForge(ctx, lab);
+            if (sunBench.open && geo.led)
+                ledHits = sunBench.draw(ctx, geo.x0, geo.y0, geo.led.x + geo.led.w - geo.x0, Math.max(SIZE * geo.s, geo.led.h));
             drawToolbar(ctx, lab);
             drawBottom(ctx, lab, now);
         },
@@ -2567,6 +2584,10 @@ export function createObservatory(hooks) {
                     activate("link");
                     return true;
                 case "escape":
+                    if (sunBench.open) {
+                        sunBench.open = false;
+                        return true;
+                    }
                     hooks.onExit();
                     return true;
                 case "delete":
@@ -2641,7 +2662,13 @@ export function createObservatory(hooks) {
             }
             const row = ledHits.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
             if (row) {
-                if (row.id.startsWith("act:"))
+                if (row.id === "sun:open")
+                    sunBench.open = true;
+                else if (row.id.startsWith("sun:"))
+                    sunBench.act(row.id);
+                else if (row.id === "more")
+                    ledMore = !ledMore;
+                else if (row.id.startsWith("act:"))
                     activate(row.id.slice(4));
                 else if (row.id === "replay")
                     replayPair(l);
@@ -2671,6 +2698,8 @@ export function createObservatory(hooks) {
                 setT(x);
                 return;
             }
+            if (sunBench.open)
+                return;
             const p = toWorld(x, y);
             if (view === "sl") {
                 if (inWorld(p)) {

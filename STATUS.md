@@ -1,7 +1,10 @@
 ## v1.76
 Ledger explains unchanged rows: each edit meeting the path is tried alone on A; offsetting edits are flagged "edits cancel here". Limit: only single edits are tried, straight paths only. Next: ledger for bent paths.
 
-# STATUS — Dissonance-Lock v1.83
+# STATUS — Dissonance-Lock v1.84
+
+## v1.84 — the Sun test, and the answer first
+SUN TEST (comparison panel): the Shapiro radar delay in real units; change target, closest pass or gravity. The panel now leads with one sentence; order lines are folded under ORDER DETAILS. Limits: no bending, corona or orbital motion; the Viking 0.1% figure is cited (Reasenberg et al. 1979), not refitted here; rail layout only.
 
 ## v1.83 — the comparison is up front, and a flipped pair plays on the map
 - The comparison panel is on screen as soon as the Observatory opens (map view, not in trials). It has its own PIN THIS WORLD button, and SWAP and END while a world is pinned, so TEST is no longer needed to compare.
