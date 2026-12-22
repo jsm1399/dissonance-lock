@@ -1,7 +1,13 @@
 ## v1.76
 Ledger explains unchanged rows: each edit meeting the path is tried alone on A; offsetting edits are flagged "edits cancel here". Limit: only single edits are tried, straight paths only. Next: ledger for bent paths.
 
-# STATUS — Dissonance-Lock v1.82
+# STATUS — Dissonance-Lock v1.83
+
+## v1.83 — the comparison is up front, and a flipped pair plays on the map
+- The comparison panel is on screen as soon as the Observatory opens (map view, not in trials). It has its own PIN THIS WORLD button, and SWAP and END while a world is pinned, so TEST is no longer needed to compare.
+- Under the ORDER line, PLAY THIS PAIR ON THE MAP draws the first flipped pair: both paths, launch and arrival times, both pulses in flight, and the order in the other reality. It pauses after the later arrival. REPLAY and HIDE sit in the same place.
+- Code: `PairEnd` and `order.pair` in `src/lab/effects.ts`; `drawPair` and `replayPair` in `src/lab/observatory.ts`. Tests: `tests/order-pair.test.ts`; one assertion in `tests/effects.test.ts` changed for the up-front panel.
+- Limits: only the first flipped pair is drawn. The moving dot follows the clock field along the path with both ends pinned to the recorded launch and arrival, so under a mid-run law change its position in between is approximate. A bent pair was checked in node, not in the browser. The map is narrower at small window sizes because the panel is always there.
 
 ## v1.82: the ledger reads the ORDER the probe hears things in
 - New cross-source effect. For both realities the ledger lists every pair of pulses the probe hears out of the order they left (earlier launch, later arrival, both beyond the 0.25 s margin the PROBE readout uses), through t 240. The panel shows A against B, then the first pair that flips (in order in one reality, out of order in the other), then a tested cause.

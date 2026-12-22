@@ -124,7 +124,7 @@ test("effects: moving the probe changes the list, and a source that moved is its
   assert.match(causeText(row(v, "e1").cause!), /^cause: e1 period 5 → 5\.75$/);
 });
 
-test("effects observatory: TEST explains itself, then lists effects beside the map; a row takes the focus", () => {
+test("effects observatory: the panel explains itself on opening, then lists effects beside the map; a row takes the focus", () => {
   const drawn: { t: string; x: number; y: number }[] = [];
   const noop = (): void => undefined;
   const ctx = new Proxy({ font: "10px mono", textAlign: "left" } as Record<string, unknown>, {
@@ -143,9 +143,8 @@ test("effects observatory: TEST explains itself, then lists effects beside the m
   const find = (re: RegExp) => drawn.find((d) => re.test(d.t));
   const click = (re: RegExp): void => { const h = find(re); assert.ok(h, `button ${re}`); o.pointerDown(h!.x, h!.y); o.pointerUp(); frame(60); };
   frame();
-  assert.equal(find(/What your change does/), undefined);
+  assert.ok(find(/What your change does/) && find(/^PIN THIS WORLD/), "up front since v1.83");
   click(/^5 {2}TEST$/);
-  assert.ok(find(/^1\. Press FORK/));
   click(/^FORK$/);
   assert.ok(find(/nothing differs yet/));
   click(/^2 {2}LAWS/);

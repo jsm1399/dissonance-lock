@@ -1,7 +1,7 @@
 import { wrapLines } from "./wrap.js";
 import { court, courtHeader, PRINCIPLES } from "./court.js";
 import { auditLine, echoLine, lawsLine, sci } from "./lines.js";
-import { contour, sliceWavefront, wavefront } from "../core/strata/index.js";
+import { contour, coveredAt, pointAlong, sliceWavefront, wavefront } from "../core/strata/index.js";
 import type { Vec } from "../core/strata/index.js";
 import { FONT, hsl, text } from "../game/render.js";
 import { DIM_MAX, DIM_MIN, LAWFUL, LOSS_STEPS, NOISE_STEPS, SPREAD_STEPS, ARRIVE_MAX, arriveTag, isLawful } from "../core/laws/index.js";
@@ -144,16 +144,18 @@ export function createObservatory(hooks: Hooks): Observatory {
   const fm: number[] = [];
   let fmKey = "", fmNext = 0;
   let ftell: { key: string; value: Tell | null } | null = null;
-  function dropFork(): void { fork = null; ftell = null; fmKey = ""; led = null; job = null; ledSel = null; ledStart = 0; ledHits = []; }
+  function dropFork(): void { fork = null; ftell = null; fmKey = ""; led = null; job = null; ledSel = null; ledStart = 0; ledHits = []; ledPair = false; pairStop = null; }
   /** EFFECTS LEDGER: the solved comparison, the job solving the next one, the source in focus and the panel's rows */
   let led: { key: string; value: Effects } | null = null;
   let job: { key: string; gen: Generator<undefined, Effects> } | null = null;
   let ledSel: string | null = null;
   let ledStart = 0, ledJump = false;
+  /** the flipped pair of the ORDER line is on the map, and the time its replay pauses at */
+  let ledPair = false, pairStop: number | null = null;
   let ledHits: { id: string; x: number; y: number; w: number; h: number }[] = [];
   /** Where the news of the change has arrived by now, and what the probe itself can tell. */
   function drawFork(c: CanvasRenderingContext2D, l: Lab): void {
-    if (!fork || trial) return;
+    if (!fork || trial || (ledPair && geo.led && led?.value.order.pair)) return; // the pair has the map to itself
     const { x0, y0, s } = geo, side = SIZE * s, panel = !!geo.led;
     const line = (str: string, row: number, color: string): void => { if (!panel) text(c, str, x0 + 6, y0 + side - 24 + row * 14, 11, color, "left", "700", side - 12); };
     const back = (): void => { if (panel) return; c.fillStyle = "rgba(5,7,11,0.85)"; c.fillRect(x0 + 1, y0 + side - 33, side - 2, 32); };
@@ -291,6 +293,62 @@ export function createObservatory(hooks: Hooks): Observatory {
     c.restore();
   }
 
+  /** Start the two pulses of the flipped pair again, from just before the first one leaves. */
+  function replayPair(l: Lab): void {
+    const pair = led?.value.order.pair;
+    if (!pair) return;
+    l.t = Math.max(0, Math.min(...pair.ends.map((e) => e.launch)) - 0.5);
+    l.playing = true;
+    pairStop = Math.min(TMAX, Math.max(...pair.ends.map((e) => e.t)) + 0.5);
+  }
+
+  /** v1.83: the first flipped pair on the map: both paths, both pulses in flight at the time on screen, and the verdict. */
+  function drawPair(c: CanvasRenderingContext2D, l: Lab, pair: NonNullable<Effects["order"]["pair"]>): void {
+    const { x0, y0, s } = geo, side = SIZE * s;
+    const X = (x: number) => x0 + x * s, Y = (y: number) => y0 + y * s;
+    const [first, second] = pair.ends, other = pair.world === "A" ? "B" : "A";
+    const same = first.source === second.source;
+    const name = (e: typeof first): string => (same ? `${e.source} pulse ${e.k}` : e.source);
+    c.save();
+    c.beginPath(); c.rect(x0, y0, side, side); c.clip();
+    pair.ends.forEach((e, i) => {
+      const colour = hsl(e.hue, 85, 65);
+      const pointsOf = (g: Leg): [number, number][] => [g.from, ...(g.via ?? [g.to])];
+      c.strokeStyle = colour;
+      e.legs.forEach((g, n) => {
+        c.lineWidth = n === e.legs.length - 1 ? 2 : 1;
+        c.setLineDash(pair.world === "A" ? [5, 4] : []);
+        c.beginPath(); pointsOf(g).forEach((q, k) => (k ? c.lineTo(X(q[0]), Y(q[1])) : c.moveTo(X(q[0]), Y(q[1])))); c.stroke();
+      });
+      c.setLineDash([]);
+      const leg = e.legs[e.legs.length - 1];
+      if (!leg) return;
+      const pts = pointsOf(leg);
+      if (l.t >= e.launch && l.t < e.t) {
+        const length = pts.slice(1).reduce((n, q, k) => n + Math.hypot(q[0] - pts[k][0], q[1] - pts[k][1]), 0);
+        const p = pointAlong(pts, coveredAt(e.run, l.t) * length);
+        c.fillStyle = colour; c.beginPath(); c.arc(X(p[0]), Y(p[1]), 1.6 * s, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = "#ffffff"; c.lineWidth = 1.5; c.stroke();
+      }
+      const [fx, fy] = leg.from, right = fx > SIZE / 2, tx = X(fx) + (right ? -3 : 3) * s;
+      const ty = Y(fy) + 3.6 * s + (same && i ? 26 : 0);
+      text(c, `left ${i ? "2nd" : "1st"} · t ${e.launch.toFixed(1)}`, tx, ty, 10, colour, right ? "right" : "left", "700");
+      text(c, `heard ${i ? "1st" : "2nd"} · t ${e.t.toFixed(1)}`, tx, ty + 13, 10, colour, right ? "right" : "left", "700");
+    });
+    const state = (e: typeof first): string => `${name(e)} ${l.t < e.launch ? "not yet sent" : l.t < e.t ? "in flight" : "heard"}`;
+    const lines = [
+      `${pair.world}: ${name(first)} leaves first, ${name(second)} is heard first`,
+      `${other}: in order, ${name(first)} t ${first.other.t.toFixed(1)} then ${name(second)} t ${second.other.t.toFixed(1)}`,
+      `now t ${l.t.toFixed(1)} · ${state(first)} · ${state(second)}`,
+    ];
+    // the verdict sits along the top unless a source of the pair is up there
+    const starts = pair.ends.map((e) => e.legs[e.legs.length - 1]?.from[1] ?? SIZE / 2);
+    const top = starts.some((v) => v < 18) && !starts.some((v) => v > SIZE - 18) ? y0 + side - 49 : y0 + 1;
+    c.fillStyle = "rgba(3,5,9,0.88)"; c.fillRect(x0 + 1, top, side - 2, 48);
+    lines.forEach((q, i) => text(c, q, x0 + 8, top + 10 + i * 15, 10, i === 2 ? "#e8f1ff" : "#ffd278", "left", "700", side - 16));
+    c.restore();
+  }
+
   /** v1.74: the list beside the map: per source, what the change did, when the probe learns it, and why. */
   function drawLedger(c: CanvasRenderingContext2D, l: Lab): void {
     ledHits = [];
@@ -309,12 +367,21 @@ export function createObservatory(hooks: Hooks): Observatory {
       for (const ln of wrap(str, size, inner - indent, max, weight)) { text(c, ln, x + 10 + indent, cy, size, color, "left", weight, inner - indent); cy += size + 3; }
     };
     const soft = "rgba(200,215,235,0.75)", bright = "#e8f1ff", violet = "#c9a6ff", amber = "#ffd278";
+    const button = (label: string, id: string, bx: number, by: number, bw: number): void => {
+      c.strokeStyle = "rgba(127,219,202,0.6)"; c.lineWidth = 1; c.strokeRect(bx + 0.5, by + 0.5, bw - 1, 18);
+      text(c, label, bx + bw / 2, by + 10, 10, "#7fdbca", "center", "700", bw - 6);
+      ledHits.push({ id, x: bx, y: by, w: bw, h: 19 });
+    };
+    if (fork) {
+      button("END", "act:fork", x + w - 40, cy - 10, 32);
+      button(`SWAP→${fork.editing === "A" ? "B" : "A"}`, "act:swap", x + w - 96, cy - 10, 52);
+    }
     para("What your change does", violet, 12, 1, "700"); cy += 3;
     if (!fork) {
       para("Compare this world with a changed one.", bright, 11, 3);
-      cy += 6; para("1. Press FORK to pin this world as A.", soft, 10, 3);
-      cy += 3; para("2. Change one thing in BUILD, LAWS or CHANGE.", soft, 10, 3);
-      cy += 3; para("3. Read here which sources differ, when your probe learns it, and why.", soft, 10, 4);
+      cy += 8; button("PIN THIS WORLD (FORK)", "act:fork", x + 10, cy - 8, inner); cy += 26;
+      para("Then change one thing: move a source, edit a region or turn a law.", soft, 10, 3);
+      cy += 5; para("This panel lists which sources differ, when your probe learns it, and why.", soft, 10, 3);
       return;
     }
     const [a, b] = realities(l);
@@ -327,12 +394,24 @@ export function createObservatory(hooks: Hooks): Observatory {
       return;
     }
     const focus = focusOf(l, value.rows);
-    if (view === "map") drawEffectPaths(c, l, value, focus);
+    const pair = stale ? null : value.order.pair;
+    if (view === "map") {
+      // with the pair on the map, the edited regions stay and the single focused path steps aside
+      drawEffectPaths(c, l, value, ledPair && pair ? undefined : focus);
+      if (ledPair && pair) drawPair(c, l, pair);
+    }
     value.edits.slice(0, 3).forEach((e) => para(`Changed: ${e.label}`, amber, 10, 2));
     if (value.edits.length > 3) para(`and ${value.edits.length - 3} more edits`, amber, 10, 1);
     const n = value.rows.filter((r) => r.change).length;
     para(stale ? "updating…" : `${n} of ${value.rows.length} sources differ at the probe${n ? "" : ` through t ${TMAX}`}`, soft, 10, 2);
-    if (!stale) for (const q of orderLines(value.order)) para(q.text, q.tone === "warn" ? amber : q.tone === "good" ? "rgba(127,219,202,0.9)" : soft, 10, q.tone === "plain" ? 4 : 2);
+    if (!stale) for (const q of orderLines(value.order)) para(q.text, q.tone === "warn" ? amber : q.tone === "good" ? "rgba(127,219,202,0.9)" : soft, 10, q.tone === "plain" ? 6 : 3);
+    if (pair) {
+      if (ledPair) {
+        button("REPLAY THE PAIR", "replay", x + 10, cy - 7, (inner - 6) / 2);
+        button("HIDE THE PAIR", "pair", x + 16 + (inner - 6) / 2, cy - 7, (inner - 6) / 2);
+      } else button("PLAY THIS PAIR ON THE MAP", "pair", x + 10, cy - 7, inner);
+      cy += 22;
+    }
     cy += 4;
     const bottom = y + h - 34;
     if (ledJump) { const i = value.rows.indexOf(focus as Row); if (i >= 0) ledStart = i; ledJump = false; }
@@ -538,8 +617,8 @@ export function createObservatory(hooks: Hooks): Observatory {
     };
     put(stage); y += 6; put("foot");
     const R = 280, st = { x: R, y: 8, w: w - R - 8, h: Math.max(120, h - BOT_H - 16) };
-    // the ledger takes the right of the stage while a reality is pinned (and on TEST, to say how)
-    const want = view === "map" && !trial && (!!fork || stage === "test"), pw = Math.min(420, Math.max(268, st.w - st.h));
+    // the comparison panel takes the right of the stage from the moment the Observatory opens
+    const want = view === "map" && !trial, pw = Math.min(420, Math.max(268, st.w - st.h));
     const panel = want && st.w - pw - 8 >= 240;
     let s = Math.max(120, Math.min(panel ? st.w - pw - 8 : st.w, st.h)) / SIZE, x0 = trial || panel ? R : R + (st.w - s * SIZE) / 2, y0 = 8;
     if (view === "st") { const side = Math.max(110, Math.min(st.w * 0.28, st.h * 0.26)); s = side / SIZE; x0 = st.x + 46; y0 = st.y + 12; }
@@ -1659,7 +1738,9 @@ export function createObservatory(hooks: Hooks): Observatory {
       if (lab.playing) {
         lab.t += dt * SPEEDS[lab.speedIdx];
         if (lab.t >= TMAX) { lab.t = TMAX; lab.playing = false; }
+        if (pairStop !== null && lab.t >= pairStop) { lab.t = pairStop; lab.playing = false; }
       }
+      if (!lab.playing) pairStop = null;
       if (hooks.onFork) {
         const key = fork && !trial ? `${lab.rev}|${fork.id}|${fork.editing}|${lab.probe[0]},${lab.probe[1]}|${lab.probeZ},${lab.probeW}|${ledSel ?? (lab.sel?.kind === "emitter" ? lab.sel.id : "")}` : "";
         if (!key) { if (sharedOn) { sharedOn = false; shareKey = ""; hooks.onFork(null); } }
@@ -1772,8 +1853,11 @@ export function createObservatory(hooks: Hooks): Observatory {
       if (b) { activate(b.id); return; }
       const row = ledHits.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
       if (row) {
-        if (row.id.startsWith("page:")) { ledStart = Number(row.id.slice(5)); ledSel = null; l.sel = null; }
-        else { ledSel = row.id.slice(4); l.sel = null; }
+        if (row.id.startsWith("act:")) activate(row.id.slice(4));
+        else if (row.id === "replay") replayPair(l);
+        else if (row.id === "pair") { ledPair = !ledPair; if (ledPair) replayPair(l); else { l.playing = false; pairStop = null; } }
+        else if (row.id.startsWith("page:")) { ledStart = Number(row.id.slice(5)); ledSel = null; l.sel = null; }
+        else { ledSel = row.id.slice(4); l.sel = null; ledPair = false; }
         return;
       }
       if (y >= geo.botTop && y <= geo.botTop + 40 && x >= geo.trackX0 - 12) { scrubbing = true; setT(x); return; }

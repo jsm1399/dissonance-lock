@@ -3,7 +3,7 @@
  * when it first learns that, and which edit did it. Reality A is the pinned world, B the changed one. A cause is
  * claimed only after it is tested: the edit is undone in a copy of B and the source's record is compared with A again.
  */
-import { TMAX, arrivalAt, auditPulse, emissionsUpTo, emitterPos, bentLeg, BOX_MAX, BOX_MIN, BENT_N, fieldOf, isBent, launchOf, newLab, probeSite, strikesOf } from "./lab.js";
+import { TMAX, arrivalAt, auditPulse, emissionsUpTo, emitterPos, bentLeg, BOX_MAX, BOX_MIN, BENT_N, fieldOf, isBent, launchOf, newLab, probeSite, routeOf, strikesOf } from "./lab.js";
 import type { Emission, Lab, Strike } from "./lab.js";
 import { FORK_DT, FORK_REL, observer } from "./fork.js";
 import { arrivesOf, buildTree, epochsOf, lawsOf, regimesOf, validate } from "./world.js";
@@ -275,8 +275,19 @@ export interface OrderSide {
   /** the fresh pair the probe finishes hearing first */
   first: Overtake | null;
 }
+/** One pulse of the drawn pair: its path in the world that scrambles the pair, and when it is how far along. */
+export interface PairEnd {
+  source: string; hue: number; k: number; launch: number; t: number;
+  /** when the same pulse leaves and is heard in the other reality */
+  other: { launch: number; t: number };
+  legs: Leg[];
+  /** (fraction of the last leg covered, root time), for drawing the pulse in flight */
+  run: [number, number][];
+}
 export interface OrderReport {
   a: OrderSide; b: OrderSide;
+  /** the first fresh pair, ready to draw: the one that left first, then the one that left second */
+  pair: { world: "A" | "B"; ends: [PairEnd, PairEnd] } | null;
   /** edits tried one at a time on the world that holds the first fresh pair: which put that pair back in order */
   cause: { world: "A" | "B"; fixes: Edit[]; tested: number } | null;
 }
@@ -394,6 +405,22 @@ function meets(a: Lab, b: Lab, legsA: Leg[], legsB: Leg[], source: string, edit:
     }
   }
   return { hit: false, text: miss };
+}
+
+function pairEnd(lab: Lab, heard: Heard, beat: Beat): Omit<PairEnd, "other"> | null {
+  const pulse = heard.get(beat.source)?.find((q) => emitted.get(q)?.k === beat.k);
+  const em = pulse ? emitted.get(pulse) : undefined, src = lab.spec.emitters.find((x) => x.id === beat.source);
+  if (!pulse || !em || !src) return null;
+  if (isBent(lab) && !fieldOf(lab, em)) fieldOf(lab, em, true);
+  const trace = routeOf(lab, em)?.trace
+    ?? march(lab.tree, { domain: em.domain, pos: em.pos }, em.launchLocal, { domain: "root", pos: probeSite(lab) }, { maxStep: 1, trace: true }).trace ?? [];
+  const [length, end] = trace[trace.length - 1] ?? [0, 0];
+  // the trace gives the shape of the flight; its ends are pinned to the launch and arrival the probe recorded
+  const stretch = end > em.launchRoot ? (pulse.t - pulse.launch) / (end - em.launchRoot) : 1;
+  const run: [number, number][] = length > 0
+    ? trace.map(([s, t]): [number, number] => [s / length, pulse.launch + (t - em.launchRoot) * stretch])
+    : [[0, pulse.launch], [1, pulse.t]];
+  return { source: beat.source, hue: src.hue, k: beat.k, launch: beat.launch, t: beat.t, legs: legsOf(lab, beat.source, pulse.local), run };
 }
 
 // ---------- the ledger ----------
@@ -542,7 +569,7 @@ export function* solveEffects(a: Lab, b: Lab, p: Vec = b.probe): Generator<undef
   const oa2 = overtakes(beatsOf(ra)), ob2 = overtakes(beatsOf(rb));
   const keysA = new Set(beatsOf(ra).map(beatKey)), keysB = new Set(beatsOf(rb).map(beatKey));
   const sa = side(oa2, ob2, keysB), sb = side(ob2, oa2, keysA);
-  const order: OrderReport = { a: sa, b: sb, cause: null };
+  const order: OrderReport = { a: sa, b: sb, cause: null, pair: null };
   const lead = sb.first ? { world: "B" as const, o: sb.first } : sa.first ? { world: "A" as const, o: sa.first } : null;
   if (lead) {
     const [mine, other] = lead.world === "B" ? [b.spec, a.spec] : [a.spec, b.spec];
@@ -559,6 +586,14 @@ export function* solveEffects(a: Lab, b: Lab, p: Vec = b.probe): Generator<undef
       yield;
     }
     order.cause = { world: lead.world, fixes, tested };
+    const [at, mineH, otherH] = lead.world === "B" ? [ob, rb, ra] : [oa, ra, rb];
+    const theirs = beatsOf(otherH), ends: PairEnd[] = [];
+    for (const beat of [lead.o.early, lead.o.late]) {
+      yield;
+      const end = pairEnd(at, mineH, beat), o = theirs.find((q) => beatKey(q) === beatKey(beat));
+      if (end && o) ends.push({ ...end, other: { launch: o.launch, t: o.t } });
+    }
+    if (ends.length === 2) order.pair = { world: lead.world, ends: [ends[0], ends[1]] };
   }
   // effects in the order the probe learns them, then the untouched, then what it never hears
   const rank = (r: Row): number => (r.change ? r.change.t : r.heard ? 1e6 : 2e6);
