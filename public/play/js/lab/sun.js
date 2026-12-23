@@ -8,6 +8,7 @@
  *  Left out: bending of the path, turbulence, noise, latitude, orbital motion; same frequency up and down. */
 import { FONT, text } from "../game/render.js";
 import { wrapLines } from "./wrap.js";
+import { GAMMAS, drawWarp } from "./warp.js";
 const GM = 1.32712440018e20, C = 299792458, AU = 1.495978707e11, RSUN = 6.957e8;
 export const PLANETS = [{ name: "Mercury", au: 0.3871 }, { name: "Venus", au: 0.7233 }, { name: "Mars", au: 1.5237 }];
 export const CLOSEST = [1, 1.6, 3, 10, 30, 80];
@@ -72,17 +73,17 @@ export function readSun(s) {
     };
 }
 /** a setup as five digits: planet, closest pass, gravity, corona, link; a pinned A follows after a dash */
-export function encodeSun(now, pinned) {
+export function encodeSun(now, pinned, warp = null) {
     const one = (s) => `${s.planet}${s.near}${s.gravity ? 1 : 0}${s.corona}${s.link}`;
-    return pinned ? `${one(now)}-${one(pinned)}` : one(now);
+    return `${one(now)}${pinned ? `-${one(pinned)}` : ""}${warp === null ? "" : `w${warp}`}`;
 }
 /** null on anything that is not exactly a code encodeSun can produce */
 export function decodeSun(code) {
-    const m = /^([0-2][0-5][01][0-2][01])(?:-([0-2][0-5][01][0-2][01]))?$/.exec(code);
+    const m = /^([0-2][0-5][01][0-2][01])(?:-([0-2][0-5][01][0-2][01]))?(?:w([0-5]))?$/.exec(code);
     if (!m)
         return null;
     const one = (d) => ({ planet: Number(d[0]), near: Number(d[1]), gravity: d[2] === "1", corona: Number(d[3]), link: Number(d[4]) });
-    return { now: one(m[1]), pinned: m[2] ? one(m[2]) : null };
+    return { now: one(m[1]), pinned: m[2] ? one(m[2]) : null, ...(m[3] ? { warp: Number(m[3]) } : {}) };
 }
 const KEYS = ["planet", "near", "gravity", "corona", "link"];
 const NAMES = { planet: "target", near: "closest pass", gravity: "gravity", corona: "corona", link: "radio bands" };
@@ -136,22 +137,33 @@ export function sunVerdict(now, pinned) {
 }
 export function createSunBench() {
     let now = { ...DEFAULT_SETUP }, pinned = null;
+    /** the γ on show in BEND SPACE (null: on the bench), and the shape of space easing toward it */
+    let warp = null, shape = 1;
     const bench = {
         open: false,
         state: () => ({ now: { ...now }, pinned: pinned ? { ...pinned } : null }),
-        code: () => encodeSun(now, pinned),
+        code: () => encodeSun(now, pinned, warp),
         load(code) {
             const s = decodeSun(code);
             if (!s)
                 return false;
             now = s.now;
             pinned = s.pinned;
+            warp = s.warp ?? null;
             return true;
         },
         act(id) {
             const [, k, v] = id.split(":");
             if (k === "close")
                 bench.open = false;
+            else if (k === "warp") {
+                warp = 2;
+                shape = 1;
+            }
+            else if (k === "wback")
+                warp = null;
+            else if (k === "w")
+                warp = Number(v);
             else if (k === "pin")
                 pinned = { ...now };
             else if (k === "end")
@@ -171,7 +183,7 @@ export function createSunBench() {
             else if (k === "f")
                 now = { ...now, link: Number(v) };
         },
-        draw(c, x, y, w, h) {
+        draw(c, x, y, w, h, time = 0) {
             const hits = [], r = readSun(now), a = pinned ? readSun(pinned) : null, [lo, hi] = LINKS[now.link].bands;
             const bright = "#e8f1ff", soft = "rgba(200,215,235,0.75)", faint = "rgba(180,200,220,0.6)", sun = "#ffd278", teal = "#7fdbca", violet = "#c9a6ff";
             c.fillStyle = "#05070b";
@@ -203,6 +215,11 @@ export function createSunBench() {
                 items.forEach((it, i) => button(it.label, it.id, x + 12 + i * bw, cy, bw - 4, it.on));
                 cy += 24;
             };
+            if (warp !== null) {
+                shape += (GAMMAS[warp] - shape) * 0.07;
+                drawWarp(c, x, y, w, h, { delayOurs: sunDelay(PLANETS[now.planet].au, CLOSEST[now.near]), bR: CLOSEST[now.near], near: now.near, target: PLANETS[now.planet].name, index: warp, shape, now: time }, button);
+                return hits;
+            }
             para(sunVerdict(now, pinned), bright, 14, 3, "700");
             cy += 2;
             row(PLANETS.map((q, i) => ({ label: q.name, id: `sun:p:${i}`, on: i === now.planet })));
@@ -210,7 +227,7 @@ export function createSunBench() {
             row(CORONA.map((q, i) => ({ label: q.label, id: `sun:c:${i}`, on: i === now.corona })));
             row([...LINKS.map((q, i) => ({ label: q.label, id: `sun:f:${i}`, on: i === now.link })), { label: now.gravity ? "GRAVITY ON" : "GRAVITY OFF", id: "sun:g", on: now.gravity }]);
             row([...(pinned ? [{ label: "SWAP A↔B", id: "sun:swap" }, { label: "END A/B", id: "sun:end" }] : [{ label: "PIN THIS AS A", id: "sun:pin" }]),
-                { label: "COPY LINK", id: "sun:link" }, { label: "BACK", id: "sun:close" }]);
+                { label: "BEND SPACE ▶", id: "sun:warp" }, { label: "COPY LINK", id: "sun:link" }, { label: "BACK", id: "sun:close" }]);
             // the table: every effect, in A and in B
             cy += 10;
             const col = [x + 12, x + 12 + inner * 0.55, x + 12 + inner * 0.72, x + 12 + inner];

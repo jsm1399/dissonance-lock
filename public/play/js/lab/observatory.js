@@ -2470,7 +2470,7 @@ export function createObservatory(hooks) {
             if (!geo.led)
                 sunBench.open = false;
             if (sunBench.open && geo.led)
-                ledHits = sunBench.draw(ctx, geo.x0, geo.y0, geo.led.x + geo.led.w - geo.x0, Math.max(SIZE * geo.s, geo.led.h));
+                ledHits = sunBench.draw(ctx, geo.x0, geo.y0, geo.led.x + geo.led.w - geo.x0, Math.max(SIZE * geo.s, geo.led.h), now);
             drawToolbar(ctx, lab);
             drawBottom(ctx, lab, now);
         },

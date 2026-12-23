@@ -1,4 +1,10 @@
-# STATUS — Dissonance-Lock v1.85
+# STATUS — Dissonance-Lock v1.86
+
+## v1.86 — BEND SPACE: rewrite how mass curves space and watch that universe
+- Sun test → BEND SPACE: choose γ (−1, 0, 1, 1.00003, 1.001, 3). The warped grid eases into the new shape, two pulses (ours and yours) race along the path, echo delay and light bending update, and Viking 1979 and Cassini 2003 each allow or rule out the universe (two quoted errors). COPY LINK keeps the view (`w<n>` suffix).
+- Limits: picture hugely exaggerated, illustrative not an embedding; only γ changes (not β or G); corona not shown; γ ≠ 1 is an invented universe.
+- Code: `src/lab/warp.ts`; tests `tests/warp.test.ts`.
+- Direction agreed in talk: the owner wants a cool futuristic "what if" machine. Releases should be things you see and step into, judged by real data where it exists.
 
 ## v1.85 — the Sun test is a two-frequency A/B experiment
 - PIN THIS AS A, change anything (target, closest pass, corona, radio bands, gravity) and every number shows A, B and the change; SWAP, END. COPY LINK gives `#sun=` with both setups. The first sentence says which effect moved; with several changes each is undone alone.
