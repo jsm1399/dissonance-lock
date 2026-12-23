@@ -9,6 +9,8 @@
 import { FONT, text } from "../game/render.js";
 import { wrapLines } from "./wrap.js";
 import { GAMMAS, drawWarp } from "./warp.js";
+import { drawSky } from "./eclipse.js";
+import { drawHole } from "./horizon.js";
 
 const GM = 1.32712440018e20, C = 299792458, AU = 1.495978707e11, RSUN = 6.957e8;
 export const PLANETS = [{ name: "Mercury", au: 0.3871 }, { name: "Venus", au: 0.7233 }, { name: "Mars", au: 1.5237 }];
@@ -94,17 +96,17 @@ export function readSun(s: SunSetup): SunReading {
 }
 
 /** a setup as five digits: planet, closest pass, gravity, corona, link; a pinned A follows after a dash */
-export function encodeSun(now: SunSetup, pinned: SunSetup | null, warp: number | null = null): string {
+export function encodeSun(now: SunSetup, pinned: SunSetup | null, warp: number | null = null, sky = false, hole: [number, number] | null = null): string {
   const one = (s: SunSetup): string => `${s.planet}${s.near}${s.gravity ? 1 : 0}${s.corona}${s.link}`;
-  return `${one(now)}${pinned ? `-${one(pinned)}` : ""}${warp === null ? "" : `w${warp}`}`;
+  return `${one(now)}${pinned ? `-${one(pinned)}` : ""}${warp === null ? "" : `w${warp}${sky ? "e" : ""}${hole ? `b${hole[0]}${hole[1]}` : ""}`}`;
 }
 
 /** null on anything that is not exactly a code encodeSun can produce */
-export function decodeSun(code: string): { now: SunSetup; pinned: SunSetup | null; warp?: number } | null {
-  const m = /^([0-2][0-5][01][0-2][01])(?:-([0-2][0-5][01][0-2][01]))?(?:w([0-5]))?$/.exec(code);
+export function decodeSun(code: string): { now: SunSetup; pinned: SunSetup | null; warp?: number; sky?: boolean; hole?: [number, number] } | null {
+  const m = /^([0-2][0-5][01][0-2][01])(?:-([0-2][0-5][01][0-2][01]))?(?:w([0-5])(e)?(?:b([01])([0-4]))?)?$/.exec(code);
   if (!m) return null;
   const one = (d: string): SunSetup => ({ planet: Number(d[0]), near: Number(d[1]), gravity: d[2] === "1", corona: Number(d[3]), link: Number(d[4]) });
-  return { now: one(m[1]), pinned: m[2] ? one(m[2]) : null, ...(m[3] ? { warp: Number(m[3]) } : {}) };
+  return { now: one(m[1]), pinned: m[2] ? one(m[2]) : null, ...(m[3] ? { warp: Number(m[3]), ...(m[4] ? { sky: true } : {}), ...(m[5] ? { hole: [Number(m[5]), Number(m[6])] as [number, number] } : {}) } : {}) };
 }
 
 const KEYS = ["planet", "near", "gravity", "corona", "link"] as const;
@@ -171,22 +173,28 @@ export interface SunBench {
 export function createSunBench(): SunBench {
   let now: SunSetup = { ...DEFAULT_SETUP }, pinned: SunSetup | null = null;
   /** the γ on show in BEND SPACE (null: on the bench), and the shape of space easing toward it */
-  let warp: number | null = null, shape = 1;
+  let warp: number | null = null, shape = 1, sky = false;
+  let hole: [number, number] | null = null;
   const bench: SunBench = {
     open: false,
     state: () => ({ now: { ...now }, pinned: pinned ? { ...pinned } : null }),
-    code: () => encodeSun(now, pinned, warp),
+    code: () => encodeSun(now, pinned, warp, sky, hole),
     load(code) {
       const s = decodeSun(code);
       if (!s) return false;
-      now = s.now; pinned = s.pinned; warp = s.warp ?? null;
+      now = s.now; pinned = s.pinned; warp = s.warp ?? null; sky = !!s.sky; hole = s.hole ?? null;
       return true;
     },
     act(id) {
       const [, k, v] = id.split(":");
       if (k === "close") bench.open = false;
       else if (k === "warp") { warp = 2; shape = 1; }
-      else if (k === "wback") warp = null;
+      else if (k === "wback") { warp = null; sky = false; }
+      else if (k === "sky") { sky = true; hole = null; }
+      else if (k === "hole") hole = [0, 2];
+      else if (k === "bh") hole = [Number(v), hole?.[1] ?? 2];
+      else if (k === "bm") hole = [hole?.[0] ?? 0, Number(v)];
+      else if (k === "ground") sky = false;
       else if (k === "w") warp = Number(v);
       else if (k === "pin") pinned = { ...now };
       else if (k === "end") pinned = null;
@@ -221,7 +229,10 @@ export function createSunBench(): SunBench {
       };
       if (warp !== null) {
         shape += (GAMMAS[warp] - shape) * 0.07;
+        if (hole) { drawHole(c, x, y, w, h, { target: hole[0], scale: hole[1], now: time }, button); return hits; }
+        if (sky) { drawSky(c, x, y, w, h, { index: warp, shape, now: time }, button); button("BLACK HOLE ▶", "sun:hole", x + 276, y + h - 26, 120); return hits; }
         drawWarp(c, x, y, w, h, { delayOurs: sunDelay(PLANETS[now.planet].au, CLOSEST[now.near]), bR: CLOSEST[now.near], near: now.near, target: PLANETS[now.planet].name, index: warp, shape, now: time }, button);
+        button("LOOK UP ▶", "sun:sky", x + 276, y + h - 26, 110);
         return hits;
       }
       para(sunVerdict(now, pinned), bright, 14, 3, "700");

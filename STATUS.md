@@ -1,4 +1,14 @@
-# STATUS — Dissonance-Lock v1.86
+# STATUS — Dissonance-Lock v1.88
+
+## v1.88: black hole
+- BLACK HOLE (from the eclipse sky): ray-integrated Schwarzschild lensing of a drifting star field; Sgr A*/M87* at 0.5–2× mass against EHT 48.7±7 µas (shadow) and 42±3 µas (ring), arXiv 2504.09443.
+- Limits: no spin or gas, backdrop depth 20 GM/c², ring used as shadow proxy for M87*.
+- Next: owner verdict; drag to look around; spin.
+
+## v1.87: eclipse sky
+- BEND SPACE has LOOK UP: stars shift around an eclipsed Sun as γ changes, judged by 1919 Sobral 1.98±0.18″, Príncipe 1.61±0.45″ (standard errors, arXiv 2010.13744) and 1952 1.70±0.10″.
+- Limits: star field invented, shifts drawn ×800, 2σ bars; γ ≠ 1 is invented.
+- Next: drag stars/mass in the sky view; owner verdict on look and feel.
 
 ## v1.86 — BEND SPACE: rewrite how mass curves space and watch that universe
 - Sun test → BEND SPACE: choose γ (−1, 0, 1, 1.00003, 1.001, 3). The warped grid eases into the new shape, two pulses (ours and yours) race along the path, echo delay and light bending update, and Viking 1979 and Cassini 2003 each allow or rule out the universe (two quoted errors). COPY LINK keeps the view (`w<n>` suffix).
