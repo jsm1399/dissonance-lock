@@ -53,6 +53,8 @@ export interface Hooks {
   seedBase?(): number;
   /** the shareable URL for a pinned comparison (both realities, the probe and the focused source) */
   abLink?(ab: AbLink): string;
+  /** the shareable URL for a Sun test setup (and its pinned A) */
+  sunLink?(code: string): string;
   /** the comparison on screen changed (null: no comparison any more); keeps the address bar restorable */
   onFork?(ab: AbLink | null): void;
 }
@@ -86,6 +88,8 @@ export interface Observatory {
   /** Forge authoring state (test/inspection) */
   forge(): { goal: Goal | null; sealed: boolean; last: CustomTrial | null };
   trialIdx(): number | null;
+  /** show the Sun test as a link describes it; false if the code is not one */
+  openSun(code: string): boolean;
   /** progress of the running trial (test/inspection) */
   trialState(): { done: boolean; ok: boolean; status: string; custom: boolean; daily: boolean; seed: number } | null;
   close(): void;
@@ -1727,6 +1731,11 @@ export function createObservatory(hooks: Hooks): Observatory {
       drag = null; scrubbing = false; wf.clear();
     },
     share: () => (lab ? shareState(lab) : null),
+    openSun(code) {
+      if (!lab || !sunBench.load(code)) return false;
+      view = "map"; sunBench.open = true;
+      return true;
+    },
     openFork(ab) {
       trial = null; custom = null; fg.goal = null; fg.start = null; fg.startProbe = null;
       loopFrom = null;
@@ -1779,6 +1788,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       if (view === "map") drawLedger(ctx, lab);
       if (trial) drawTrial(ctx, now);
       else drawForge(ctx, lab);
+      if (!geo.led) sunBench.open = false;
       if (sunBench.open && geo.led) ledHits = sunBench.draw(ctx, geo.x0, geo.y0, geo.led.x + geo.led.w - geo.x0, Math.max(SIZE * geo.s, geo.led.h));
       drawToolbar(ctx, lab);
       drawBottom(ctx, lab, now);
@@ -1786,6 +1796,8 @@ export function createObservatory(hooks: Hooks): Observatory {
     key(k, shift) {
       const l = lab;
       if (!l) return false;
+      // the Sun test covers the workbench: no key may edit the world hidden behind it
+      if (sunBench.open) { if (k === "escape") sunBench.open = false; return true; }
       const n = Number(k);
       if (n >= 1 && n <= TOOLS.length) { l.tool = TOOLS[n - 1].id; return true; }
       if (k === "`") { activate("epoch"); return true; }
@@ -1831,7 +1843,7 @@ export function createObservatory(hooks: Hooks): Observatory {
         case "u": activate("uncut"); return true;
         case "h": activate("heat"); return true;
         case "l": activate("link"); return true;
-        case "escape": if (sunBench.open) { sunBench.open = false; return true; } hooks.onExit(); return true;
+        case "escape": hooks.onExit(); return true;
         case "delete": case "backspace": if (l.sel) removeSel(l, l.sel); return true;
         case "[": if (l.sel) adjust(l, l.sel, "size", -1); return true;
         case "]": if (l.sel) adjust(l, l.sel, "size", 1); return true;
@@ -1861,10 +1873,11 @@ export function createObservatory(hooks: Hooks): Observatory {
       const l = lab;
       if (!l) return;
       const b = btns.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
-      if (b) { activate(b.id); return; }
+      if (b) { sunBench.open = false; activate(b.id); return; }
       const row = ledHits.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
       if (row) {
         if (row.id === "sun:open") sunBench.open = true;
+        else if (row.id === "sun:link") void hooks.copy(hooks.sunLink ? hooks.sunLink(sunBench.code()) : sunBench.code()).then((ok) => say(ok ? "Sun test link copied" : "copy unavailable"));
         else if (row.id.startsWith("sun:")) sunBench.act(row.id);
         else if (row.id === "more") ledMore = !ledMore;
         else if (row.id.startsWith("act:")) activate(row.id.slice(4));

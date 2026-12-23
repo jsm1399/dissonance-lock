@@ -2354,6 +2354,13 @@ export function createObservatory(hooks) {
             wf.clear();
         },
         share: () => (lab ? shareState(lab) : null),
+        openSun(code) {
+            if (!lab || !sunBench.load(code))
+                return false;
+            view = "map";
+            sunBench.open = true;
+            return true;
+        },
         openFork(ab) {
             trial = null;
             custom = null;
@@ -2460,6 +2467,8 @@ export function createObservatory(hooks) {
                 drawTrial(ctx, now);
             else
                 drawForge(ctx, lab);
+            if (!geo.led)
+                sunBench.open = false;
             if (sunBench.open && geo.led)
                 ledHits = sunBench.draw(ctx, geo.x0, geo.y0, geo.led.x + geo.led.w - geo.x0, Math.max(SIZE * geo.s, geo.led.h));
             drawToolbar(ctx, lab);
@@ -2469,6 +2478,12 @@ export function createObservatory(hooks) {
             const l = lab;
             if (!l)
                 return false;
+            // the Sun test covers the workbench: no key may edit the world hidden behind it
+            if (sunBench.open) {
+                if (k === "escape")
+                    sunBench.open = false;
+                return true;
+            }
             const n = Number(k);
             if (n >= 1 && n <= TOOLS.length) {
                 l.tool = TOOLS[n - 1].id;
@@ -2584,10 +2599,6 @@ export function createObservatory(hooks) {
                     activate("link");
                     return true;
                 case "escape":
-                    if (sunBench.open) {
-                        sunBench.open = false;
-                        return true;
-                    }
                     hooks.onExit();
                     return true;
                 case "delete":
@@ -2657,6 +2668,7 @@ export function createObservatory(hooks) {
                 return;
             const b = btns.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
             if (b) {
+                sunBench.open = false;
                 activate(b.id);
                 return;
             }
@@ -2664,6 +2676,8 @@ export function createObservatory(hooks) {
             if (row) {
                 if (row.id === "sun:open")
                     sunBench.open = true;
+                else if (row.id === "sun:link")
+                    void hooks.copy(hooks.sunLink ? hooks.sunLink(sunBench.code()) : sunBench.code()).then((ok) => say(ok ? "Sun test link copied" : "copy unavailable"));
                 else if (row.id.startsWith("sun:"))
                     sunBench.act(row.id);
                 else if (row.id === "more")

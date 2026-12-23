@@ -13,6 +13,7 @@ import { decodeTrial, encodeTrial } from "../lab/forge.js";
 import { shelf } from "../lab/shelf.js";
 import { decodeWorld, encodeWorld, parseWorld } from "../lab/world.js";
 import { decodeAB, encodeAB } from "../lab/ablink.js";
+import { decodeSun } from "../lab/sun.js";
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 // ---------- persistence ----------
@@ -84,6 +85,7 @@ const obs = createObservatory({
         catch { /* ignore */ }
     },
     abLink,
+    sunLink: (code) => `${location.origin}${location.pathname}#sun=${code}`,
     onExit() {
         pinned = null;
         obs.close();
@@ -635,6 +637,13 @@ if (location.hash.startsWith("#ab=")) {
     const ab = decodeAB(location.hash.slice(4));
     if (ab)
         openFork(ab);
+}
+if (location.hash.startsWith("#sun=")) {
+    const code = location.hash.slice(5);
+    if (decodeSun(code)) {
+        openLab();
+        obs.openSun(code);
+    }
 }
 if (location.hash.startsWith("#t=")) {
     const ct = decodeTrial(location.hash.slice(3));

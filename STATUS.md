@@ -1,7 +1,12 @@
-## v1.76
-Ledger explains unchanged rows: each edit meeting the path is tried alone on A; offsetting edits are flagged "edits cancel here". Limit: only single edits are tried, straight paths only. Next: ledger for bent paths.
+# STATUS — Dissonance-Lock v1.85
 
-# STATUS — Dissonance-Lock v1.84
+## v1.85 — the Sun test is a two-frequency A/B experiment
+- PIN THIS AS A, change anything (target, closest pass, corona, radio bands, gravity) and every number shows A, B and the change; SWAP, END. COPY LINK gives `#sun=` with both setups. The first sentence says which effect moved; with several changes each is undone alone.
+- Physics: solar corona plasma delay (quiet Sun: Leblanc et al. 1998; active Sun: Muhleman et al. 1977; both and the delay formula as quoted in Verma et al. 2013, arXiv:1206.5667) on top of the gravity delay. It falls as 1/f², so two bands (S+X or X+Ka) solve for gravity. Model densities are tested against the source's table.
+- Also: no key edits the world hidden behind the Sun view; a toolbar click leaves it.
+- Limits: the two-band solve is exact here by construction (no noise or turbulence in the model); no bending; same frequency up and down; nothing is computed with a corona closer than 1.3 R☉, and the active-Sun model is extrapolated (marked *) inside 5 R☉; rail layout only; a `#sun=` link does nothing in a window too narrow for the panel.
+- Code: `src/lab/sun.ts` (`readSun`, `plasmaDelay`, `solveGravity`, `sunVerdict`, `sunCauses`, `encodeSun`/`decodeSun`), `openSun` and `sunLink` in observatory.ts. Tests: `tests/sun-ab.test.ts`.
+- Next candidates: add measurement noise and turbulence so the two-band solve has an error bar; the light-bending experiment on the same bench.
 
 ## v1.84 — the Sun test, and the answer first
 SUN TEST (comparison panel): the Shapiro radar delay in real units; change target, closest pass or gravity. The panel now leads with one sentence; order lines are folded under ORDER DETAILS. Limits: no bending, corona or orbital motion; the Viking 0.1% figure is cited (Reasenberg et al. 1979), not refitted here; rail layout only.
@@ -63,6 +68,9 @@ SUN TEST (comparison panel): the Shapiro radar delay in real units; change targe
 - Flight times are reused once every clock has stopped changing; default world with one edit solved in about 1.1 s (node).
 - Limits: strength and clarity are still judged along the straight chord (as the audit does); the FORK map still needs straight paths; large bent comparisons may stutter.
 - 514 tests passing; src typecheck clean. Next: ledger rows for edits to time-dependent things (epochs, ARRIVE, bulk).
+
+## v1.76
+Ledger explains unchanged rows: each edit meeting the path is tried alone on A; offsetting edits are flagged "edits cancel here". Limit: only single edits are tried, straight paths only. Next: ledger for bent paths.
 
 ## v1.75 — The A/B link (share and restore a comparison)
 - With a world pinned by FORK, LINK (button or L) copies `#ab=...`: both realities (A as pinned, B as changed), which one is on screen, the probe (including its hidden z/w), and the focused source. Opening it restores FORK with the ledger solving on its own; no setup. The address bar carries the same link while a comparison is pinned, so a reload restores it (nothing extra is stored; leaving the Observatory or dropping the pin ends it, and the single-world `#w=` link takes over again). Old `#w=` links open exactly as before.
