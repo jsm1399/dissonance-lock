@@ -55,12 +55,19 @@ export function wormSky(side, lon, lat) {
 /** Their gravity: light bending by one dark mass in the other sky, as a multiple of ours, (1+γ)/2. The mass is invented. */
 export const THEIR_LAWS = [["AS OURS", 1], ["DOUBLE", 2], ["NONE", 0], ["HALF", 0.5]];
 const D = Math.PI / 180, PULL = 20 * D * Math.tan(10 * D);
+/** space dimensions the other universe can be given */
+export const THEIR_SPACES = [3, 4, 5, 2];
+/** bend angle (radians) at angle th from the mass: falls as 1/distance^(dim-2); all dims agree at 10° */
+export function theirPull(th, bend, dim) {
+    const t = Math.tan(th / 2);
+    return bend * PULL / t * Math.pow(Math.tan(5 * D) / t, dim - 3);
+}
 /** angular radius of the ring (degrees): solves θ·tan(θ/2) = bend·PULL, 20° under our law */
-export function ringDeg(bend) {
+export function ringDeg(bend, dim = 3) {
     let lo = 0, hi = 3;
     for (let i = 0; i < 40; i++) {
         const m = (lo + hi) / 2;
-        if (m * Math.tan(m / 2) < bend * PULL)
+        if (m < theirPull(m, bend, dim))
             lo = m;
         else
             hi = m;
@@ -68,10 +75,10 @@ export function ringDeg(bend) {
     return lo / D;
 }
 /** other sky with the mass dead ahead (lon 180, lat 0) and a galaxy exactly behind it */
-export function theirSky(lon, lat, bend) {
+export function theirSky(lon, lat, bend, dim = 3) {
     const c = Math.cos(lat * D), x = c * Math.sin(lon * D), y = Math.sin(lat * D), z = c * Math.cos(lon * D);
     const h = Math.hypot(x, y) || 1, th = Math.max(1e-6, Math.acos(Math.max(-1, Math.min(1, -z))));
-    const from = th - bend * PULL / Math.tan(th / 2);
+    const from = th - theirPull(th, bend, dim);
     if (from < -0.6)
         return [0, 0, 0];
     if (Math.abs(from) < 4 * D)

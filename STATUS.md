@@ -1,4 +1,9 @@
-# STATUS — Dissonance-Lock v1.94
+# STATUS — Dissonance-Lock v1.95
+
+## v1.95 Their space
+THEIR SPACE button in the wormhole view: 3D, 4D, 5D or 2D. Bending falls as 1/distance^(dim-2); ring 20 / 15.9 / about 14 / about 40 degrees. 584 tests pass; only 4D viewed in a browser.
+Limits: only the force law changes, the view stays 3D; strengths matched at 10 degrees (our choice); 4D/5D orbit instability is Ehrenfest's result, not simulated.
+Next: let the player put a planet around their mass and watch the orbit hold or fail under each space; shareable viewpoint link.
 
 ## v1.94 Their laws
 Wormhole view: THEIR GRAVITY button. The other universe holds a dark mass with a galaxy behind it; its bending is ours, double, none or half, and the ring changes with it. First press flies you over, later presses change the law.
