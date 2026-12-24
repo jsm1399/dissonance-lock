@@ -1,4 +1,9 @@
-# STATUS — Dissonance-Lock v1.93
+# STATUS — Dissonance-Lock v1.94
+
+## v1.94 Their laws
+Wormhole view: THEIR GRAVITY button. The other universe holds a dark mass with a galaxy behind it; its bending is ours, double, none or half, and the ring changes with it. First press flies you over, later presses change the law.
+Fixed: the wormhole caption now follows TURN AROUND.
+Limits: mass and galaxy invented; weak-field formula; ring is tiny when seen from the home side.
 
 ## v1.93: the wormhole
 - Fly-in has WORMHOLE: an Ellis wormhole into a second sky. FLY THROUGH / FLY HOME (16 s), slider from 20 throat radii on one side to 20 on the other, drag, TURN AROUND (src/lab/wormhole.ts).

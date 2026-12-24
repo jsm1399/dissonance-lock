@@ -48,3 +48,23 @@ export function wormSky(side: 1 | -1, lon: number, lat: number): number[] {
   const band = Math.exp(-off * off / 260) * (0.75 + 0.25 * Math.sin(7 * a + off / 6)), haze = 0.5 + 0.5 * Math.sin(2 * a) * c;
   return [34 + 200 * band + 20 * haze, 8 + 90 * band * band + 6 * haze, 40 + 70 * band + 30 * (1 - haze)];
 }
+
+/** Their gravity: light bending by one dark mass in the other sky, as a multiple of ours, (1+γ)/2. The mass is invented. */
+export const THEIR_LAWS: readonly [string, number][] = [["AS OURS", 1], ["DOUBLE", 2], ["NONE", 0], ["HALF", 0.5]];
+const D = Math.PI / 180, PULL = 20 * D * Math.tan(10 * D);
+/** angular radius of the ring (degrees): solves θ·tan(θ/2) = bend·PULL, 20° under our law */
+export function ringDeg(bend: number): number {
+  let lo = 0, hi = 3;
+  for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (m * Math.tan(m / 2) < bend * PULL) lo = m; else hi = m; }
+  return lo / D;
+}
+/** other sky with the mass dead ahead (lon 180, lat 0) and a galaxy exactly behind it */
+export function theirSky(lon: number, lat: number, bend: number): number[] {
+  const c = Math.cos(lat * D), x = c * Math.sin(lon * D), y = Math.sin(lat * D), z = c * Math.cos(lon * D);
+  const h = Math.hypot(x, y) || 1, th = Math.max(1e-6, Math.acos(Math.max(-1, Math.min(1, -z))));
+  const from = th - bend * PULL / Math.tan(th / 2);
+  if (from < -0.6) return [0, 0, 0];
+  if (Math.abs(from) < 4 * D) return [255, 205, 95];
+  const s = Math.sin(from);
+  return wormSky(-1, Math.atan2(s * x / h, -Math.cos(from)) / D, Math.asin(Math.max(-1, Math.min(1, s * y / h))) / D);
+}

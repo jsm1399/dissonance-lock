@@ -1,6 +1,6 @@
 /** Full-window view from a hovering observer outside a non-spinning black hole. r is in GM/c². */
 import { CRITICAL, HOLES } from "./horizon.js";
-import { exoticSuns, otherShare, wormRay, wormSky } from "./wormhole.js";
+import { THEIR_LAWS, exoticSuns, otherShare, ringDeg, theirSky, wormRay, wormSky } from "./wormhole.js";
 import { fallRadius, fallSky, fallTime, seen, shift } from "./fall.js";
 
 /** local angle (from "straight at the hole") of the shadow's edge */
@@ -56,12 +56,13 @@ export function openApproach(target = 0): void {
   const slider = document.createElement("input"); slider.type = "range"; slider.min = "0"; slider.max = "1000";
   slider.style.flex = "1";
   let t = 0.82, yaw = 0, pitch = 0, back = false, light = true, table: Array<number | null> = [], built = -1, held: [number, number] | null = null;
-  let worm = false, at = 1, trip: { from: number; began: number } | null = null, sides: Int8Array = new Int8Array(0);
+  let worm = false, law = 0, at = 1, trip: { from: number; began: number } | null = null, sides: Int8Array = new Int8Array(0);
   const g = canvas.getContext("2d")!, img = g.createImageData(W, H), d = img.data, N = 1500;
   let drop: { r0: number; eta: number; end: number; began: number } | null = null, frame = 0;
   const move = (by: number): void => { if (worm) { trip = null; at = Math.min(1, Math.max(0, at + by)); } else if (!drop) t = Math.min(1, Math.max(0, t + by)); };
   const draw = (): void => {
     fallButton.hidden = otherButton.hidden = worm; lightButton.hidden = worm; flyButton.hidden = !worm;
+    theirButton.hidden = !worm; theirButton.textContent = `THEIR GRAVITY: ${THEIR_LAWS[law]![0]}`;
     wormButton.textContent = worm ? "BLACK HOLE" : "WORMHOLE";
     farEnd.textContent = worm ? "HOME" : "FAR"; nearEnd.textContent = worm ? "OTHER SIDE" : "HORIZON";
     if (worm) { drawWorm(); return; }
@@ -124,7 +125,8 @@ export function openApproach(target = 0): void {
       const x = px - W / 2 + 0.5, y = py - H / 2 + 0.5, rho = Math.hypot(x, y), turn = Math.min(Math.PI, rho / (W / 2) * 1.92);
       const k = Math.round((back ? Math.PI - turn : turn) / Math.PI * N), psi = table[k]!;
       const s = Math.sin(psi), vx = s * x / rho, vy = s * y / rho, vz = Math.cos(psi), ry = vy * cp - vz * sp, rz = vy * sp + vz * cp;
-      const c = wormSky(sides[k] as 1 | -1, (Math.atan2(vx, rz) + yaw) * 57.2958, Math.asin(Math.max(-1, Math.min(1, ry))) * 57.2958);
+      const lon = (Math.atan2(vx, rz) + yaw) * 57.2958, lat = Math.asin(Math.max(-1, Math.min(1, ry))) * 57.2958;
+      const c = sides[k] === 1 ? wormSky(1, lon, lat) : theirSky(lon, lat, THEIR_LAWS[law]![1]);
       d[i] = c[0]!; d[i + 1] = c[1]!; d[i + 2] = c[2]!; d[i + 3] = 255;
     }
     g.putImageData(img, 0, 0);
@@ -136,7 +138,10 @@ export function openApproach(target = 0): void {
       `The price: a 1 km throat needs minus ${exoticSuns(1000).toFixed(2)} Suns of mass. No such matter is known.<br>` +
       `Looked for: no double images among about 50,000 quasars, so giant ones are rare or absent (Takahashi and Asada 2013)<br>` +
       `<span style="font-size:11px;opacity:0.75">Ellis wormhole, a real solution of Einstein gravity with invented matter. Both skies invented. ` +
-      `${l > 0 ? "Round window: the other sky. Cyan grid: home." : "Grid: home, behind you. Press TURN AROUND to see it."}</span>`;
+      `${l > 0 ? (back ? "Home sky. The wormhole is behind you." : "Round window: the other sky. Cyan grid: home.")
+        : back ? "Round window: home. Press TURN AROUND to face the other sky." : "The other sky. Home is behind you: press TURN AROUND."}</span>` +
+      `<br><b style="color:#ffd278">Their gravity: ${THEIR_LAWS[law]![0]}. ` + (THEIR_LAWS[law]![1] ? `Their hidden mass smears the galaxy behind it into a ring ${ringDeg(THEIR_LAWS[law]![1]).toFixed(1)}° in radius.` : "Their mass bends nothing: the galaxy behind it shows as it is.") +
+      `</b><br><span style="font-size:11px;opacity:0.75">Mass and galaxy invented; bending is the weak-field formula, black where it breaks down.</span>`;
   };
   const sail = (now: number): void => {
     if (!trip) return;
@@ -167,6 +172,11 @@ export function openApproach(target = 0): void {
   const otherButton = make("OTHER BLACK HOLE", () => { target = 1 - target; });
   make("TURN AROUND", () => { back = !back; });
   const wormButton = make("WORMHOLE", () => { cancelAnimationFrame(frame); drop = trip = null; worm = !worm; at = 0.82; back = false; yaw = 0; pitch = 0; built = -1; });
+  const theirButton = make("THEIR GRAVITY", () => {
+    if (at < 0.5) law = (law + 1) % THEIR_LAWS.length;
+    else { cancelAnimationFrame(frame); trip = null; at = 0.2; }
+    back = false; yaw = 0; pitch = 0;
+  });
   const lightButton = make("TRUE LIGHT: ON", () => { light = !light; });
   const farEnd = document.createElement("span"), nearEnd = document.createElement("span");
   const track = document.createElement("div");
