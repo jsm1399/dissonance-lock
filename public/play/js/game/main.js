@@ -1,5 +1,6 @@
 import { LEVELS, TUTORIAL } from "./levels.js";
 import { openApproach } from "../lab/approach.js";
+import { decodeUniverse } from "../lab/universe.js";
 import { MAX_CHARGES, newGame, stars, step, TICK, WORLD } from "./state.js";
 import { generateLevel } from "./gen.js";
 import { SAVE_KEY, dailyKey, dailySeed, universeSeed, parseSave, shareText, universeShareText } from "./save.js";
@@ -152,10 +153,10 @@ function openLab(spec) {
     sfx.unlock();
 }
 /** front door: straight to the black hole, from the title screen */
-function openWhatIf() {
+function openWhatIf(shared = null) {
     openLab();
     obs.openSun(`${createSunBench().code()}w2eb02`);
-    openApproach();
+    openApproach(0, shared);
 }
 function openTrials() {
     const first = TRIALS.findIndex((t) => !save.trials.includes(t.id));
@@ -653,6 +654,11 @@ if (location.hash.startsWith("#sun=")) {
         openLab();
         obs.openSun(code);
     }
+}
+if (location.hash.startsWith("#u=")) {
+    const u = decodeUniverse(location.hash.slice(3));
+    if (u)
+        openWhatIf(u);
 }
 if (location.hash.startsWith("#t=")) {
     const ct = decodeTrial(location.hash.slice(3));

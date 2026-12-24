@@ -1,4 +1,5 @@
 /** Full-window view from a hovering observer outside a non-spinning black hole. r is in GM/c². */
+import { encodeUniverse } from "./universe.js";
 import { CRITICAL, HOLES } from "./horizon.js";
 import { THEIR_LAWS, THEIR_SPACES, exoticSuns, otherShare, ringDeg, theirPull, theirSky, wormRay, wormSky } from "./wormhole.js";
 import { drawOrbit, fateLine, orbit } from "./orbit.js";
@@ -54,7 +55,7 @@ const SPACE_NOTE = {
 /** slider position t (1 = start) to signed distance from the throat, in throat radii */
 export const wormPlace = (t) => Math.sinh((2 * t - 1) * Math.asinh(20));
 let openRoot = null;
-export function openApproach(target = 0) {
+export function openApproach(target = 0, shared = null) {
     if (typeof document === "undefined" || openRoot)
         return;
     const root = openRoot = document.createElement("div");
@@ -195,6 +196,7 @@ export function openApproach(target = 0) {
         planetButton.textContent = `PLANET: ${NUDGES[nudge][0]}`;
         theirButton.textContent = `THEIR GRAVITY: ${THEIR_LAWS[law][0]}`;
         wormButton.textContent = worm ? "BLACK HOLE" : "WORMHOLE";
+        shareButton.hidden = !worm;
         farEnd.textContent = worm ? "HOME" : "FAR";
         nearEnd.textContent = worm ? "OTHER SIDE" : "HORIZON";
         if (worm) {
@@ -401,6 +403,15 @@ export function openApproach(target = 0) {
         pitch = 0;
     });
     const lightButton = make("TRUE LIGHT: ON", () => { light = !light; });
+    const shareButton = make("COPY THIS UNIVERSE", () => {
+        const code = encodeUniverse({ law, space, speed: nudge ? Math.round(speed * 100) : 0, part: nudge ? Number(scrub.value) : 0, at: Math.round(at * 1000), yaw: Math.round(yaw * 1000), pitch: Math.round(pitch * 1000), back });
+        const link = `${location.origin}${location.pathname}#u=${code}`, say = (text) => { shareButton.textContent = text; setTimeout(() => { shareButton.textContent = "COPY THIS UNIVERSE"; }, 2500); };
+        const fail = () => { history.replaceState(null, "", link); say("LINK IS IN THE ADDRESS BAR"); };
+        if (navigator.clipboard)
+            navigator.clipboard.writeText(link).then(() => say("LINK COPIED"), fail);
+        else
+            fail();
+    });
     const farEnd = document.createElement("span"), nearEnd = document.createElement("span");
     const track = document.createElement("div");
     track.style.cssText = "flex:1 0 320px;display:flex;gap:10px;align-items:center";
@@ -441,5 +452,20 @@ export function openApproach(target = 0) {
     chart.hidden = true;
     root.append(canvas, info, bar, chart);
     document.body.appendChild(root);
+    if (shared) {
+        worm = true;
+        ({ law, space, back } = shared);
+        at = shared.at / 1000;
+        yaw = shared.yaw / 1000;
+        pitch = shared.pitch / 1000;
+    }
     draw();
+    if (shared?.speed) {
+        speed = shared.speed / 100;
+        nudge = speed < 1 ? 1 : 2;
+        launch(true);
+        keep();
+        seek(shared.part / 1000, true);
+        draw();
+    }
 }

@@ -1,4 +1,9 @@
-# STATUS — Dissonance-Lock v1.99
+# STATUS — Dissonance-Lock v2.00
+
+## v2.00: universe links
+- COPY THIS UNIVERSE (wormhole view) copies a `#u=` link: their gravity, their space, launch speed, planet time, position and gaze. Opening it lands there, paused.
+- Not carried: earlier faint trails, TRUE LIGHT, black hole views. Window shape still changes the crop.
+- Next: a real event's photometry over the brightness curve.
 
 ## v1.99 The planet's light curve
 Brightness of the passing planet against planet time, computed from the area of its images under the chosen gravity and dimension, with our own law in grey. 4D/5D fade as well as flare (steeper-than-inverse lenses), which an ordinary mass never does (src/lab/skyplanet.ts).
