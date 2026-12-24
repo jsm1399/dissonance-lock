@@ -1,5 +1,6 @@
 /** Full-window view from a hovering observer outside a non-spinning black hole. r is in GM/c². */
 import { CRITICAL, HOLES } from "./horizon.js";
+import { fallRadius, fallSky, fallTime } from "./fall.js";
 /** local angle (from "straight at the hole") of the shadow's edge */
 export function shadowEdge(r) {
     const a = Math.asin(Math.min(1, CRITICAL * Math.sqrt(1 - 2 / r) / r));
@@ -69,12 +70,14 @@ export function openApproach(target = 0) {
     slider.style.flex = "1";
     let t = 0.82, yaw = 0, pitch = 0, back = false, table = [], built = -1, held = null;
     const g = canvas.getContext("2d"), img = g.createImageData(W, H), d = img.data, N = 1500;
-    const move = (by) => { t = Math.min(1, Math.max(0, t + by)); };
+    let drop = null, frame = 0;
+    const move = (by) => { if (!drop)
+        t = Math.min(1, Math.max(0, t + by)); };
     const draw = () => {
-        const r = distance(t);
-        if (built !== r) {
-            table = Array.from({ length: N + 1 }, (_, i) => skyAngle(r, i / N * Math.PI));
-            built = r;
+        const f = drop, r = f ? fallRadius(f.r0, f.eta) : distance(t), stamp = f ? -r : r;
+        if (built !== stamp) {
+            table = Array.from({ length: N + 1 }, (_, i) => f ? fallSky(r, f.r0, i / N * Math.PI) : skyAngle(r, i / N * Math.PI));
+            built = stamp;
         }
         const cp = Math.cos(pitch), sp = Math.sin(pitch);
         for (let py = 0, i = 0; py < H; py++)
@@ -100,13 +103,47 @@ export function openApproach(target = 0) {
         g.putImageData(img, 0, 0);
         const q = readings(r, target);
         slider.value = String(Math.round((1 - t) * 1000));
+        slider.disabled = !!f;
+        let_.textContent = f ? "CATCH ME" : "LET GO";
+        if (f) {
+            let all = 0, dark = 0;
+            table.forEach((a, i) => { const w = Math.sin(i / N * Math.PI); all += w; if (a === null)
+                dark += w; });
+            const left = fallTime(f.r0, Math.PI) - fallTime(f.r0, f.eta), s = left * HOLES[target].mass * 4.925490947e-6;
+            const clock = s > 7200 ? `${(s / 3600).toFixed(1)} hours` : s > 120 ? `${(s / 60).toFixed(1)} minutes` : `${s.toFixed(1)} seconds`;
+            info.innerHTML = `<b style="font-size:20px">WHAT IF you let go? ${HOLES[target].name}</b><br>` +
+                `Distance: ${(r / 2).toFixed(2)} horizon radii from the centre<br>Black fills ${(dark / all * 100).toFixed(1)}% of your sky<br>` +
+                `Your time left before the centre: ${clock}<br>` +
+                (r > 2 ? `Speed past a hovering ship: ${(Math.sqrt((2 / r - 2 / f.r0) / (1 - 2 / f.r0)) * 100).toFixed(1)}% of light` : `<b style="color:#ffd278">Inside the horizon. No engine can take you back.</b>`) +
+                (f.eta >= f.end ? `<br><b style="color:#ffd278">Stopped just short of the centre, where tides finish you and the known laws end. CATCH ME rewinds.</b>` : "") +
+                `<br><span style="font-size:11px;opacity:0.75">Einstein gravity, no spin or gas. Playback is sped up; colour shift not drawn.</span>`;
+            return;
+        }
         info.innerHTML = `<b style="font-size:20px">WHAT IF you hovered here? ${HOLES[target].name}</b><br>` +
             `Distance: ${q.horizons.toFixed(2)} horizon radii from the centre<br>Black fills ${(q.black * 100).toFixed(1)}% of your sky<br>` +
             `1 hour for you = ${q.clock.toFixed(2)} hours far away<br>Engine thrust to stay put: ${Math.round(q.g).toLocaleString("en-US")} g<br>` +
             `<span style="font-size:11px;opacity:0.75">Einstein gravity, no spin or gas. Invented sky (blue lines ahead, orange behind you); light colour shift not drawn.</span>` +
             (q.black > 0.7 && !back ? `<br><b style="color:#ffd278">The sky is now behind you. Press TURN AROUND.</b>` : "");
     };
+    const step = (now) => {
+        if (!drop)
+            return;
+        drop.eta = Math.min(drop.end, drop.end * (now - drop.began) / 24000);
+        draw();
+        if (drop && drop.eta < drop.end)
+            frame = requestAnimationFrame(step);
+    };
     make("LEAVE (Esc)", () => close());
+    const let_ = make("LET GO", () => {
+        cancelAnimationFrame(frame);
+        if (drop) {
+            drop = null;
+            return;
+        }
+        const r0 = distance(t);
+        drop = { r0, eta: 0, end: Math.acos(0.2 / r0 - 1), began: performance.now() };
+        frame = requestAnimationFrame(step);
+    });
     make("OTHER BLACK HOLE", () => { target = 1 - target; });
     make("TURN AROUND", () => { back = !back; });
     bar.append("FAR", slider, "HORIZON");
@@ -135,7 +172,7 @@ export function openApproach(target = 0) {
             draw();
         }
     };
-    const close = () => { window.removeEventListener("keydown", key, true); root.remove(); openRoot = null; };
+    const close = () => { cancelAnimationFrame(frame); window.removeEventListener("keydown", key, true); root.remove(); openRoot = null; };
     window.addEventListener("keydown", key, true);
     root.append(canvas, info, bar);
     document.body.appendChild(root);

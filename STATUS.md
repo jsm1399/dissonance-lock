@@ -1,4 +1,8 @@
-# STATUS — Dissonance-Lock v1.90
+# STATUS — Dissonance-Lock v1.91
+
+## v1.91: let go
+Fly-in has LET GO / CATCH ME: free fall from the hover point through the horizon to 0.05 horizon radii (src/lab/fall.ts). Checked against the hover view at release and the 42.1 degree shadow at the horizon.
+Limits: no spin, gas, colour or brightness shift; straight-in fall only; playback fixed at 24 s.
 
 ## v1.90: fly in
 - What If now opens a full-window view (src/lab/approach.ts): hover from 20 down to 1.01 horizon radii, drag to circle, turn around, switch Sgr A* / M87*. Also FLY IN on the black hole panel.
