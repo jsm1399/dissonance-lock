@@ -1,7 +1,8 @@
 /** Full-window view from a hovering observer outside a non-spinning black hole. r is in GM/c². */
 import { CRITICAL, HOLES } from "./horizon.js";
-import { THEIR_LAWS, THEIR_SPACES, exoticSuns, otherShare, ringDeg, theirSky, wormRay, wormSky } from "./wormhole.js";
+import { THEIR_LAWS, THEIR_SPACES, exoticSuns, otherShare, ringDeg, theirPull, theirSky, wormRay, wormSky } from "./wormhole.js";
 import { drawOrbit, fateLine, orbit } from "./orbit.js";
+import { aim, body, hits, seenLine, type Body } from "./skyplanet.js";
 import { fallRadius, fallSky, fallTime, seen, shift } from "./fall.js";
 
 /** local angle (from "straight at the hole") of the shadow's edge */
@@ -71,7 +72,22 @@ export function openApproach(target = 0): void {
   plot.width = plot.height = 300; const throwIt = document.createElement("input"), throwLabel = document.createElement("label");
   throwIt.type = "range"; throwIt.min = "50"; throwIt.max = "160"; throwIt.step = "1"; throwIt.style.width = "100%";
   throwIt.setAttribute("aria-label", "Launch speed, percent of circle speed");
-  chart.append(verdict, plot, throwLabel, throwIt);
+  const scrub = document.createElement("input"), skyLine = document.createElement("div"), scrubLabel = document.createElement("div");
+  scrub.type = "range"; scrub.oninput = () => { cancelAnimationFrame(spin); seek(Number(scrub.value) / 1000, true); }; scrub.min = "0"; scrub.max = "1000"; scrub.style.width = "100%"; scrub.setAttribute("aria-label", "Planet time");
+  scrubLabel.textContent = "Drag through time and watch the sky."; skyLine.style.cssText = "color:#8dffc8;min-height:3em;font-size:13px";
+  chart.append(verdict, plot, throwLabel, throwIt, scrubLabel, scrub, skyLine);
+  // Their sky without the planet, and for each of its pixels the ray's angle from the mass, direction and bending.
+  let base: Uint8ClampedArray | null = null, planet: Body | null = null, seek: (part: number, held?: boolean) => void = () => {};
+  const rays = new Float32Array(W * H * 4);
+  const paint = (): void => {
+    if (!worm || !base) return;
+    d.set(base);
+    if (planet) for (let i = 0; i < W * H; i++) {
+      const j = i * 4, th = rays[j]!;
+      if (th && hits(th, rays[j + 1]!, rays[j + 2]!, rays[j + 3]!, planet)) { d[j] = 110; d[j + 1] = 255; d[j + 2] = 185; }
+    }
+    g.putImageData(img, 0, 0);
+  };
   const NUDGES: Array<[string, number]> = [["OFF", 0], ["3% SLOW", 0.97], ["3% FAST", 1.03]];
   let nudge = 0, spin = 0, speed = 1;
   let trails: Array<{ dim: number; path: Array<[number, number]> }> = [];
@@ -81,18 +97,24 @@ export function openApproach(target = 0): void {
   };
   const launch = (still = false): void => {
     cancelAnimationFrame(spin);
-    chart.hidden = !nudge; info.style.maxWidth = nudge ? "calc(100% - 380px)" : "";
-    if (!nudge) { trails = []; return; }
+    chart.hidden = !nudge; info.style.maxWidth = nudge ? "min(400px, calc(50% - 190px))" : "";
+    if (!nudge) { trails = []; planet = null; return; }
     const dim = THEIR_SPACES[space]!, o = orbit(dim, speed), percent = Math.round(speed * 100), old = trails.filter((t) => t.dim === dim).map((t) => t.path), began = performance.now(), pen = plot.getContext("2d")!;
-    const tick = (now: number): void => {
-      const part = still ? 1 : Math.max(0, Math.min(1, (now - began) / (600 * o.time / Math.PI)));
+    const show = (part: number, held = false): void => {
+      planet = body(o.path, part); paint();
+      skyLine.textContent = `In their sky (green): ${seenLine(planet, THEIR_LAWS[law]![1], dim)}`;
+      scrub.value = String(Math.round(part * 1000));
       drawOrbit(pen, o, part, old);
       throwIt.value = String(percent); planetButton.textContent = `PLANET: ${percent === Math.round(NUDGES[nudge]![1] * 100) ? NUDGES[nudge]![0] : percent + "%"}`;
       throwLabel.textContent = `Throw it: ${percent}% of circle speed. Faint lines are earlier throws.`;
-      verdict.innerHTML = `<b style="color:#ffd278">A planet around their mass, ${dim}D</b><br><b>${part === 1 && dim > 3 && speed === 1 ? "KNIFE EDGE: a perfect circle, but any nudge ends it" : fateLine(o, part)}</b><br><span style="font-size:11px;opacity:0.75">Top view of its orbit. Dashed: a perfect circle. Newton's pull, so the light-bending setting does not touch it.</span>`;
+      verdict.innerHTML = `<b style="color:#ffd278">A planet around their mass, ${dim}D</b><br><b>${part === 1 && dim > 3 && speed === 1 ? "KNIFE EDGE: a perfect circle, but any nudge ends it" : held && part < 1 ? "Paused" : fateLine(o, part)}</b><br><span style="font-size:11px;opacity:0.75">Top view of its orbit. Dashed: a perfect circle. Newton's pull, so the light-bending setting does not touch its path, only how you see it.</span>`;
+    };
+    const tick = (now: number): void => {
+      const part = still ? 1 : Math.max(0, Math.min(1, (now - began) / (2400 * o.time / Math.PI)));
+      show(part);
       if (part < 1) spin = requestAnimationFrame(tick);
     };
-    tick(began);
+    seek = show; tick(began);
   };
   throwIt.oninput = () => { speed = Number(throwIt.value) / 100; launch(true); };
   throwIt.onchange = () => { launch(); keep(); };
@@ -164,12 +186,21 @@ export function openApproach(target = 0): void {
       const s = Math.sin(psi), vx = s * x / rho, vy = s * y / rho, vz = Math.cos(psi), ry = vy * cp - vz * sp, rz = vy * sp + vz * cp;
       const lon = (Math.atan2(vx, rz) + yaw) * 57.2958, lat = Math.asin(Math.max(-1, Math.min(1, ry))) * 57.2958;
       const c = sides[k] === 1 ? wormSky(1, lon, lat) : theirSky(lon, lat, THEIR_LAWS[law]![1], THEIR_SPACES[space]!);
+      if (sides[k] === 1) rays[i] = 0;
+      else { const [th, ux, uy] = aim(lon, lat); rays[i] = th; rays[i + 1] = ux; rays[i + 2] = uy; rays[i + 3] = theirPull(th, THEIR_LAWS[law]![1], THEIR_SPACES[space]!); }
       d[i] = c[0]!; d[i + 1] = c[1]!; d[i + 2] = c[2]!; d[i + 3] = 255;
     }
-    g.putImageData(img, 0, 0);
+    base = d.slice(); paint();
+    if (planet) skyLine.textContent = `In their sky (green): ${seenLine(planet, THEIR_LAWS[law]![1], THEIR_SPACES[space]!)}`;
     slider.value = String(Math.round((1 - at) * 1000)); slider.disabled = false;
     flyButton.textContent = trip ? "STOP" : at < 0.5 ? "FLY HOME" : "FLY THROUGH";
     const where = Math.abs(l) < 0.05 ? "You are in the throat" : `${Math.abs(l).toFixed(2)} throat radii from the throat, ${l > 0 ? "on the home side" : "on the OTHER SIDE"}`;
+    if (nudge) {
+      info.innerHTML = `<b style="font-size:20px">WHAT IF their planet crossed your sky?</b><br>${where}<br>Their gravity: ${THEIR_LAWS[law]![0]}, ${THEIR_SPACES[space]}D<br>` +
+        `<span style="font-size:11px;opacity:0.75">The green planet orbits the dark mass, nearly edge on to you. Each image is traced ray by ray with the weak-field bending used for the galaxy. Planet, mass and distances invented; light delay ignored.` +
+        `${back ? " You are facing away from it: press TURN AROUND." : ""}</span>`;
+      return;
+    }
     info.innerHTML = `<b style="font-size:20px">WHAT IF there were a way through?</b><br>${where}<br>` +
       `The other universe fills ${(otherShare(l) * 100).toFixed(1)}% of your sky<br>No pull, no tides, clocks agree everywhere<br>` +
       `The price: a 1 km throat needs minus ${exoticSuns(1000).toFixed(2)} Suns of mass. No such matter is known.<br>` +

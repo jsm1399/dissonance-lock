@@ -1,4 +1,9 @@
-# STATUS — Dissonance-Lock v1.97
+# STATUS — Dissonance-Lock v1.98
+
+## v1.98 The planet in their sky
+The thrown planet now appears in the other universe's sky (green), lensed by their mass: seen twice or as arcs when behind it. PLANET TIME slider, a plain reading of what you see, playback four times slower, shorter caption so the sky stays clear (src/lab/skyplanet.ts).
+Limits: thin lens, weak-field bending at large angles, light delay ignored, orbit size and tilt invented.
+Next: brightness curve of the passing planet (the way real dark masses are found by microlensing); shareable viewpoint link.
 
 ## v1.97 Throw the planet
 Launch speed slider (50-160% of circle speed) on the orbit chart, with faint trails of the last throws in the same number of dimensions. Orbits that leave the chart but stay bound now say so (2D always; 3D below escape speed, 141%); v1.96 had no way to tell them from escapes. The exact circle in 4D/5D is labelled a knife edge.
