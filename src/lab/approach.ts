@@ -68,22 +68,34 @@ export function openApproach(target = 0): void {
   let drop: { r0: number; eta: number; end: number; began: number } | null = null, frame = 0;
   const chart = document.createElement("div"), plot = document.createElement("canvas"), verdict = document.createElement("div");
   chart.style.cssText = "position:absolute;right:20px;top:16px;width:300px;padding:10px;background:rgba(4,10,18,0.9);border:1px solid #7fdbca;line-height:1.5";
-  plot.width = plot.height = 300; chart.append(verdict, plot);
+  plot.width = plot.height = 300; const throwIt = document.createElement("input"), throwLabel = document.createElement("label");
+  throwIt.type = "range"; throwIt.min = "50"; throwIt.max = "160"; throwIt.step = "1"; throwIt.style.width = "100%";
+  throwIt.setAttribute("aria-label", "Launch speed, percent of circle speed");
+  chart.append(verdict, plot, throwLabel, throwIt);
   const NUDGES: Array<[string, number]> = [["OFF", 0], ["3% SLOW", 0.97], ["3% FAST", 1.03]];
-  let nudge = 0, spin = 0;
-  const launch = (): void => {
+  let nudge = 0, spin = 0, speed = 1;
+  let trails: Array<{ dim: number; path: Array<[number, number]> }> = [];
+  const keep = (): void => {
+    const dim = THEIR_SPACES[space]!, { path } = orbit(dim, speed);
+    trails = [...trails.slice(-4), { dim, path }];
+  };
+  const launch = (still = false): void => {
     cancelAnimationFrame(spin);
     chart.hidden = !nudge; info.style.maxWidth = nudge ? "calc(100% - 380px)" : "";
-    if (!nudge) return;
-    const dim = THEIR_SPACES[space]!, o = orbit(dim, NUDGES[nudge]![1]), began = performance.now(), pen = plot.getContext("2d")!;
+    if (!nudge) { trails = []; return; }
+    const dim = THEIR_SPACES[space]!, o = orbit(dim, speed), percent = Math.round(speed * 100), old = trails.filter((t) => t.dim === dim).map((t) => t.path), began = performance.now(), pen = plot.getContext("2d")!;
     const tick = (now: number): void => {
-      const part = Math.max(0, Math.min(1, (now - began) / (600 * o.time / Math.PI)));
-      drawOrbit(pen, o, part);
-      verdict.innerHTML = `<b style="color:#ffd278">A planet around their mass, ${dim}D, launched ${NUDGES[nudge]![0]}</b><br><b>${fateLine(o, part)}</b><br><span style="font-size:11px;opacity:0.75">Top view of its orbit. Dashed: a perfect circle. Newton's pull, so the light-bending setting does not touch it.</span>`;
+      const part = still ? 1 : Math.max(0, Math.min(1, (now - began) / (600 * o.time / Math.PI)));
+      drawOrbit(pen, o, part, old);
+      throwIt.value = String(percent); planetButton.textContent = `PLANET: ${percent === Math.round(NUDGES[nudge]![1] * 100) ? NUDGES[nudge]![0] : percent + "%"}`;
+      throwLabel.textContent = `Throw it: ${percent}% of circle speed. Faint lines are earlier throws.`;
+      verdict.innerHTML = `<b style="color:#ffd278">A planet around their mass, ${dim}D</b><br><b>${part === 1 && dim > 3 && speed === 1 ? "KNIFE EDGE: a perfect circle, but any nudge ends it" : fateLine(o, part)}</b><br><span style="font-size:11px;opacity:0.75">Top view of its orbit. Dashed: a perfect circle. Newton's pull, so the light-bending setting does not touch it.</span>`;
       if (part < 1) spin = requestAnimationFrame(tick);
     };
     tick(began);
   };
+  throwIt.oninput = () => { speed = Number(throwIt.value) / 100; launch(true); };
+  throwIt.onchange = () => { launch(); keep(); };
   const move = (by: number): void => { if (worm) { trip = null; at = Math.min(1, Math.max(0, at + by)); } else if (!drop) t = Math.min(1, Math.max(0, t + by)); };
   const draw = (): void => {
     fallButton.hidden = otherButton.hidden = worm; lightButton.hidden = worm; flyButton.hidden = !worm;
@@ -205,8 +217,9 @@ export function openApproach(target = 0): void {
   });
   const planetButton = make("PLANET", () => {
     nudge = (nudge + 1) % NUDGES.length;
+    speed = NUDGES[nudge]![1];
     if (at >= 0.5) { cancelAnimationFrame(frame); trip = null; at = 0.2; back = false; yaw = 0; pitch = 0; }
-    launch();
+    launch(); if (nudge) keep();
   });
   const theirButton = make("THEIR GRAVITY", () => {
     if (at < 0.5) law = (law + 1) % THEIR_LAWS.length;

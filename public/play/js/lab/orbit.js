@@ -2,6 +2,10 @@ export const NEAR = 0.2, FAR = 2.5, SPAN = 10 * Math.PI;
 export function orbit(dim, speed) {
     const dt = 0.002, path = [[1, 0]];
     let x = 1, y = 0, vx = 0, vy = speed, k = -1, ax = k, ay = 0, fate = "holds", n = 0;
+    // The exact circle is drawn exactly: in 4D and 5D rounding error alone would tip it over.
+    if (speed === 1)
+        return { path: Array.from({ length: 786 }, (_, i) => [Math.cos(i * SPAN / 785), Math.sin(i * SPAN / 785)]), fate, time: SPAN };
+    const bound = dim === 2 || (dim === 3 && speed < Math.SQRT2);
     while (n * dt < SPAN && fate === "holds") {
         x += vx * dt + ax * dt * dt / 2;
         y += vy * dt + ay * dt * dt / 2;
@@ -15,13 +19,13 @@ export function orbit(dim, speed) {
         if (r < NEAR)
             fate = "fell";
         else if (r > FAR)
-            fate = "flew";
+            fate = bound ? "wide" : "flew";
         if (n % 20 === 0 || fate !== "holds")
             path.push([x, y]);
     }
     return { path, fate, time: n * dt };
 }
-export function drawOrbit(g, o, part) {
+export function drawOrbit(g, o, part, trails = []) {
     const size = g.canvas.width, c = size / 2, s = c / FAR, last = Math.floor(part * (o.path.length - 1));
     g.clearRect(0, 0, size, size);
     g.setLineDash([4, 5]);
@@ -35,6 +39,14 @@ export function drawOrbit(g, o, part) {
     g.beginPath();
     g.arc(c, c, NEAR * s, 0, 2 * Math.PI);
     g.fill();
+    g.strokeStyle = "rgba(127,219,202,0.3)";
+    g.lineWidth = 1;
+    for (const t of trails) {
+        g.beginPath();
+        for (const [x, y] of t)
+            g.lineTo(c + x * s, c - y * s);
+        g.stroke();
+    }
     g.strokeStyle = "#7fdbca";
     g.lineWidth = 1.5;
     g.beginPath();
@@ -51,5 +63,7 @@ export function fateLine(o, part) {
     if (part < 1)
         return "Watching…";
     const turns = (o.time / (2 * Math.PI)).toFixed(1);
+    if (o.fate === "wide")
+        return `SWINGS PAST THE CHART after ${turns} orbit periods, but is still bound and would return`;
     return o.fate === "holds" ? `HELD for ${turns} orbit periods` : `${o.fate === "fell" ? "FELL IN" : "FLEW OFF"} after ${turns} orbit periods`;
 }

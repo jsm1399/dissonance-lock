@@ -1,4 +1,9 @@
-# STATUS — Dissonance-Lock v1.96
+# STATUS — Dissonance-Lock v1.97
+
+## v1.97 Throw the planet
+Launch speed slider (50-160% of circle speed) on the orbit chart, with faint trails of the last throws in the same number of dimensions. Orbits that leave the chart but stay bound now say so (2D always; 3D below escape speed, 141%); v1.96 had no way to tell them from escapes. The exact circle in 4D/5D is labelled a knife edge.
+Limits: Newtonian, one flat orbit plane, not drawn into the sky or saved in a link.
+Next: draw the planet into their sky; shareable viewpoint link.
 
 ## v1.96 A planet around their mass
 PLANET button in the wormhole view (3% SLOW / 3% FAST / OFF): an orbit chart, restarted when THEIR SPACE changes. Holds in 2D and 3D, falls in or flies off in 4D and 5D (src/lab/orbit.ts, checked against Kepler and the 4D closed form).
