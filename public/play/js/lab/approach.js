@@ -1,6 +1,7 @@
 /** Full-window view from a hovering observer outside a non-spinning black hole. r is in GM/c². */
 import { CRITICAL, HOLES } from "./horizon.js";
 import { THEIR_LAWS, THEIR_SPACES, exoticSuns, otherShare, ringDeg, theirSky, wormRay, wormSky } from "./wormhole.js";
+import { drawOrbit, fateLine, orbit } from "./orbit.js";
 import { fallRadius, fallSky, fallTime, seen, shift } from "./fall.js";
 /** local angle (from "straight at the hole") of the shadow's edge */
 export function shadowEdge(r) {
@@ -81,6 +82,28 @@ export function openApproach(target = 0) {
     let worm = false, law = 0, space = 0, at = 1, trip = null, sides = new Int8Array(0);
     const g = canvas.getContext("2d"), img = g.createImageData(W, H), d = img.data, N = 1500;
     let drop = null, frame = 0;
+    const chart = document.createElement("div"), plot = document.createElement("canvas"), verdict = document.createElement("div");
+    chart.style.cssText = "position:absolute;right:20px;top:16px;width:300px;padding:10px;background:rgba(4,10,18,0.9);border:1px solid #7fdbca;line-height:1.5";
+    plot.width = plot.height = 300;
+    chart.append(verdict, plot);
+    const NUDGES = [["OFF", 0], ["3% SLOW", 0.97], ["3% FAST", 1.03]];
+    let nudge = 0, spin = 0;
+    const launch = () => {
+        cancelAnimationFrame(spin);
+        chart.hidden = !nudge;
+        info.style.maxWidth = nudge ? "calc(100% - 380px)" : "";
+        if (!nudge)
+            return;
+        const dim = THEIR_SPACES[space], o = orbit(dim, NUDGES[nudge][1]), began = performance.now(), pen = plot.getContext("2d");
+        const tick = (now) => {
+            const part = Math.max(0, Math.min(1, (now - began) / (600 * o.time / Math.PI)));
+            drawOrbit(pen, o, part);
+            verdict.innerHTML = `<b style="color:#ffd278">A planet around their mass, ${dim}D, launched ${NUDGES[nudge][0]}</b><br><b>${fateLine(o, part)}</b><br><span style="font-size:11px;opacity:0.75">Top view of its orbit. Dashed: a perfect circle. Newton's pull, so the light-bending setting does not touch it.</span>`;
+            if (part < 1)
+                spin = requestAnimationFrame(tick);
+        };
+        tick(began);
+    };
     const move = (by) => { if (worm) {
         trip = null;
         at = Math.min(1, Math.max(0, at + by));
@@ -94,6 +117,8 @@ export function openApproach(target = 0) {
         spaceButton.hidden = !worm;
         spaceButton.textContent = `THEIR SPACE: ${THEIR_SPACES[space]}D`;
         theirButton.hidden = !worm;
+        planetButton.hidden = !worm;
+        planetButton.textContent = `PLANET: ${NUDGES[nudge][0]}`;
         theirButton.textContent = `THEIR GRAVITY: ${THEIR_LAWS[law][0]}`;
         wormButton.textContent = worm ? "BLACK HOLE" : "WORMHOLE";
         farEnd.textContent = worm ? "HOME" : "FAR";
@@ -240,7 +265,7 @@ export function openApproach(target = 0) {
     });
     const otherButton = make("OTHER BLACK HOLE", () => { target = 1 - target; });
     make("TURN AROUND", () => { back = !back; });
-    const wormButton = make("WORMHOLE", () => { cancelAnimationFrame(frame); drop = trip = null; worm = !worm; at = 0.82; back = false; yaw = 0; pitch = 0; built = -1; });
+    const wormButton = make("WORMHOLE", () => { cancelAnimationFrame(frame); drop = trip = null; worm = !worm; at = 0.82; back = false; yaw = 0; pitch = 0; built = -1; nudge = 0; launch(); });
     const spaceButton = make("THEIR SPACE", () => {
         if (at < 0.5)
             space = (space + 1) % THEIR_SPACES.length;
@@ -252,6 +277,19 @@ export function openApproach(target = 0) {
         back = false;
         yaw = 0;
         pitch = 0;
+        launch();
+    });
+    const planetButton = make("PLANET", () => {
+        nudge = (nudge + 1) % NUDGES.length;
+        if (at >= 0.5) {
+            cancelAnimationFrame(frame);
+            trip = null;
+            at = 0.2;
+            back = false;
+            yaw = 0;
+            pitch = 0;
+        }
+        launch();
     });
     const theirButton = make("THEIR GRAVITY", () => {
         if (at < 0.5)
@@ -301,9 +339,10 @@ export function openApproach(target = 0) {
             draw();
         }
     };
-    const close = () => { cancelAnimationFrame(frame); window.removeEventListener("keydown", key, true); root.remove(); openRoot = null; };
+    const close = () => { cancelAnimationFrame(frame); cancelAnimationFrame(spin); window.removeEventListener("keydown", key, true); root.remove(); openRoot = null; };
     window.addEventListener("keydown", key, true);
-    root.append(canvas, info, bar);
+    chart.hidden = true;
+    root.append(canvas, info, bar, chart);
     document.body.appendChild(root);
     draw();
 }

@@ -1,4 +1,9 @@
-# STATUS — Dissonance-Lock v1.95
+# STATUS — Dissonance-Lock v1.96
+
+## v1.96 A planet around their mass
+PLANET button in the wormhole view (3% SLOW / 3% FAST / OFF): an orbit chart, restarted when THEIR SPACE changes. Holds in 2D and 3D, falls in or flies off in 4D and 5D (src/lab/orbit.ts, checked against Kepler and the 4D closed form).
+Limits: Newtonian, one flat orbit plane, shown as a top view and not drawn into the sky. Viewed: 4D slow and 3D slow only; at 1000x760 the info panel covers the upper left of the ring.
+Next: shareable viewpoint link; let the player set the launch speed.
 
 ## v1.95 Their space
 THEIR SPACE button in the wormhole view: 3D, 4D, 5D or 2D. Bending falls as 1/distance^(dim-2); ring 20 / 15.9 / about 14 / about 40 degrees. 584 tests pass; only 4D viewed in a browser.
