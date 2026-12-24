@@ -1,6 +1,6 @@
 /** Full-window view from a hovering observer outside a non-spinning black hole. r is in GM/c². */
 import { CRITICAL, HOLES } from "./horizon.js";
-import { fallRadius, fallSky, fallTime } from "./fall.js";
+import { fallRadius, fallSky, fallTime, seen, shift } from "./fall.js";
 /** local angle (from "straight at the hole") of the shadow's edge */
 export function shadowEdge(r) {
     const a = Math.asin(Math.min(1, CRITICAL * Math.sqrt(1 - 2 / r) / r));
@@ -68,7 +68,7 @@ export function openApproach(target = 0) {
     slider.min = "0";
     slider.max = "1000";
     slider.style.flex = "1";
-    let t = 0.82, yaw = 0, pitch = 0, back = false, table = [], built = -1, held = null;
+    let t = 0.82, yaw = 0, pitch = 0, back = false, light = true, table = [], built = -1, held = null;
     const g = canvas.getContext("2d"), img = g.createImageData(W, H), d = img.data, N = 1500;
     let drop = null, frame = 0;
     const move = (by) => { if (!drop)
@@ -96,16 +96,22 @@ export function openApproach(target = 0) {
                 const star = seed > 0.55 && Math.hypot((((lon % 5) + 5) % 5 - 2.5) * Math.cos(lat / 57.2958), ((lat % 5) + 5) % 5 - 2.5) < 0.2 + seed * 0.6;
                 const line = Math.abs(((lon % 30) + 30) % 30 - 15) > 14.6 || Math.abs(((lat % 30) + 30) % 30 - 15) > 14.6;
                 const warm = vz > 0;
-                d[i] = star ? 255 : line ? (warm ? 40 : 130) : 4;
-                d[i + 1] = star ? 225 : line ? (warm ? 120 : 70) : 7;
-                d[i + 2] = star ? 170 : line ? (warm ? 130 : 50) : 16;
+                let c = star ? [255, 225, 170] : line ? (warm ? [40, 120, 130] : [130, 70, 50]) : null;
+                if (c && light)
+                    c = seen(c, shift(r, f ? f.r0 : null, back ? Math.PI - turn : turn), star ? 3000 + (seed - 0.55) * 16000 : 5800);
+                d[i] = c ? c[0] : 4;
+                d[i + 1] = c ? c[1] : 7;
+                d[i + 2] = c ? c[2] : 16;
             }
         g.putImageData(img, 0, 0);
         const q = readings(r, target);
         slider.value = String(Math.round((1 - t) * 1000));
         slider.disabled = !!f;
         let_.textContent = f ? "CATCH ME" : "LET GO";
+        const times = (v) => `${v.toFixed(2)}×`;
+        lightButton.textContent = light ? "TRUE LIGHT: ON" : "TRUE LIGHT: OFF";
         if (f) {
+            const seenNow = table.flatMap((a, i) => a === null ? [] : [shift(r, f.r0, i / N * Math.PI)]);
             let all = 0, dark = 0;
             table.forEach((a, i) => { const w = Math.sin(i / N * Math.PI); all += w; if (a === null)
                 dark += w; });
@@ -114,15 +120,17 @@ export function openApproach(target = 0) {
             info.innerHTML = `<b style="font-size:20px">WHAT IF you let go? ${HOLES[target].name}</b><br>` +
                 `Distance: ${(r / 2).toFixed(2)} horizon radii from the centre<br>Black fills ${(dark / all * 100).toFixed(1)}% of your sky<br>` +
                 `Your time left before the centre: ${clock}<br>` +
+                `Starlight frequency across your sky: ${times(Math.min(...seenNow))} to ${times(Math.max(...seenNow))} (above 1 is bluer, below 1 redder)<br>` +
                 (r > 2 ? `Speed past a hovering ship: ${(Math.sqrt((2 / r - 2 / f.r0) / (1 - 2 / f.r0)) * 100).toFixed(1)}% of light` : `<b style="color:#ffd278">Inside the horizon. No engine can take you back.</b>`) +
                 (f.eta >= f.end ? `<br><b style="color:#ffd278">Stopped just short of the centre, where tides finish you and the known laws end. CATCH ME rewinds.</b>` : "") +
-                `<br><span style="font-size:11px;opacity:0.75">Einstein gravity, no spin or gas. Playback is sped up; colour shift not drawn.</span>`;
+                `<br><span style="font-size:11px;opacity:0.75">Einstein gravity, no spin or gas. Playback is sped up. Star temperatures invented; brightness compressed.</span>`;
             return;
         }
         info.innerHTML = `<b style="font-size:20px">WHAT IF you hovered here? ${HOLES[target].name}</b><br>` +
             `Distance: ${q.horizons.toFixed(2)} horizon radii from the centre<br>Black fills ${(q.black * 100).toFixed(1)}% of your sky<br>` +
+            `Starlight arrives at ${times(shift(r, null, 0))} its frequency (bluer and brighter)<br>` +
             `1 hour for you = ${q.clock.toFixed(2)} hours far away<br>Engine thrust to stay put: ${Math.round(q.g).toLocaleString("en-US")} g<br>` +
-            `<span style="font-size:11px;opacity:0.75">Einstein gravity, no spin or gas. Invented sky (blue lines ahead, orange behind you); light colour shift not drawn.</span>` +
+            `<span style="font-size:11px;opacity:0.75">Einstein gravity, no spin or gas. Invented sky; grid lines mark ahead and behind. Star temperatures invented; brightness compressed.</span>` +
             (q.black > 0.7 && !back ? `<br><b style="color:#ffd278">The sky is now behind you. Press TURN AROUND.</b>` : "");
     };
     const step = (now) => {
@@ -146,6 +154,7 @@ export function openApproach(target = 0) {
     });
     make("OTHER BLACK HOLE", () => { target = 1 - target; });
     make("TURN AROUND", () => { back = !back; });
+    const lightButton = make("TRUE LIGHT: ON", () => { light = !light; });
     bar.append("FAR", slider, "HORIZON");
     slider.oninput = () => { t = 1 - Number(slider.value) / 1000; draw(); };
     canvas.onpointerdown = (e) => { held = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); };

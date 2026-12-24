@@ -21,3 +21,15 @@ export function fallSky(r, r0, psi) {
     }
     return null;
 }
+/** received/sent frequency of far light. r0 null = hovering; else falling from rest at r0, psi from "straight at the hole" */
+export function shift(r, r0, psi) {
+    if (r0 === null)
+        return 1 / Math.sqrt(1 - 2 / r);
+    return 1 / (Math.sqrt(1 - 2 / r0) - Math.sqrt(Math.max(0, 2 / r - 2 / r0)) * Math.cos(psi));
+}
+/** colour of a glowing (blackbody) source of temperature T kelvin seen shifted by g; brightness compressed to fit a screen */
+export function seen(base, g, T) {
+    const c = [610, 550, 465].map((nm, i) => { const x = 1.43878e7 / (nm * T); return base[i] * Math.expm1(x) / Math.expm1(x / g); });
+    const m = Math.max(...c, 1e-9), k = 255 / m * Math.min(1, Math.pow(m / 255, 0.3));
+    return c.map((v) => v * k);
+}

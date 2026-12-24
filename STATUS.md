@@ -1,4 +1,8 @@
-# STATUS — Dissonance-Lock v1.91
+# STATUS — Dissonance-Lock v1.92
+
+## v1.92: true light
+Fly-in shifts starlight colour and brightness: exact Schwarzschild frequency shift for hovering and free fall, blackbody colours. TRUE LIGHT button compares. Invented star temperatures; brightness compressed for the screen.
+Next candidates: spin, real star map, steering/orbits, viewpoint links.
 
 ## v1.91: let go
 Fly-in has LET GO / CATCH ME: free fall from the hover point through the horizon to 0.05 horizon radii (src/lab/fall.ts). Checked against the hover view at release and the 42.1 degree shadow at the horizon.
