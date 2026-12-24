@@ -44,3 +44,43 @@ export function seenLine(p: Body, bend: number, dim: number): string {
   if (seen.length === 2) return `Behind the mass: you see it TWICE, ${deg(seen[0]!)} out and ${deg(seen[1]!)} out on the other side. It is really ${deg(p.beta)} out.`;
   return `Behind the mass: its light is bent, so you see it ${deg(seen[0]!)} out. It is really ${deg(p.beta)} out.`;
 }
+
+const STEP = 0.0008, pulls = new Map<string, Float64Array>();
+/** how much light reaches you, against no bending: the area of all images of the planet's disc over its own area */
+export function brightness(p: Body, bend: number, dim: number): number {
+  if (p.gone) return 1;
+  let table = pulls.get(`${bend},${dim}`);
+  if (!table) pulls.set(`${bend},${dim}`, table = Float64Array.from({ length: 3750 }, (_, i) => theirPull((i + 0.5) * STEP, bend, dim)));
+  let sum = 0;
+  for (let i = 0; i < table.length; i++) {
+    const th = (i + 0.5) * STEP, pull = table[i]!;
+    if (p.f > 0 && th - pull < -0.6) continue;
+    const a = Math.abs(th - pull * p.f);
+    if (a + p.beta <= p.rad) sum += th;
+    else if (Math.abs(a - p.beta) < p.rad) sum += th * Math.acos(Math.max(-1, Math.min(1, (a * a + p.beta * p.beta - p.rad * p.rad) / (2 * a * p.beta)))) / Math.PI;
+  }
+  return 2 * sum * STEP / (p.rad * p.rad);
+}
+export function lightCurve(path: ReadonlyArray<readonly [number, number]>, bend: number, dim: number): number[] {
+  return Array.from({ length: 401 }, (_, i) => brightness(body(path, i / 400), bend, dim));
+}
+export function curveLine(values: number[], bend: number): string {
+  const top = Math.max(...values), low = Math.min(...values);
+  if (bend === 0) return "Flat: a mass that bends no light cannot be found this way.";
+  if (low < 0.95) return `It FADES to ×${low.toFixed(2)} as well as flaring to ×${top.toFixed(1)}. An ordinary mass in our sky never dims a star like that.`;
+  return `It flares to ×${top.toFixed(1)}. A rise and fall like this is how dark masses are found.`;
+}
+/** brightness against planet time; ours = the same flight under our gravity, faint */
+export function drawCurve(g: CanvasRenderingContext2D, values: number[], ours: number[], part: number): void {
+  const w = 300, h = 90, top = 1.1 * Math.max(1.5, ...values, ...ours);
+  const y = (v: number): number => h - 4 - (h - 20) * v / top;
+  g.clearRect(0, 0, w, h);
+  const line = (v: number[], colour: string): void => {
+    g.strokeStyle = colour; g.beginPath();
+    v.forEach((n, i) => { if (i) g.lineTo(i * w / (v.length - 1), y(n)); else g.moveTo(0, y(n)); });
+    g.stroke();
+  };
+  line([1, 1], "#566a78"); line(ours, "#8a8f99"); line(values, "#8dffc8");
+  g.fillStyle = "#ffd278"; g.beginPath(); g.arc(part * w, y(values[Math.round(part * (values.length - 1))]!), 4, 0, 2 * Math.PI); g.fill();
+  g.font = "11px monospace"; g.fillText("BRIGHTNESS over planet time (grey: ours)", 2, 11);
+}

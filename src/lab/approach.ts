@@ -2,7 +2,7 @@
 import { CRITICAL, HOLES } from "./horizon.js";
 import { THEIR_LAWS, THEIR_SPACES, exoticSuns, otherShare, ringDeg, theirPull, theirSky, wormRay, wormSky } from "./wormhole.js";
 import { drawOrbit, fateLine, orbit } from "./orbit.js";
-import { aim, body, hits, seenLine, type Body } from "./skyplanet.js";
+import { aim, body, curveLine, drawCurve, hits, lightCurve, seenLine, type Body } from "./skyplanet.js";
 import { fallRadius, fallSky, fallTime, seen, shift } from "./fall.js";
 
 /** local angle (from "straight at the hole") of the shadow's edge */
@@ -69,16 +69,28 @@ export function openApproach(target = 0): void {
   let drop: { r0: number; eta: number; end: number; began: number } | null = null, frame = 0;
   const chart = document.createElement("div"), plot = document.createElement("canvas"), verdict = document.createElement("div");
   chart.style.cssText = "position:absolute;right:20px;top:16px;width:300px;padding:10px;background:rgba(4,10,18,0.9);border:1px solid #7fdbca;line-height:1.5";
-  plot.width = plot.height = 300; const throwIt = document.createElement("input"), throwLabel = document.createElement("label");
+  plot.width = plot.height = 300; plot.style.cssText = "display:block;width:160px;margin:auto";
+  const curve = document.createElement("canvas"), curveText = document.createElement("div");
+  curve.width = 300; curve.height = 90; curve.style.width = "100%"; curveText.style.cssText = "font-size:12px"; const throwIt = document.createElement("input"), throwLabel = document.createElement("label");
   throwIt.type = "range"; throwIt.min = "50"; throwIt.max = "160"; throwIt.step = "1"; throwIt.style.width = "100%";
   throwIt.setAttribute("aria-label", "Launch speed, percent of circle speed");
   const scrub = document.createElement("input"), skyLine = document.createElement("div"), scrubLabel = document.createElement("div");
   scrub.type = "range"; scrub.oninput = () => { cancelAnimationFrame(spin); seek(Number(scrub.value) / 1000, true); }; scrub.min = "0"; scrub.max = "1000"; scrub.style.width = "100%"; scrub.setAttribute("aria-label", "Planet time");
   scrubLabel.textContent = "Drag through time and watch the sky."; skyLine.style.cssText = "color:#8dffc8;min-height:3em;font-size:13px";
-  chart.append(verdict, plot, throwLabel, throwIt, scrubLabel, scrub, skyLine);
+  chart.append(verdict, plot, throwLabel, throwIt, scrubLabel, scrub, curve, skyLine, curveText);
   // Their sky without the planet, and for each of its pixels the ray's angle from the mass, direction and bending.
   let base: Uint8ClampedArray | null = null, planet: Body | null = null, seek: (part: number, held?: boolean) => void = () => {};
   const rays = new Float32Array(W * H * 4);
+  let lit: { path: unknown; key: string; values: number[]; ours: number[] } | null = null;
+  const glow = (path: Array<[number, number]>, part: number): void => {
+    const bend = THEIR_LAWS[law]![1], dim = THEIR_SPACES[space]!, key = `${bend},${dim}`;
+    if (!lit || lit.path !== path || lit.key !== key) {
+      lit = { path, key, values: lightCurve(path, bend, dim), ours: lightCurve(path, 1, 3) };
+      curveText.innerHTML = `${curveLine(lit.values, bend)}<br><span style="font-size:10px;opacity:0.7">Real sky: a flare like this led Hubble to a lone black hole of about 7 Suns (OGLE-2011-BLG-0462, Sahu et al. 2022); weighing it also took the star's tiny shift in position.</span>`;
+    }
+    drawCurve(curve.getContext("2d")!, lit.values, lit.ours, part);
+  };
+  let route: Array<[number, number]> = [];
   const paint = (): void => {
     if (!worm || !base) return;
     d.set(base);
@@ -101,7 +113,7 @@ export function openApproach(target = 0): void {
     if (!nudge) { trails = []; planet = null; return; }
     const dim = THEIR_SPACES[space]!, o = orbit(dim, speed), percent = Math.round(speed * 100), old = trails.filter((t) => t.dim === dim).map((t) => t.path), began = performance.now(), pen = plot.getContext("2d")!;
     const show = (part: number, held = false): void => {
-      planet = body(o.path, part); paint();
+      planet = body(o.path, part); paint(); route = o.path; glow(route, part);
       skyLine.textContent = `In their sky (green): ${seenLine(planet, THEIR_LAWS[law]![1], dim)}`;
       scrub.value = String(Math.round(part * 1000));
       drawOrbit(pen, o, part, old);
@@ -191,7 +203,7 @@ export function openApproach(target = 0): void {
       d[i] = c[0]!; d[i + 1] = c[1]!; d[i + 2] = c[2]!; d[i + 3] = 255;
     }
     base = d.slice(); paint();
-    if (planet) skyLine.textContent = `In their sky (green): ${seenLine(planet, THEIR_LAWS[law]![1], THEIR_SPACES[space]!)}`;
+    if (planet) { skyLine.textContent = `In their sky (green): ${seenLine(planet, THEIR_LAWS[law]![1], THEIR_SPACES[space]!)}`; glow(route, Number(scrub.value) / 1000); }
     slider.value = String(Math.round((1 - at) * 1000)); slider.disabled = false;
     flyButton.textContent = trip ? "STOP" : at < 0.5 ? "FLY HOME" : "FLY THROUGH";
     const where = Math.abs(l) < 0.05 ? "You are in the throat" : `${Math.abs(l).toFixed(2)} throat radii from the throat, ${l > 0 ? "on the home side" : "on the OTHER SIDE"}`;

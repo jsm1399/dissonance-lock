@@ -1,4 +1,10 @@
-# STATUS — Dissonance-Lock v1.98
+# STATUS — Dissonance-Lock v1.99
+
+## v1.99 The planet's light curve
+Brightness of the passing planet against planet time, computed from the area of its images under the chosen gravity and dimension, with our own law in grey. 4D/5D fade as well as flare (steeper-than-inverse lenses), which an ordinary mass never does (src/lab/skyplanet.ts).
+Real anchor: OGLE-2011-BLG-0462, lone black hole, 7.1±1.3 Suns (Sahu et al. 2022). Cited, not fitted: no survey photometry is in the game.
+Limits: as v1.98; uniform disc, one colour, images past the weak-field cut not counted.
+Next: shareable viewpoint link; a real event's photometry laid over the curve.
 
 ## v1.98 The planet in their sky
 The thrown planet now appears in the other universe's sky (green), lensed by their mass: seen twice or as arcs when behind it. PLANET TIME slider, a plain reading of what you see, playback four times slower, shorter caption so the sky stays clear (src/lab/skyplanet.ts).
