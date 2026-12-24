@@ -1,4 +1,10 @@
-# STATUS — Dissonance-Lock v1.92
+# STATUS — Dissonance-Lock v1.93
+
+## v1.93: the wormhole
+- Fly-in has WORMHOLE: an Ellis wormhole into a second sky. FLY THROUGH / FLY HOME (16 s), slider from 20 throat radii on one side to 20 on the other, drag, TURN AROUND (src/lab/wormhole.ts).
+- Rays are exact (elliptic integrals), checked against step-by-step integration on both sides and in the throat. Exotic mass and the quasar-survey limit (Takahashi and Asada, arXiv 1303.1301) shown on screen.
+- Limits: both skies invented; matter it needs is unknown; stability not modelled; no motion aberration; viewpoint not in a link.
+- Next: different laws in the other universe, so the far sky obeys changed rules; viewpoint links; spin.
 
 ## v1.92: true light
 Fly-in shifts starlight colour and brightness: exact Schwarzschild frequency shift for hovering and free fall, blackbody colours. TRUE LIGHT button compares. Invented star temperatures; brightness compressed for the screen.

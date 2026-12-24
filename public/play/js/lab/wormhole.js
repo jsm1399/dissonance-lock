@@ -1,0 +1,54 @@
+/** Ellis wormhole: ds² = -dt² + dl² + (l² + a²)dΩ². Lengths in throat radii (a = 1); side +1 is home, -1 the other sky. */
+/** Carlson's RF, for exact elliptic integrals */
+function rf(x, y, z) {
+    for (let i = 0; i < 18; i++) {
+        const k = Math.sqrt(x * y) + Math.sqrt(y * z) + Math.sqrt(z * x);
+        x = (x + k) / 4;
+        y = (y + k) / 4;
+        z = (z + k) / 4;
+    }
+    return Math.sqrt(3 / (x + y + z));
+}
+export const ellipK = (m) => rf(0, 1 - m, 1);
+/** incomplete F(u|m) for 0 <= u <= π */
+export function ellipF(u, m) {
+    if (u > Math.PI / 2)
+        return 2 * ellipK(m) - ellipF(Math.PI - u, m);
+    const s = Math.sin(u), c = Math.cos(u);
+    return s * rf(c * c, 1 - m * s * s, 1);
+}
+/** Ray seen at angle th from "into the throat" by a viewer at l. sweep = angle the ray goes round the centre. */
+export function wormRay(l, th) {
+    const b = Math.sqrt(l * l + 1) * Math.sin(th), s = Math.cos(th) < 0 ? 1 : -1, u = Math.PI / 2 - Math.atan(s * l);
+    if (b < 1)
+        return { side: s, sweep: b * ellipF(u, b * b) };
+    const m = 1 / (b * b) * (1 - 1e-12), f = ellipF(Math.asin(Math.min(1, b * Math.sin(u))), m);
+    return s * l > 0 ? { side: s, sweep: f } : { side: -s, sweep: 2 * ellipK(m) - f };
+}
+/** bending of a ray from far away that passes at distance b > 1 and does not go through */
+export const wormBend = (b) => 2 * ellipK(1 / (b * b)) - Math.PI;
+/** share of the whole sky filled by the far side, for a viewer at l */
+export function otherShare(l) {
+    const edge = Math.asin(1 / Math.sqrt(l * l + 1)), through = (1 - Math.cos(edge)) / 2;
+    return l >= 0 ? through : 1 - through;
+}
+/** negative mass-energy needed to hold a throat of radius a metres, in Suns */
+export const exoticSuns = (a) => Math.PI * 8.98755e16 * a / (2 * 6.6743e-11) / 1.989e30;
+/** colour of a sky direction (degrees). Both skies are invented. */
+export function wormSky(side, lon, lat) {
+    const cell = side > 0 ? 5 : 4, L = ((lon % 360) + 360) % 360, cx = Math.floor(L / cell), cy = Math.floor(lat / cell);
+    const h = Math.sin(cx * 127.1 + cy * 311.7 + (side > 0 ? 0 : 74.7)) * 43758.5453, seed = h - Math.floor(h);
+    const c = Math.cos(lat / 57.2958), dx = (((lon % cell) + cell) % cell - cell / 2) * c, dy = ((lat % cell) + cell) % cell - cell / 2;
+    const star = seed > 0.55 && Math.hypot(dx, dy) < 0.2 + seed * 0.6;
+    if (side > 0) {
+        if (star)
+            return [255, 225, 170];
+        const line = Math.abs(((lon % 30) + 30) % 30 - 15) > 14.6 || Math.abs(((lat % 30) + 30) % 30 - 15) > 14.6;
+        return line ? [40, 120, 130] : [4, 7, 16];
+    }
+    if (star)
+        return seed > 0.85 ? [255, 255, 255] : [170, 205, 255];
+    const a = L / 57.2958, off = lat - 24 * Math.sin(a + 0.7) - 5 * Math.sin(3 * a);
+    const band = Math.exp(-off * off / 260) * (0.75 + 0.25 * Math.sin(7 * a + off / 6)), haze = 0.5 + 0.5 * Math.sin(2 * a) * c;
+    return [34 + 200 * band + 20 * haze, 8 + 90 * band * band + 6 * haze, 40 + 70 * band + 30 * (1 - haze)];
+}

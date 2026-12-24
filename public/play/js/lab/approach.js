@@ -1,5 +1,6 @@
 /** Full-window view from a hovering observer outside a non-spinning black hole. r is in GM/c². */
 import { CRITICAL, HOLES } from "./horizon.js";
+import { exoticSuns, otherShare, wormRay, wormSky } from "./wormhole.js";
 import { fallRadius, fallSky, fallTime, seen, shift } from "./fall.js";
 /** local angle (from "straight at the hole") of the shadow's edge */
 export function shadowEdge(r) {
@@ -42,6 +43,8 @@ export function readings(r, target) {
 }
 const W = 480, H = 270;
 const distance = (t) => 2 + 0.02 * Math.pow(1900, t);
+/** slider position t (1 = start) to signed distance from the throat, in throat radii */
+export const wormPlace = (t) => Math.sinh((2 * t - 1) * Math.asinh(20));
 let openRoot = null;
 export function openApproach(target = 0) {
     if (typeof document === "undefined" || openRoot)
@@ -53,12 +56,12 @@ export function openApproach(target = 0) {
     canvas.height = H;
     canvas.style.cssText = "width:100%;height:100%;object-fit:cover;cursor:grab";
     const info = document.createElement("div"), bar = document.createElement("div");
-    info.style.cssText = "position:absolute;left:20px;top:16px;line-height:1.7;text-shadow:0 0 4px #000,0 0 8px #000;pointer-events:none";
-    bar.style.cssText = "position:absolute;left:20px;right:20px;bottom:16px;display:flex;gap:10px;align-items:center;text-shadow:0 0 4px #000";
+    info.style.cssText = "position:absolute;left:20px;top:16px;line-height:1.7;text-shadow:0 0 4px #000,0 0 8px #000;pointer-events:none;background:rgba(0,0,0,0.55);padding:8px 12px;margin:-8px -12px";
+    bar.style.cssText = "position:absolute;left:20px;right:20px;bottom:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;text-shadow:0 0 4px #000";
     const make = (label, act) => {
         const b = document.createElement("button");
         b.textContent = label;
-        b.style.cssText = "background:#0b1622;color:#7fdbca;border:1px solid #7fdbca;padding:8px 14px;cursor:pointer;font:inherit";
+        b.style.cssText = "background:#0b1622;color:#7fdbca;border:1px solid #7fdbca;padding:8px 14px;cursor:pointer;font:inherit;white-space:nowrap";
         b.onclick = () => { act(); b.blur(); draw(); };
         bar.appendChild(b);
         return b;
@@ -69,11 +72,26 @@ export function openApproach(target = 0) {
     slider.max = "1000";
     slider.style.flex = "1";
     let t = 0.82, yaw = 0, pitch = 0, back = false, light = true, table = [], built = -1, held = null;
+    let worm = false, at = 1, trip = null, sides = new Int8Array(0);
     const g = canvas.getContext("2d"), img = g.createImageData(W, H), d = img.data, N = 1500;
     let drop = null, frame = 0;
-    const move = (by) => { if (!drop)
+    const move = (by) => { if (worm) {
+        trip = null;
+        at = Math.min(1, Math.max(0, at + by));
+    }
+    else if (!drop)
         t = Math.min(1, Math.max(0, t + by)); };
     const draw = () => {
+        fallButton.hidden = otherButton.hidden = worm;
+        lightButton.hidden = worm;
+        flyButton.hidden = !worm;
+        wormButton.textContent = worm ? "BLACK HOLE" : "WORMHOLE";
+        farEnd.textContent = worm ? "HOME" : "FAR";
+        nearEnd.textContent = worm ? "OTHER SIDE" : "HORIZON";
+        if (worm) {
+            drawWorm();
+            return;
+        }
         const f = drop, r = f ? fallRadius(f.r0, f.eta) : distance(t), stamp = f ? -r : r;
         if (built !== stamp) {
             table = Array.from({ length: N + 1 }, (_, i) => f ? fallSky(r, f.r0, i / N * Math.PI) : skyAngle(r, i / N * Math.PI));
@@ -133,6 +151,48 @@ export function openApproach(target = 0) {
             `<span style="font-size:11px;opacity:0.75">Einstein gravity, no spin or gas. Invented sky; grid lines mark ahead and behind. Star temperatures invented; brightness compressed.</span>` +
             (q.black > 0.7 && !back ? `<br><b style="color:#ffd278">The sky is now behind you. Press TURN AROUND.</b>` : "");
     };
+    const drawWorm = () => {
+        const l = wormPlace(at);
+        if (built !== 1000 + at) {
+            sides = new Int8Array(N + 1);
+            table = Array.from({ length: N + 1 }, (_, i) => { const q = wormRay(l, i / N * Math.PI); sides[i] = q.side; return Math.PI - q.sweep; });
+            built = 1000 + at;
+        }
+        const cp = Math.cos(pitch), sp = Math.sin(pitch);
+        for (let py = 0, i = 0; py < H; py++)
+            for (let px = 0; px < W; px++, i += 4) {
+                const x = px - W / 2 + 0.5, y = py - H / 2 + 0.5, rho = Math.hypot(x, y), turn = Math.min(Math.PI, rho / (W / 2) * 1.92);
+                const k = Math.round((back ? Math.PI - turn : turn) / Math.PI * N), psi = table[k];
+                const s = Math.sin(psi), vx = s * x / rho, vy = s * y / rho, vz = Math.cos(psi), ry = vy * cp - vz * sp, rz = vy * sp + vz * cp;
+                const c = wormSky(sides[k], (Math.atan2(vx, rz) + yaw) * 57.2958, Math.asin(Math.max(-1, Math.min(1, ry))) * 57.2958);
+                d[i] = c[0];
+                d[i + 1] = c[1];
+                d[i + 2] = c[2];
+                d[i + 3] = 255;
+            }
+        g.putImageData(img, 0, 0);
+        slider.value = String(Math.round((1 - at) * 1000));
+        slider.disabled = false;
+        flyButton.textContent = trip ? "STOP" : at < 0.5 ? "FLY HOME" : "FLY THROUGH";
+        const where = Math.abs(l) < 0.05 ? "You are in the throat" : `${Math.abs(l).toFixed(2)} throat radii from the throat, ${l > 0 ? "on the home side" : "on the OTHER SIDE"}`;
+        info.innerHTML = `<b style="font-size:20px">WHAT IF there were a way through?</b><br>${where}<br>` +
+            `The other universe fills ${(otherShare(l) * 100).toFixed(1)}% of your sky<br>No pull, no tides, clocks agree everywhere<br>` +
+            `The price: a 1 km throat needs minus ${exoticSuns(1000).toFixed(2)} Suns of mass. No such matter is known.<br>` +
+            `Looked for: no double images among about 50,000 quasars, so giant ones are rare or absent (Takahashi and Asada 2013)<br>` +
+            `<span style="font-size:11px;opacity:0.75">Ellis wormhole, a real solution of Einstein gravity with invented matter. Both skies invented. ` +
+            `${l > 0 ? "Round window: the other sky. Cyan grid: home." : "Grid: home, behind you. Press TURN AROUND to see it."}</span>`;
+    };
+    const sail = (now) => {
+        if (!trip)
+            return;
+        const k = Math.min(1, (now - trip.began) / 16000), to = trip.from < 0.5 ? 1 : 0;
+        at = trip.from + (to - trip.from) * k;
+        if (k >= 1)
+            trip = null;
+        draw();
+        if (trip)
+            frame = requestAnimationFrame(sail);
+    };
     const step = (now) => {
         if (!drop)
             return;
@@ -152,11 +212,32 @@ export function openApproach(target = 0) {
         drop = { r0, eta: 0, end: Math.acos(0.2 / r0 - 1), began: performance.now() };
         frame = requestAnimationFrame(step);
     });
-    make("OTHER BLACK HOLE", () => { target = 1 - target; });
+    const fallButton = let_;
+    const flyButton = make("FLY THROUGH", () => {
+        cancelAnimationFrame(frame);
+        if (trip) {
+            trip = null;
+            return;
+        }
+        trip = { from: at, began: performance.now() };
+        back = false;
+        frame = requestAnimationFrame(sail);
+    });
+    const otherButton = make("OTHER BLACK HOLE", () => { target = 1 - target; });
     make("TURN AROUND", () => { back = !back; });
+    const wormButton = make("WORMHOLE", () => { cancelAnimationFrame(frame); drop = trip = null; worm = !worm; at = 0.82; back = false; yaw = 0; pitch = 0; built = -1; });
     const lightButton = make("TRUE LIGHT: ON", () => { light = !light; });
-    bar.append("FAR", slider, "HORIZON");
-    slider.oninput = () => { t = 1 - Number(slider.value) / 1000; draw(); };
+    const farEnd = document.createElement("span"), nearEnd = document.createElement("span");
+    const track = document.createElement("div");
+    track.style.cssText = "flex:1 0 320px;display:flex;gap:10px;align-items:center";
+    track.append(farEnd, slider, nearEnd);
+    bar.append(track);
+    slider.oninput = () => { const v = 1 - Number(slider.value) / 1000; if (worm) {
+        trip = null;
+        at = v;
+    }
+    else
+        t = v; draw(); };
     canvas.onpointerdown = (e) => { held = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); };
     canvas.onpointerup = () => { held = null; };
     canvas.onpointermove = (e) => {

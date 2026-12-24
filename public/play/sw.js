@@ -1,4 +1,4 @@
-const CACHE = "dissonance-lock-v1.92";
+const CACHE = "dissonance-lock-v1.93";
 const ASSETS = [
   "./",
   "./icon-192.png",
@@ -39,7 +39,7 @@ const ASSETS = [
   "./js/lab/effects.js",
   "./js/lab/fork.js",
   "./js/lab/sun.js",
-  "./js/lab/warp.js", "./js/lab/eclipse.js", "./js/lab/horizon.js", "./js/lab/approach.js", "./js/lab/fall.js",
+  "./js/lab/warp.js", "./js/lab/eclipse.js", "./js/lab/horizon.js", "./js/lab/approach.js", "./js/lab/wormhole.js", "./js/lab/fall.js",
   "./js/lab/lab.js",
   "./js/lab/lines.js",
   "./js/lab/observatory.js",
