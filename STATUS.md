@@ -1,4 +1,11 @@
-# STATUS — Dissonance-Lock v1.88
+# STATUS — Dissonance-Lock v1.89
+
+## v1.89: front door
+- Title screen "I  What If" opens straight on the black hole (was five levels deep).
+- Drag the picture to circle the hole: the invented sky slides behind the lens (flat-backdrop stand-in for orbiting; exact symmetry of a non-spinning hole, approximate geometry).
+- Black hole button row now scales to narrow panels. Viewed at 1366x768 and 1000x760. 569 tests pass.
+- Not checked: M87*, mass buttons, BACK, COPY LINK clicks. Circling position is not in the link.
+- Next: more "what if" views behind the front door (first candidate: add spin to the hole).
 
 ## v1.88: black hole
 - BLACK HOLE (from the eclipse sky): ray-integrated Schwarzschild lensing of a drifting star field; Sgr A*/M87* at 0.5–2× mass against EHT 48.7±7 µas (shadow) and 42±3 µas (ring), arXiv 2504.09443.

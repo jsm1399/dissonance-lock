@@ -1,3 +1,4 @@
+import { circle } from "./horizon.js";
 import { wrapLines } from "./wrap.js";
 import { court, courtHeader, PRINCIPLES } from "./court.js";
 import { auditLine, echoLine, lawsLine, sci } from "./lines.js";
@@ -160,6 +161,7 @@ export function createObservatory(hooks: Hooks): Observatory {
   /** order details stay folded until asked */
   let ledMore = false;
   const sunBench = createSunBench();
+  let circling: [number, number] | null = null;
   let ledHits: { id: string; x: number; y: number; w: number; h: number }[] = [];
   /** Where the news of the change has arrived by now, and what the probe itself can tell. */
   function drawFork(c: CanvasRenderingContext2D, l: Lab): void {
@@ -1878,6 +1880,7 @@ export function createObservatory(hooks: Hooks): Observatory {
       if (row) {
         if (row.id === "sun:open") sunBench.open = true;
         else if (row.id === "sun:link") void hooks.copy(hooks.sunLink ? hooks.sunLink(sunBench.code()) : sunBench.code()).then((ok) => say(ok ? "Sun test link copied" : "copy unavailable"));
+        else if (row.id === "sun:orbit") circling = [x, y];
         else if (row.id.startsWith("sun:")) sunBench.act(row.id);
         else if (row.id === "more") ledMore = !ledMore;
         else if (row.id.startsWith("act:")) activate(row.id.slice(4));
@@ -1897,9 +1900,10 @@ export function createObservatory(hooks: Hooks): Observatory {
       const l = lab;
       if (!l) return;
       if (scrubbing) { setT(x); return; }
+      if (circling) { circle(x - circling[0], y - circling[1]); circling = [x, y]; return; }
       if (sliceDrag) { sliceMove(l, toWorld(x, y)); return; }
       if (drag) { const p = toWorld(x, y); moveSel(l, drag, p); }
     },
-    pointerUp() { drag = null; scrubbing = false; sliceDrag = false; },
+    pointerUp() { circling = null; drag = null; scrubbing = false; sliceDrag = false; },
   };
 }

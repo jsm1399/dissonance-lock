@@ -237,7 +237,7 @@ export function createSunBench() {
             if (warp !== null) {
                 shape += (GAMMAS[warp] - shape) * 0.07;
                 if (hole) {
-                    drawHole(c, x, y, w, h, { target: hole[0], scale: hole[1], now: time }, button);
+                    hits.push({ id: "sun:orbit", ...drawHole(c, x, y, w, h, { target: hole[0], scale: hole[1], now: time }, button) });
                     return hits;
                 }
                 if (sky) {

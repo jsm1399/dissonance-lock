@@ -1,3 +1,4 @@
+import { circle } from "./horizon.js";
 import { wrapLines } from "./wrap.js";
 import { court, courtHeader, PRINCIPLES } from "./court.js";
 import { auditLine, echoLine, lawsLine } from "./lines.js";
@@ -77,6 +78,7 @@ export function createObservatory(hooks) {
     /** order details stay folded until asked */
     let ledMore = false;
     const sunBench = createSunBench();
+    let circling = null;
     let ledHits = [];
     /** Where the news of the change has arrived by now, and what the probe itself can tell. */
     function drawFork(c, l) {
@@ -2678,6 +2680,8 @@ export function createObservatory(hooks) {
                     sunBench.open = true;
                 else if (row.id === "sun:link")
                     void hooks.copy(hooks.sunLink ? hooks.sunLink(sunBench.code()) : sunBench.code()).then((ok) => say(ok ? "Sun test link copied" : "copy unavailable"));
+                else if (row.id === "sun:orbit")
+                    circling = [x, y];
                 else if (row.id.startsWith("sun:"))
                     sunBench.act(row.id);
                 else if (row.id === "more")
@@ -2733,6 +2737,11 @@ export function createObservatory(hooks) {
                 setT(x);
                 return;
             }
+            if (circling) {
+                circle(x - circling[0], y - circling[1]);
+                circling = [x, y];
+                return;
+            }
             if (sliceDrag) {
                 sliceMove(l, toWorld(x, y));
                 return;
@@ -2742,6 +2751,6 @@ export function createObservatory(hooks) {
                 moveSel(l, drag, p);
             }
         },
-        pointerUp() { drag = null; scrubbing = false; sliceDrag = false; },
+        pointerUp() { circling = null; drag = null; scrubbing = false; sliceDrag = false; },
     };
 }

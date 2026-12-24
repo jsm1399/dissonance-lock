@@ -13,7 +13,7 @@ import { decodeTrial, encodeTrial } from "../lab/forge.js";
 import { shelf } from "../lab/shelf.js";
 import { decodeWorld, encodeWorld, parseWorld } from "../lab/world.js";
 import { decodeAB, encodeAB } from "../lab/ablink.js";
-import { decodeSun } from "../lab/sun.js";
+import { createSunBench, decodeSun } from "../lab/sun.js";
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 // ---------- persistence ----------
@@ -150,6 +150,11 @@ function openLab(spec) {
     ui.screen = "lab";
     sfx.unlock();
 }
+/** front door: straight to the black hole, from the title screen */
+function openWhatIf() {
+    openLab();
+    obs.openSun(`${createSunBench().code()}w2eb02`);
+}
 function openTrials() {
     const first = TRIALS.findIndex((t) => !save.trials.includes(t.id));
     game = null;
@@ -193,6 +198,7 @@ function buildMenu() {
     LEVELS.forEach((L, i) => add({ key: String(i + 1), title: L.name, blurb: L.blurb,
         right: save.best[i] === null ? "—" : `${starStr(save.stars[i])} ${fmtTime(save.best[i])}` }, () => startCampaign(i)));
     const today = dailyKey(new Date());
+    add({ key: "I", title: "What If", blurb: "stand before a black hole · change its mass · drag to circle it", right: "step in" }, () => openWhatIf());
     add({ key: "D", title: "Daily Drift", blurb: `endless · same worlds for everyone · ${today}`,
         right: save.daily.key === today && save.daily.depth > 0 ? `depth ${save.daily.depth}` : "—" }, () => startDrift(true));
     add({ key: "F", title: "Free Drift", blurb: "endless · random seed · each depth is harder",
@@ -617,6 +623,7 @@ window.__dl = {
     openLab,
     openFork,
     openTrials,
+    openWhatIf,
     openShelf,
     openDaily,
     openCustom: (enc) => { const ct = decodeTrial(enc); if (ct)

@@ -229,7 +229,7 @@ export function createSunBench(): SunBench {
       };
       if (warp !== null) {
         shape += (GAMMAS[warp] - shape) * 0.07;
-        if (hole) { drawHole(c, x, y, w, h, { target: hole[0], scale: hole[1], now: time }, button); return hits; }
+        if (hole) { hits.push({ id: "sun:orbit", ...drawHole(c, x, y, w, h, { target: hole[0], scale: hole[1], now: time }, button) }); return hits; }
         if (sky) { drawSky(c, x, y, w, h, { index: warp, shape, now: time }, button); button("BLACK HOLE ▶", "sun:hole", x + 276, y + h - 26, 120); return hits; }
         drawWarp(c, x, y, w, h, { delayOurs: sunDelay(PLANETS[now.planet].au, CLOSEST[now.near]), bR: CLOSEST[now.near], near: now.near, target: PLANETS[now.planet].name, index: warp, shape, now: time }, button);
         button("LOOK UP ▶", "sun:sky", x + 276, y + h - 26, 110);

@@ -30,6 +30,9 @@ export function deflection(b) {
     }
     return 2 * sum - Math.PI;
 }
+/** where the viewer has circled to, as a slide of the sky behind (µas); perPx is set by the last draw */
+export const look = { x: 0, y: 0, perPx: 0.4 };
+export function circle(dx, dy) { look.x -= dx * look.perPx; look.y -= dy * look.perPx; }
 const W = 320, H = 180, SPAN = 220, DEPTH = 20;
 let cache = null;
 function lensed(t, m, now) {
@@ -59,7 +62,8 @@ function lensed(t, m, now) {
         d[i * 4 + 3] = 255;
         if (Number.isNaN(x))
             continue;
-        x += drift;
+        x += drift + look.x;
+        y += look.y;
         const cell = Math.sin(Math.floor(x / 14) * 127.1 + Math.floor(y / 14) * 311.7) * 43758.5453, seed = cell - Math.floor(cell);
         const star = seed > 0.55 && Math.hypot(near(x, 14), near(y, 14)) < 1 + seed * 1.6, line = near(x, 44) < 0.7 || near(y, 44) < 0.7;
         d[i * 4] = star ? 255 : line ? 40 : 4;
@@ -78,6 +82,7 @@ export function drawHole(c, x, y, w, h, s, button) {
         c.fillText(str, x + 14, ty, w - 28);
     };
     const tall = Math.max(120, h - 190), vw = Math.min(w - 16, tall * W / H), vh = vw * H / W, vx = x + (w - vw) / 2, vy = y + 86;
+    look.perPx = SPAN / vw;
     const picture = lensed(s.target, s.scale, s.now);
     if (picture)
         c.drawImage(picture, vx, vy, vw, vh);
@@ -89,10 +94,13 @@ export function drawHole(c, x, y, w, h, s, button) {
     c.stroke();
     c.setLineDash([]);
     say(`${hole.name} at ${SCALES[s.scale]}× its measured mass: shadow ${shadowUas(s.target, s.scale).toFixed(1)} µas`, y + 22, 15, ok ? teal : amber, "700");
-    HOLES.forEach((q, i) => button(q.name, `sun:bh:${i}`, x + 14 + i * 84, y + 34, 80, i === s.target));
-    SCALES.forEach((q, i) => button(`MASS ${q}×`, `sun:bm:${i}`, x + 196 + i * 84, y + 34, 80, i === s.scale));
+    const bw = Math.min(84, (w - 40) / 7);
+    HOLES.forEach((q, i) => button(q.name, `sun:bh:${i}`, x + 14 + i * bw, y + 34, bw - 4, i === s.target));
+    SCALES.forEach((q, i) => button(`MASS ${q}×`, `sun:bm:${i}`, x + 26 + (i + 2) * bw, y + 34, bw - 4, i === s.scale));
     say(`Event Horizon Telescope ${hole.what} (dashed): ${hole.seen} ± ${hole.err} µas. ${ok ? "ALLOWS this mass" : "RULES IT OUT"} at 2σ.`, y + 74, 11, ok ? teal : amber, "700");
+    say("Drag the picture to circle the hole.", y + h - 56, 11, "#e8f1ff", "700");
     say("Einstein gravity, no spin, no glowing gas. Ring and shadow agree only to ~10%. Stars and grid are invented.", y + h - 42, 10, "rgba(180,200,220,0.7)");
     button("BACK TO THE ECLIPSE", "sun:sky", x + 14, y + h - 26, 160);
     button("COPY LINK", "sun:link", x + 180, y + h - 26, 100);
+    return { x: vx, y: vy, w: vw, h: vh };
 }
