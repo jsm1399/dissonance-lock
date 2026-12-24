@@ -1,4 +1,9 @@
-# STATUS — Dissonance-Lock v1.89
+# STATUS — Dissonance-Lock v1.90
+
+## v1.90: fly in
+- What If now opens a full-window view (src/lab/approach.ts): hover from 20 down to 1.01 horizon radii, drag to circle, turn around, switch Sgr A* / M87*. Also FLY IN on the black hole panel.
+- Shadow size, ray bending, clock rate and hover thrust are exact Schwarzschild for a hovering observer. Sky invented; no spin, gas or colour shift.
+- Next candidates: free fall (not hovering), spin, real star map.
 
 ## v1.89: front door
 - Title screen "I  What If" opens straight on the black hole (was five levels deep).

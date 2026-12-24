@@ -74,6 +74,7 @@ export function drawHole(c: CanvasRenderingContext2D, x: number, y: number, w: n
   say(`Event Horizon Telescope ${hole.what} (dashed): ${hole.seen} ± ${hole.err} µas. ${ok ? "ALLOWS this mass" : "RULES IT OUT"} at 2σ.`, y + 74, 11, ok ? teal : amber, "700");
   say("Drag the picture to circle the hole.", y + h - 56, 11, "#e8f1ff", "700");
   say("Einstein gravity, no spin, no glowing gas. Ring and shadow agree only to ~10%. Stars and grid are invented.", y + h - 42, 10, "rgba(180,200,220,0.7)");
+  button("FLY IN", `sun:fly:${s.target}`, x + w - 124, y + h - 68, 110, true);
   button("BACK TO THE ECLIPSE", "sun:sky", x + 14, y + h - 26, 160);
   button("COPY LINK", "sun:link", x + 180, y + h - 26, 100);
   return { x: vx, y: vy, w: vw, h: vh };

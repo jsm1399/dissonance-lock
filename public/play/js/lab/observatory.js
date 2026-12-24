@@ -1,4 +1,5 @@
 import { circle } from "./horizon.js";
+import { openApproach } from "./approach.js";
 import { wrapLines } from "./wrap.js";
 import { court, courtHeader, PRINCIPLES } from "./court.js";
 import { auditLine, echoLine, lawsLine } from "./lines.js";
@@ -2680,6 +2681,8 @@ export function createObservatory(hooks) {
                     sunBench.open = true;
                 else if (row.id === "sun:link")
                     void hooks.copy(hooks.sunLink ? hooks.sunLink(sunBench.code()) : sunBench.code()).then((ok) => say(ok ? "Sun test link copied" : "copy unavailable"));
+                else if (row.id.startsWith("sun:fly:"))
+                    openApproach(Number(row.id.slice(8)));
                 else if (row.id === "sun:orbit")
                     circling = [x, y];
                 else if (row.id.startsWith("sun:"))

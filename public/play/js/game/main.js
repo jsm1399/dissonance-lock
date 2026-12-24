@@ -1,4 +1,5 @@
 import { LEVELS, TUTORIAL } from "./levels.js";
+import { openApproach } from "../lab/approach.js";
 import { MAX_CHARGES, newGame, stars, step, TICK, WORLD } from "./state.js";
 import { generateLevel } from "./gen.js";
 import { SAVE_KEY, dailyKey, dailySeed, universeSeed, parseSave, shareText, universeShareText } from "./save.js";
@@ -154,6 +155,7 @@ function openLab(spec) {
 function openWhatIf() {
     openLab();
     obs.openSun(`${createSunBench().code()}w2eb02`);
+    openApproach();
 }
 function openTrials() {
     const first = TRIALS.findIndex((t) => !save.trials.includes(t.id));

@@ -1,4 +1,5 @@
 import { LEVELS, TUTORIAL } from "./levels.js";
+import { openApproach } from "../lab/approach.js";
 import { MAX_CHARGES, newGame, stars, step, TICK, WORLD } from "./state.js";
 import type { Game, Input } from "./state.js";
 import { generateLevel } from "./gen.js";
@@ -126,6 +127,7 @@ function openLab(spec?: WorldSpec): void {
 function openWhatIf(): void {
   openLab();
   obs.openSun(`${createSunBench().code()}w2eb02`);
+  openApproach();
 }
 
 function openTrials(): void {
