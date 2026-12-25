@@ -1,6 +1,6 @@
 import { LEVELS, TUTORIAL } from "./levels.js";
 import { openApproach } from "../lab/approach.js";
-import { decodeUniverse } from "../lab/universe.js";
+import { decodeUniverse, decodeRide } from "../lab/universe.js";
 import { MAX_CHARGES, newGame, stars, step, TICK, WORLD } from "./state.js";
 import { generateLevel } from "./gen.js";
 import { SAVE_KEY, dailyKey, dailySeed, universeSeed, parseSave, shareText, universeShareText } from "./save.js";
@@ -153,10 +153,10 @@ function openLab(spec) {
     sfx.unlock();
 }
 /** front door: straight to the black hole, from the title screen */
-function openWhatIf(shared = null) {
+function openWhatIf(shared = null, ride = null) {
     openLab();
     obs.openSun(`${createSunBench().code()}w2eb02`);
-    openApproach(0, shared);
+    openApproach(0, shared, ride);
 }
 function openTrials() {
     const first = TRIALS.findIndex((t) => !save.trials.includes(t.id));
@@ -668,3 +668,8 @@ if (location.hash.startsWith("#t=")) {
 if ("serviceWorker" in navigator)
     navigator.serviceWorker.register("./sw.js").catch(() => undefined);
 requestAnimationFrame(frame);
+if (location.hash.startsWith("#r=")) {
+    const r = decodeRide(location.hash.slice(3));
+    if (r)
+        openWhatIf({ law: r.law, space: r.space, speed: r.speed, part: 0, at: 200, yaw: 0, pitch: 0, back: false }, r);
+}

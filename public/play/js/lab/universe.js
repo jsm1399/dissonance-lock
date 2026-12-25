@@ -9,3 +9,13 @@ export function decodeUniverse(code) {
         return null;
     return { law: law, space: space, speed: speed, part: part, at: at, yaw: yaw, pitch: pitch, back: back === 1 };
 }
+export const encodeRide = (r) => [1, r.law, r.space, r.speed, r.phase, r.yaw, r.pitch, r.ours ? 1 : 0].join(".");
+export function decodeRide(code) {
+    if (!/^1(\.-?\d{1,6}){7}$/.test(code))
+        return null;
+    const [, law, space, speed, phase, yaw, pitch, ours] = code.split(".").map(Number);
+    const ok = (v, lo, hi) => v >= lo && v <= hi;
+    if (!ok(law, 0, 3) || !ok(space, 0, 3) || !ok(speed, 50, 160) || !ok(phase, 0, 1000) || !ok(pitch, -1500, 1500) || !ok(ours, 0, 1))
+        return null;
+    return { law, space, speed, phase, yaw, pitch, ours: ours === 1 };
+}

@@ -1,4 +1,11 @@
-# STATUS — Dissonance-Lock v2.02
+# STATUS — Dissonance-Lock v2.03
+
+## Milestone: v2.05 "The Round Trip" (stop and review stage by stage)
+Stages: fly in; black hole (judged by EHT); wormhole and their rules; planet and light curve; ride and our stars; come home; share.
+Left: v2.04 fly home from the ride; v2.05 each stage states what is measured, computed and invented.
+
+## v2.03
+COPY THIS RIDE: a #r= link reopens the exact moment, paused; GET OFF lands in their universe.
 
 ## v2.02 our sky on the ride
 - RIDE THE PLANET: SKY: OURS shows 43 real stars (IAU-CSN, J2000) behind their mass; Orion starts behind it. THEIR GRAVITY: NONE is the unbent check. 600 tests.

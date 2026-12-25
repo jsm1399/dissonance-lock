@@ -3,6 +3,7 @@ import { THEIR_LAWS, THEIR_SPACES, theirPull, wormSky } from "./wormhole.js";
 import { drawOrbit, fateLine, orbit, type Orbit } from "./orbit.js";
 import { REACH } from "./skyplanet.js";
 
+import { encodeRide, type Ride } from "./universe.js";
 import { ourSky } from "./skystars.js";
 
 const D = Math.PI / 180;
@@ -27,7 +28,7 @@ export function rideRing(bend: number, dim: number, far: number): number {
 }
 
 const W = 320, H = 180, TURN = 16000;
-export function openRide(start: { law: number; space: number; speed: number }, done: () => void): () => void {
+export function openRide(start: { law: number; space: number; speed: number; saved?: Ride }, done: () => void): () => void {
   let { law, space, speed } = start, yaw = 0, pitch = 0, clock = 0, last = performance.now(), going = true, frame = 0, held: [number, number] | null = null;
   let o: Orbit = orbit(THEIR_SPACES[space]!, speed);
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); e.style.cssText = css; return e; };
@@ -48,6 +49,16 @@ export function openRide(start: { law: number; space: number; speed: number }, d
   const room = make(() => { space = (space + 1) % THEIR_SPACES.length; rethrow(); });
   let ours = false;
   const sky = make(() => { ours = !ours; if (ours) { clock = 0; going = false; yaw = pitch = 0; } else going = true; });
+  const saved = start.saved;
+  if (saved) { yaw = saved.yaw / 1000; pitch = saved.pitch / 1000; ours = saved.ours; going = false; clock = saved.phase / 1000 * o.time / (2 * Math.PI) * TURN; }
+  const share = make(() => {
+    const total = o.time / (2 * Math.PI) * TURN;
+    const code = encodeRide({ law, space, speed: Math.round(speed * 100), phase: Math.round(1000 * Math.min(1, (clock % (total + (o.fate === "holds" ? 0 : 2500))) / total)), yaw: Math.round(Math.atan2(Math.sin(yaw), Math.cos(yaw)) * 1000), pitch: Math.round(pitch * 1000), ours });
+    const link = `${location.origin}${location.pathname}#r=${code}`, say = (t: string): void => { share.textContent = t; setTimeout(() => { share.textContent = "COPY THIS RIDE"; }, 2500); };
+    const fail = (): void => { history.replaceState(null, "", link); say("LINK IS IN THE ADDRESS BAR"); };
+    if (navigator.clipboard) navigator.clipboard.writeText(link).then(() => say("LINK COPIED"), fail); else fail();
+  });
+  share.textContent = "COPY THIS RIDE";
   const label = el("span", ""), throwIt = el("input", "flex:1;min-width:200px");
   throwIt.type = "range"; throwIt.min = "50"; throwIt.max = "160"; throwIt.value = String(Math.round(speed * 100));
   throwIt.setAttribute("aria-label", "Ride launch speed");

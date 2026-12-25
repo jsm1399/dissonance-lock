@@ -2,6 +2,7 @@
 import { THEIR_LAWS, THEIR_SPACES, theirPull, wormSky } from "./wormhole.js";
 import { drawOrbit, fateLine, orbit } from "./orbit.js";
 import { REACH } from "./skyplanet.js";
+import { encodeRide } from "./universe.js";
 import { ourSky } from "./skystars.js";
 const D = Math.PI / 180;
 /** bending seen at angle th from the mass by a viewer `far` from it (1 = the usual viewing distance) */
@@ -64,6 +65,25 @@ export function openRide(start, done) {
     }
     else
         going = true; });
+    const saved = start.saved;
+    if (saved) {
+        yaw = saved.yaw / 1000;
+        pitch = saved.pitch / 1000;
+        ours = saved.ours;
+        going = false;
+        clock = saved.phase / 1000 * o.time / (2 * Math.PI) * TURN;
+    }
+    const share = make(() => {
+        const total = o.time / (2 * Math.PI) * TURN;
+        const code = encodeRide({ law, space, speed: Math.round(speed * 100), phase: Math.round(1000 * Math.min(1, (clock % (total + (o.fate === "holds" ? 0 : 2500))) / total)), yaw: Math.round(Math.atan2(Math.sin(yaw), Math.cos(yaw)) * 1000), pitch: Math.round(pitch * 1000), ours });
+        const link = `${location.origin}${location.pathname}#r=${code}`, say = (t) => { share.textContent = t; setTimeout(() => { share.textContent = "COPY THIS RIDE"; }, 2500); };
+        const fail = () => { history.replaceState(null, "", link); say("LINK IS IN THE ADDRESS BAR"); };
+        if (navigator.clipboard)
+            navigator.clipboard.writeText(link).then(() => say("LINK COPIED"), fail);
+        else
+            fail();
+    });
+    share.textContent = "COPY THIS RIDE";
     const label = el("span", ""), throwIt = el("input", "flex:1;min-width:200px");
     throwIt.type = "range";
     throwIt.min = "50";

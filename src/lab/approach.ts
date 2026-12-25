@@ -1,5 +1,5 @@
 /** Full-window view from a hovering observer outside a non-spinning black hole. r is in GM/c². */
-import { encodeUniverse, type Universe } from "./universe.js";
+import { encodeUniverse, type Universe, type Ride } from "./universe.js";
 import { CRITICAL, HOLES } from "./horizon.js";
 import { THEIR_LAWS, THEIR_SPACES, exoticSuns, otherShare, ringDeg, theirPull, theirSky, wormRay, wormSky } from "./wormhole.js";
 import { drawOrbit, fateLine, orbit } from "./orbit.js";
@@ -49,7 +49,7 @@ const SPACE_NOTE: Record<number, string> = {
 export const wormPlace = (t: number): number => Math.sinh((2 * t - 1) * Math.asinh(20));
 let openRoot: HTMLElement | null = null;
 
-export function openApproach(target = 0, shared: Universe | null = null): void {
+export function openApproach(target = 0, shared: Universe | null = null, ride: Ride | null = null): void {
   if (typeof document === "undefined" || openRoot) return;
   const root = openRoot = document.createElement("div");
   root.style.cssText = "position:fixed;inset:0;z-index:50;background:#000;color:#e8f1ff;font:14px system-ui,sans-serif;touch-action:none";
@@ -307,4 +307,5 @@ export function openApproach(target = 0, shared: Universe | null = null): void {
   if (shared) { worm = true; ({ law, space, back } = shared); at = shared.at / 1000; yaw = shared.yaw / 1000; pitch = shared.pitch / 1000; }
   draw();
   if (shared?.speed) { speed = shared.speed / 100; nudge = speed < 1 ? 1 : 2; launch(true); keep(); seek(shared.part / 1000, true); draw(); }
+  if (ride) { cancelAnimationFrame(frame); riding = openRide({ law: ride.law, space: ride.space, speed: ride.speed / 100, saved: ride }, getOff); }
 }

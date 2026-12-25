@@ -56,7 +56,7 @@ const SPACE_NOTE = {
 /** slider position t (1 = start) to signed distance from the throat, in throat radii */
 export const wormPlace = (t) => Math.sinh((2 * t - 1) * Math.asinh(20));
 let openRoot = null;
-export function openApproach(target = 0, shared = null) {
+export function openApproach(target = 0, shared = null, ride = null) {
     if (typeof document === "undefined" || openRoot)
         return;
     const root = openRoot = document.createElement("div");
@@ -476,5 +476,9 @@ export function openApproach(target = 0, shared = null) {
         keep();
         seek(shared.part / 1000, true);
         draw();
+    }
+    if (ride) {
+        cancelAnimationFrame(frame);
+        riding = openRide({ law: ride.law, space: ride.space, speed: ride.speed / 100, saved: ride }, getOff);
     }
 }
