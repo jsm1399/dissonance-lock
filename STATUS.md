@@ -1,8 +1,20 @@
-# STATUS — Dissonance-Lock v2.00
+# STATUS — Dissonance-Lock v2.02
+
+## v2.02 our sky on the ride
+- RIDE THE PLANET: SKY: OURS shows 43 real stars (IAU-CSN, J2000) behind their mass; Orion starts behind it. THEIR GRAVITY: NONE is the unbent check. 600 tests.
+- Limits: bright named stars only, no colour or Milky Way, simplified figures (gamma Cas has no IAU name there).
+- Next: a real event's photometry over the brightness curve.
+
+## v2.01 ride the planet
+- Wormhole view: RIDE THE PLANET shows their sky from the orbiting planet, facing the mass. Change throw speed, THEIR GRAVITY and THEIR SPACE while riding.
+- Limits: invented; weak-field bending; no light delay, aberration, orbit tilt or way home; the universe link does not carry the ride.
+- Tests 598. Headless browser about 40 ms per frame at 1366x768 and 110 at 1000x760 (320x180 buffer). Unchecked: frame rate on real hardware, fell-in and flew-off endings, drag, HOLD.
+- Next: a real event's photometry over the brightness curve.
 
 ## v2.00: universe links
 - COPY THIS UNIVERSE (wormhole view) copies a `#u=` link: their gravity, their space, launch speed, planet time, position and gaze. Opening it lands there, paused.
 - Not carried: earlier faint trails, TRUE LIGHT, black hole views. Window shape still changes the crop.
+- Tests 598. Headless browser about 40 ms per frame at 1366x768 and 110 at 1000x760 (320x180 buffer). Unchecked: frame rate on real hardware, fell-in and flew-off endings, drag, HOLD.
 - Next: a real event's photometry over the brightness curve.
 
 ## v1.99 The planet's light curve

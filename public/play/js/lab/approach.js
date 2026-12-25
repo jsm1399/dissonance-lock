@@ -4,6 +4,7 @@ import { CRITICAL, HOLES } from "./horizon.js";
 import { THEIR_LAWS, THEIR_SPACES, exoticSuns, otherShare, ringDeg, theirPull, theirSky, wormRay, wormSky } from "./wormhole.js";
 import { drawOrbit, fateLine, orbit } from "./orbit.js";
 import { aim, body, curveLine, drawCurve, hits, lightCurve, seenLine } from "./skyplanet.js";
+import { openRide } from "./ride.js";
 import { fallRadius, fallSky, fallTime, seen, shift } from "./fall.js";
 /** local angle (from "straight at the hole") of the shadow's edge */
 export function shadowEdge(r) {
@@ -196,7 +197,7 @@ export function openApproach(target = 0, shared = null) {
         planetButton.textContent = `PLANET: ${NUDGES[nudge][0]}`;
         theirButton.textContent = `THEIR GRAVITY: ${THEIR_LAWS[law][0]}`;
         wormButton.textContent = worm ? "BLACK HOLE" : "WORMHOLE";
-        shareButton.hidden = !worm;
+        shareButton.hidden = rideButton.hidden = !worm;
         farEnd.textContent = worm ? "HOME" : "FAR";
         nearEnd.textContent = worm ? "OTHER SIDE" : "HORIZON";
         if (worm) {
@@ -402,6 +403,9 @@ export function openApproach(target = 0, shared = null) {
         yaw = 0;
         pitch = 0;
     });
+    let riding = null;
+    const getOff = () => { riding?.(); riding = null; };
+    const rideButton = make("RIDE THE PLANET", () => { cancelAnimationFrame(frame); trip = null; riding = openRide({ law, space, speed: nudge ? speed : 1.03 }, getOff); });
     const lightButton = make("TRUE LIGHT: ON", () => { light = !light; });
     const shareButton = make("COPY THIS UNIVERSE", () => {
         const code = encodeUniverse({ law, space, speed: nudge ? Math.round(speed * 100) : 0, part: nudge ? Number(scrub.value) : 0, at: Math.round(at * 1000), yaw: Math.round(yaw * 1000), pitch: Math.round(pitch * 1000), back });
@@ -436,6 +440,11 @@ export function openApproach(target = 0, shared = null) {
     root.onwheel = (e) => { e.preventDefault(); move(e.deltaY * 0.0004); draw(); };
     const key = (e) => {
         e.stopImmediatePropagation();
+        if (riding) {
+            if (e.key === "Escape")
+                getOff();
+            return;
+        }
         if (e.key === "Escape")
             close();
         else if (e.key === "w" || e.key === "ArrowUp") {
@@ -447,7 +456,7 @@ export function openApproach(target = 0, shared = null) {
             draw();
         }
     };
-    const close = () => { cancelAnimationFrame(frame); cancelAnimationFrame(spin); window.removeEventListener("keydown", key, true); root.remove(); openRoot = null; };
+    const close = () => { getOff(); cancelAnimationFrame(frame); cancelAnimationFrame(spin); window.removeEventListener("keydown", key, true); root.remove(); openRoot = null; };
     window.addEventListener("keydown", key, true);
     chart.hidden = true;
     root.append(canvas, info, bar, chart);
