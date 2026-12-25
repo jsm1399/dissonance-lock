@@ -2,20 +2,16 @@
 import { THEIR_LAWS, THEIR_SPACES, theirPull, wormSky } from "./wormhole.js";
 import { drawOrbit, fateLine, orbit } from "./orbit.js";
 import { REACH } from "./skyplanet.js";
-import { ourSky } from "./skystars.js";
 const D = Math.PI / 180;
 /** bending seen at angle th from the mass by a viewer `far` from it (1 = the usual viewing distance) */
 const bent = (th, bend, dim, far) => theirPull(th, bend, dim) * Math.pow(far, 2 - dim);
 /** colour along a unit view direction (z = at the mass); phi = how far round the orbit the viewer is */
-export function rideSky(x, y, z, bend, dim, far, phi, ours = false) {
+export function rideSky(x, y, z, bend, dim, far, phi) {
     const th = Math.max(1e-6, Math.acos(Math.max(-1, Math.min(1, z)))), from = th - bent(th, bend, dim, far);
     if (from < -0.6)
         return [0, 0, 0];
     const h = Math.hypot(x, y) || 1, s = Math.sin(from), a = s * x / h, up = s * y / h, f = Math.cos(from);
     const X = a * Math.cos(phi) + f * Math.sin(phi), Z = f * Math.cos(phi) - a * Math.sin(phi);
-    // Our sky: north up, east left, Orion (RA 84.053) behind the mass at the start.
-    if (ours)
-        return ourSky(84.053 - Math.atan2(X, Z) / D, -Math.asin(Math.max(-1, Math.min(1, up))) / D);
     if (Z > Math.cos(4 * D))
         return [255, 205, 95];
     return wormSky(-1, Math.atan2(X, Z) / D + 180, Math.asin(Math.max(-1, Math.min(1, up))) / D);
@@ -56,14 +52,6 @@ export function openRide(start, done) {
     const hold = make(() => { going = !going; });
     const gravity = make(() => { law = (law + 1) % THEIR_LAWS.length; });
     const room = make(() => { space = (space + 1) % THEIR_SPACES.length; rethrow(); });
-    let ours = false;
-    const sky = make(() => { ours = !ours; if (ours) {
-        clock = 0;
-        going = false;
-        yaw = pitch = 0;
-    }
-    else
-        going = true; });
     const label = el("span", ""), throwIt = el("input", "flex:1;min-width:200px");
     throwIt.type = "range";
     throwIt.min = "50";
@@ -84,7 +72,7 @@ export function openRide(start, done) {
             for (let x = 0; x < W; x++, i += 4) {
                 const a = x - W / 2 + 0.5, b = y - H / 2 + 0.5, rho = Math.hypot(a, b), turn = rho / (W / 2), s = Math.sin(turn) / rho;
                 const vx = s * a, vy = s * b, vz = Math.cos(turn), ry = vy * cp - vz * sp, rz = vy * sp + vz * cp;
-                const c = rideSky(vx * cw + rz * sw, ry, rz * cw - vx * sw, bend, dim, far, phi, ours);
+                const c = rideSky(vx * cw + rz * sw, ry, rz * cw - vx * sw, bend, dim, far, phi);
                 d[i] = c[0];
                 d[i + 1] = c[1];
                 d[i + 2] = c[2];
@@ -95,13 +83,12 @@ export function openRide(start, done) {
         hold.textContent = going ? "HOLD" : "GO ON";
         gravity.textContent = `THEIR GRAVITY: ${THEIR_LAWS[law][0]}`;
         room.textContent = `THEIR SPACE: ${dim}D`;
-        sky.textContent = `SKY: ${ours ? "OURS" : "THEIRS"}`;
         label.textContent = `Throw: ${Math.round(speed * 100)}% of circle speed`;
         const off = Math.abs(phi) / D, ring = rideRing(bend, dim, far);
         info.innerHTML = `<b style="font-size:20px">WHAT IF you lived on that planet?</b><br>${part < 1 ? "Riding" : fateLine(o, 1)}<br>` +
-            `Distance to the mass: ${r.toFixed(2)} × your starting orbit<br>${ours ? "Our real stars: Orion" : "Galaxy (gold)"} is ${off.toFixed(0)}° from straight behind the mass<br>` +
+            `Distance to the mass: ${r.toFixed(2)} × your starting orbit<br>Galaxy (gold) is ${off.toFixed(0)}° from straight behind the mass<br>` +
             (bend ? `Ring radius if lined up from here: ${ring.toFixed(1)}°` : "Their mass bends nothing: the sky only turns") +
-            `<br><span style="font-size:11px;opacity:0.75">You always face the mass. Drag to look around. ${ours ? "Star positions: IAU Catalog of Star Names; lines drawn by us; THEIR GRAVITY: NONE shows them unbent. Invented mass;" : "Invented mass, galaxy and distances;"} weak-field bending scaled to your distance, black where it breaks down. Left out: light delay, the planet itself, the way home, and effects of your own speed.</span>`;
+            `<br><span style="font-size:11px;opacity:0.75">You always face the mass. Drag to look around. Invented mass, galaxy and distances; weak-field bending scaled to your distance, black where it breaks down. Left out: light delay, the planet itself, the way home, and effects of your own speed.</span>`;
         frame = requestAnimationFrame(tick);
     };
     canvas.onpointerdown = (e) => { held = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); };
