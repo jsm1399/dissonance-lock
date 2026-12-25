@@ -1,4 +1,7 @@
-# STATUS — Dissonance-Lock v2.04
+# STATUS — Dissonance-Lock v2.05
+
+## v2.05: milestone "The Round Trip" reached
+HOW IT WORKS: seven stages (measured, calculated, invented, left out). Next: stop building and discuss stage by stage with the owner.
 
 ## v2.04
 FLY HOME from the ride: flies back through the wormhole and reports the rules you left set and what followed. Left for the milestone: v2.05 each stage states what is measured, computed and invented.

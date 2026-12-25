@@ -5,6 +5,7 @@ import { THEIR_LAWS, THEIR_SPACES, exoticSuns, otherShare, ringDeg, theirPull, t
 import { drawOrbit, fateLine, orbit } from "./orbit.js";
 import { aim, body, curveLine, drawCurve, hits, lightCurve, seenLine, type Body } from "./skyplanet.js";
 import { homecoming } from "./homecoming.js";
+import { openStages } from "./stages.js";
 import { openRide } from "./ride.js";
 import { fallRadius, fallSky, fallTime, seen, shift } from "./fall.js";
 
@@ -296,6 +297,7 @@ export function openApproach(target = 0, shared: Universe | null = null, ride: R
     const fail = (): void => { history.replaceState(null, "", link); say("LINK IS IN THE ADDRESS BAR"); };
     if (navigator.clipboard) navigator.clipboard.writeText(link).then(() => say("LINK COPIED"), fail); else fail();
   });
+  make("HOW IT WORKS", () => openStages(root, worm ? (nudge ? 3 : 2) : drop ? 1 : 0));
   const farEnd = document.createElement("span"), nearEnd = document.createElement("span");
   const track = document.createElement("div");
   track.style.cssText = "flex:1 0 320px;display:flex;gap:10px;align-items:center";

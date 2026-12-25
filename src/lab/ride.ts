@@ -4,6 +4,7 @@ import { drawOrbit, fateLine, orbit, type Orbit } from "./orbit.js";
 import { REACH } from "./skyplanet.js";
 
 import { encodeRide, type Ride } from "./universe.js";
+import { openStages } from "./stages.js";
 import { ourSky } from "./skystars.js";
 
 const D = Math.PI / 180;
@@ -45,6 +46,7 @@ export function openRide(start: { law: number; space: number; speed: number; sav
   const rethrow = (): void => { o = orbit(THEIR_SPACES[space]!, speed); clock = 0; };
   make(done).textContent = "GET OFF (Esc)";
   if (home) make(() => home({ law, space, speed })).textContent = "FLY HOME";
+  make(() => openStages(root, 4)).textContent = "HOW IT WORKS";
   const hold = make(() => { going = !going; });
   const gravity = make(() => { law = (law + 1) % THEIR_LAWS.length; });
   const room = make(() => { space = (space + 1) % THEIR_SPACES.length; rethrow(); });

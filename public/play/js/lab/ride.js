@@ -3,6 +3,7 @@ import { THEIR_LAWS, THEIR_SPACES, theirPull, wormSky } from "./wormhole.js";
 import { drawOrbit, fateLine, orbit } from "./orbit.js";
 import { REACH } from "./skyplanet.js";
 import { encodeRide } from "./universe.js";
+import { openStages } from "./stages.js";
 import { ourSky } from "./skystars.js";
 const D = Math.PI / 180;
 /** bending seen at angle th from the mass by a viewer `far` from it (1 = the usual viewing distance) */
@@ -56,6 +57,7 @@ export function openRide(start, done, home) {
     make(done).textContent = "GET OFF (Esc)";
     if (home)
         make(() => home({ law, space, speed })).textContent = "FLY HOME";
+    make(() => openStages(root, 4)).textContent = "HOW IT WORKS";
     const hold = make(() => { going = !going; });
     const gravity = make(() => { law = (law + 1) % THEIR_LAWS.length; });
     const room = make(() => { space = (space + 1) % THEIR_SPACES.length; rethrow(); });
