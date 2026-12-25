@@ -1,4 +1,9 @@
-# STATUS — Dissonance-Lock v2.01
+# STATUS — Dissonance-Lock v2.02
+
+## v2.02 our sky on the ride
+- RIDE THE PLANET: SKY: OURS shows 43 real stars (IAU-CSN, J2000) behind their mass; Orion starts behind it. THEIR GRAVITY: NONE is the unbent check. 600 tests.
+- Limits: bright named stars only, no colour or Milky Way, simplified figures (gamma Cas has no IAU name there).
+- Next: a real event's photometry over the brightness curve.
 
 ## v2.01 ride the planet
 - Wormhole view: RIDE THE PLANET shows their sky from the orbiting planet, facing the mass. Change throw speed, THEIR GRAVITY and THEIR SPACE while riding.
