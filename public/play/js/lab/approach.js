@@ -4,6 +4,7 @@ import { CRITICAL, HOLES } from "./horizon.js";
 import { THEIR_LAWS, THEIR_SPACES, exoticSuns, otherShare, ringDeg, theirPull, theirSky, wormRay, wormSky } from "./wormhole.js";
 import { drawOrbit, fateLine, orbit } from "./orbit.js";
 import { aim, body, curveLine, drawCurve, hits, lightCurve, seenLine } from "./skyplanet.js";
+import { homecoming } from "./homecoming.js";
 import { openRide } from "./ride.js";
 import { fallRadius, fallSky, fallTime, seen, shift } from "./fall.js";
 /** local angle (from "straight at the hole") of the shadow's edge */
@@ -329,6 +330,10 @@ export function openApproach(target = 0, shared = null, ride = null) {
         draw();
         if (trip)
             frame = requestAnimationFrame(sail);
+        else if (away && at > 0.99) {
+            arrive(away);
+            away = null;
+        }
     };
     const step = (now) => {
         if (!drop)
@@ -405,7 +410,33 @@ export function openApproach(target = 0, shared = null, ride = null) {
     });
     let riding = null;
     const getOff = () => { riding?.(); riding = null; };
-    const rideButton = make("RIDE THE PLANET", () => { cancelAnimationFrame(frame); trip = null; riding = openRide({ law, space, speed: nudge ? speed : 1.03 }, getOff); });
+    let away = null;
+    const arrive = (left) => {
+        const card = document.createElement("div"), shut = document.createElement("button");
+        card.style.cssText = "position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,90%);z-index:5;background:rgba(4,10,18,0.94);border:1px solid #7fdbca;color:#e8f1ff;padding:20px 24px;line-height:1.6";
+        card.innerHTML = `<b style="font-size:22px">YOU ARE HOME</b>` + homecoming(left.law, left.space, left.speed).map((l) => `<p>${l}</p>`).join("");
+        shut.style.cssText = "background:#0b1622;color:#7fdbca;border:1px solid #7fdbca;padding:8px 14px;cursor:pointer;font:inherit";
+        shut.textContent = "CLOSE";
+        shut.onclick = () => card.remove();
+        card.append(shut);
+        root.append(card);
+    };
+    const flyHome = (left) => {
+        getOff();
+        cancelAnimationFrame(frame);
+        ({ law, space } = left);
+        away = left;
+        nudge = 0;
+        launch();
+        at = 0.2;
+        back = false;
+        yaw = 0;
+        pitch = 0;
+        built = -1;
+        trip = { from: at, began: performance.now() };
+        frame = requestAnimationFrame(sail);
+    };
+    const rideButton = make("RIDE THE PLANET", () => { cancelAnimationFrame(frame); trip = null; riding = openRide({ law, space, speed: nudge ? speed : 1.03 }, getOff, flyHome); });
     const lightButton = make("TRUE LIGHT: ON", () => { light = !light; });
     const shareButton = make("COPY THIS UNIVERSE", () => {
         const code = encodeUniverse({ law, space, speed: nudge ? Math.round(speed * 100) : 0, part: nudge ? Number(scrub.value) : 0, at: Math.round(at * 1000), yaw: Math.round(yaw * 1000), pitch: Math.round(pitch * 1000), back });
@@ -479,6 +510,6 @@ export function openApproach(target = 0, shared = null, ride = null) {
     }
     if (ride) {
         cancelAnimationFrame(frame);
-        riding = openRide({ law: ride.law, space: ride.space, speed: ride.speed / 100, saved: ride }, getOff);
+        riding = openRide({ law: ride.law, space: ride.space, speed: ride.speed / 100, saved: ride }, getOff, flyHome);
     }
 }

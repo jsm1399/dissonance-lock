@@ -1,4 +1,7 @@
-# STATUS — Dissonance-Lock v2.03
+# STATUS — Dissonance-Lock v2.04
+
+## v2.04
+FLY HOME from the ride: flies back through the wormhole and reports the rules you left set and what followed. Left for the milestone: v2.05 each stage states what is measured, computed and invented.
 
 ## Milestone: v2.05 "The Round Trip" (stop and review stage by stage)
 Stages: fly in; black hole (judged by EHT); wormhole and their rules; planet and light curve; ride and our stars; come home; share.

@@ -34,7 +34,7 @@ export function rideRing(bend, dim, far) {
     return lo / D;
 }
 const W = 320, H = 180, TURN = 16000;
-export function openRide(start, done) {
+export function openRide(start, done, home) {
     let { law, space, speed } = start, yaw = 0, pitch = 0, clock = 0, last = performance.now(), going = true, frame = 0, held = null;
     let o = orbit(THEIR_SPACES[space], speed);
     const el = (tag, css) => { const e = document.createElement(tag); e.style.cssText = css; return e; };
@@ -54,6 +54,8 @@ export function openRide(start, done) {
     };
     const rethrow = () => { o = orbit(THEIR_SPACES[space], speed); clock = 0; };
     make(done).textContent = "GET OFF (Esc)";
+    if (home)
+        make(() => home({ law, space, speed })).textContent = "FLY HOME";
     const hold = make(() => { going = !going; });
     const gravity = make(() => { law = (law + 1) % THEIR_LAWS.length; });
     const room = make(() => { space = (space + 1) % THEIR_SPACES.length; rethrow(); });
@@ -121,7 +123,7 @@ export function openRide(start, done) {
         info.innerHTML = `<b style="font-size:20px">WHAT IF you lived on that planet?</b><br>${part < 1 ? "Riding" : fateLine(o, 1)}<br>` +
             `Distance to the mass: ${r.toFixed(2)} × your starting orbit<br>${ours ? "Our real stars: Orion" : "Galaxy (gold)"} is ${off.toFixed(0)}° from straight behind the mass<br>` +
             (bend ? `Ring radius if lined up from here: ${ring.toFixed(1)}°` : "Their mass bends nothing: the sky only turns") +
-            `<br><span style="font-size:11px;opacity:0.75">You always face the mass. Drag to look around. ${ours ? "Star positions: IAU Catalog of Star Names; lines drawn by us; THEIR GRAVITY: NONE shows them unbent. Invented mass;" : "Invented mass, galaxy and distances;"} weak-field bending scaled to your distance, black where it breaks down. Left out: light delay, the planet itself, the way home, and effects of your own speed.</span>`;
+            `<br><span style="font-size:11px;opacity:0.75">You always face the mass. Drag to look around. ${ours ? "Star positions: IAU Catalog of Star Names; lines drawn by us; THEIR GRAVITY: NONE shows them unbent. Invented mass;" : "Invented mass, galaxy and distances;"} weak-field bending scaled to your distance, black where it breaks down. Left out: light delay, the planet itself, and effects of your own speed.</span>`;
         frame = requestAnimationFrame(tick);
     };
     canvas.onpointerdown = (e) => { held = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); };
