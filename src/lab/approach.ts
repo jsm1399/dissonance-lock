@@ -8,6 +8,7 @@ import { homecoming } from "./homecoming.js";
 import { openStages } from "./stages.js";
 import { openRide } from "./ride.js";
 import { openRealStar, type StarPanel } from "./realstar.js";
+import { openRace } from "./race.js";
 import { fallRadius, fallSky, fallTime, seen, shift } from "./fall.js";
 
 /** local angle (from "straight at the hole") of the shadow's edge */
@@ -307,6 +308,8 @@ export function openApproach(target = 0, shared: Universe | null = null, ride: R
     cancelAnimationFrame(frame); trip = null; at = 0.2; back = false; yaw = 0; pitch = 0; nudge = 0; launch();
     real = openRealStar(root, law, space, (l, s) => { law = l; space = s; draw(); }, () => { shutReal(); draw(); });
   });
+  let race: (() => void) | null = null;
+  make("GRAVITY RACE", () => { cancelAnimationFrame(frame); trip = null; drop = null; race = openRace(root, () => { race = null; draw(); }); });
   make("HOW IT WORKS", () => openStages(root, worm ? (nudge ? 3 : 2) : drop ? 1 : 0));
   const farEnd = document.createElement("span"), nearEnd = document.createElement("span");
   const track = document.createElement("div");
@@ -324,11 +327,12 @@ export function openApproach(target = 0, shared: Universe | null = null, ride: R
   const key = (e: KeyboardEvent): void => {
     e.stopImmediatePropagation();
     if (riding) { if (e.key === "Escape") getOff(); return; }
+    if (race) { if (e.key === "Escape") race(); return; }
     if (e.key === "Escape") { if (real) { shutReal(); draw(); } else close(); }
     else if (e.key === "w" || e.key === "ArrowUp") { move(-0.02); draw(); }
     else if (e.key === "s" || e.key === "ArrowDown") { move(0.02); draw(); }
   };
-  const close = (): void => { getOff(); shutReal(); cancelAnimationFrame(frame); cancelAnimationFrame(spin); window.removeEventListener("keydown", key, true); root.remove(); openRoot = null; };
+  const close = (): void => { race?.(); getOff(); shutReal(); cancelAnimationFrame(frame); cancelAnimationFrame(spin); window.removeEventListener("keydown", key, true); root.remove(); openRoot = null; };
   window.addEventListener("keydown", key, true);
   chart.hidden = true; root.append(canvas, info, bar, chart); document.body.appendChild(root);
   if (shared) { worm = true; ({ law, space, back } = shared); at = shared.at / 1000; yaw = shared.yaw / 1000; pitch = shared.pitch / 1000; }

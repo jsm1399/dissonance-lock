@@ -1,4 +1,10 @@
-# STATUS — Dissonance-Lock v2.07
+# STATUS — Dissonance-Lock v2.08
+
+## v2.08 — GRAVITY RACE (not yet confirmed live)
+- New button in What If: change how fast gravity travels, watch the ripple and flash of GW170817 arrive, checked against the measured 1.74 ± 0.05 s gap (Abbott et al. 2017, ApJL 848 L13). `src/lab/race.ts`, `tests/race.test.ts`.
+- Limits: emission delay assumed 0 to 10 s; 26 Mpc; no expansion of space or matter delays; drawn sky; not in the COPY link or HOW IT WORKS.
+- Unchecked: real hardware.
+- Next: more rules to change, or a second sharp lens (Stein 2051 B).
 
 ## v2.07: how strongly does gravity bend light
 HOW STRONG? (REAL STAR panel): lenses weighed without bent light; predicted ring against measured ring (src/lab/weigh.ts).
