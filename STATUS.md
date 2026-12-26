@@ -1,4 +1,11 @@
-# STATUS — Dissonance-Lock v2.05
+# STATUS — Dissonance-Lock v2.06
+
+## v2.06: first check against a real star
+REAL STAR (wormhole view): OGLE-2022-BLG-0288, 148 I-band readings (supplied by the owner from the OGLE phot.dat) against the chosen gravity and dimensions.
+- Our rules: fit 8.8 d, closest pass 0.065, 95% star light (OGLE's own: 8.8, 0.065, 0.95). Miss 0.6% against 0.5% wobble.
+- Own refit: HALF and DOUBLE fit as well (strength is degenerate with duration). 4D 1.4%, 5D 2.4%, 2D 3.1%: they break. NONE cannot flare.
+- Limits: point star, straight path, no parallax, peak nights (1-4 Oct) not observed, one event.
+- Next: a second real event or a second kind of measurement that can tell the strength of gravity (the star's position shift, or a lens with a measured mass).
 
 ## v2.05: milestone "The Round Trip" reached
 HOW IT WORKS: seven stages (measured, calculated, invented, left out). Next: stop building and discuss stage by stage with the owner.

@@ -7,6 +7,7 @@ import { aim, body, curveLine, drawCurve, hits, lightCurve, seenLine } from "./s
 import { homecoming } from "./homecoming.js";
 import { openStages } from "./stages.js";
 import { openRide } from "./ride.js";
+import { openRealStar } from "./realstar.js";
 import { fallRadius, fallSky, fallTime, seen, shift } from "./fall.js";
 /** local angle (from "straight at the hole") of the shadow's edge */
 export function shadowEdge(r) {
@@ -188,7 +189,15 @@ export function openApproach(target = 0, shared = null, ride = null) {
     }
     else if (!drop)
         t = Math.min(1, Math.max(0, t + by)); };
+    let real = null;
+    const shutReal = () => { real?.close(); real = null; info.hidden = false; chart.hidden = !nudge; };
     const draw = () => {
+        if (real && !worm)
+            shutReal();
+        real?.set(law, space);
+        starButton.hidden = !worm;
+        info.hidden = !!real;
+        chart.hidden = !!real || !nudge;
         fallButton.hidden = otherButton.hidden = worm;
         lightButton.hidden = worm;
         flyButton.hidden = !worm;
@@ -424,6 +433,7 @@ export function openApproach(target = 0, shared = null, ride = null) {
     };
     const flyHome = (left) => {
         getOff();
+        shutReal();
         cancelAnimationFrame(frame);
         ({ law, space } = left);
         away = left;
@@ -447,6 +457,21 @@ export function openApproach(target = 0, shared = null, ride = null) {
             navigator.clipboard.writeText(link).then(() => say("LINK COPIED"), fail);
         else
             fail();
+    });
+    const starButton = make("REAL STAR", () => {
+        if (real) {
+            shutReal();
+            return;
+        }
+        cancelAnimationFrame(frame);
+        trip = null;
+        at = 0.2;
+        back = false;
+        yaw = 0;
+        pitch = 0;
+        nudge = 0;
+        launch();
+        real = openRealStar(root, law, space, (l, s) => { law = l; space = s; draw(); }, () => { shutReal(); draw(); });
     });
     make("HOW IT WORKS", () => openStages(root, worm ? (nudge ? 3 : 2) : drop ? 1 : 0));
     const farEnd = document.createElement("span"), nearEnd = document.createElement("span");
@@ -478,8 +503,14 @@ export function openApproach(target = 0, shared = null, ride = null) {
                 getOff();
             return;
         }
-        if (e.key === "Escape")
-            close();
+        if (e.key === "Escape") {
+            if (real) {
+                shutReal();
+                draw();
+            }
+            else
+                close();
+        }
         else if (e.key === "w" || e.key === "ArrowUp") {
             move(-0.02);
             draw();
@@ -489,7 +520,7 @@ export function openApproach(target = 0, shared = null, ride = null) {
             draw();
         }
     };
-    const close = () => { getOff(); cancelAnimationFrame(frame); cancelAnimationFrame(spin); window.removeEventListener("keydown", key, true); root.remove(); openRoot = null; };
+    const close = () => { getOff(); shutReal(); cancelAnimationFrame(frame); cancelAnimationFrame(spin); window.removeEventListener("keydown", key, true); root.remove(); openRoot = null; };
     window.addEventListener("keydown", key, true);
     chart.hidden = true;
     root.append(canvas, info, bar, chart);
