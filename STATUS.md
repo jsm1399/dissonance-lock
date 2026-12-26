@@ -1,4 +1,11 @@
-# STATUS — Dissonance-Lock v2.06
+# STATUS — Dissonance-Lock v2.07
+
+## v2.07: how strongly does gravity bend light
+HOW STRONG? (REAL STAR panel): lenses weighed without bent light; predicted ring against measured ring (src/lab/weigh.ts).
+- LAWD 37 (McGill 2023; mass 0.57 from atmosphere + white dwarf theory, Gaia distance; ring 31.4 +/- 2.2 mas): ours 31.6 passes, HALF 4 sigma off, DOUBLE 6 sigma off.
+- Kojima 2017 (Dong 2019 ring 1.883; Fukui 2019 lens-flux-only mass 0.59, 507 pc; source 800 pc): agrees (1.86) but distances too loose to reject HALF or DOUBLE.
+- Limits: masses assume our matter and orbit physics (tests light against matter, not both changed together); dimensions not judged; 2 sigma pass line is our choice; errors propagated linearly; LAWD ring comes from one model of one noisy shift.
+- Next: a second sharp lens (Stein 2051 B) with an independent mass, or a second rule to change.
 
 ## v2.06: first check against a real star
 REAL STAR (wormhole view): OGLE-2022-BLG-0288, 148 I-band readings (supplied by the owner from the OGLE phot.dat) against the chosen gravity and dimensions.

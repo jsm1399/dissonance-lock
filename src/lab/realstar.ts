@@ -1,6 +1,7 @@
 // OGLE-2022-BLG-0288: I-band readings from the OGLE Early Warning System file phot.dat
 // (HJD - 2450000, magnitude), supplied by the owner from the OGLE site. Every quoted error is 0.003 mag.
 // Judges a universe's rules against them.
+import { openWeigh } from "./weigh.js";
 import { THEIR_LAWS, THEIR_SPACES } from "./wormhole.js";
 export const RAW = `
 9795.61989 14.662,9795.65711 14.661,9795.70199 14.665,9795.73675 14.665,9795.77479 14.665,9796.64337 14.665,9796.67932 14.668,9796.72518 14.663,9796.76035 14.655,9797.60021 14.650,
@@ -135,14 +136,21 @@ export function openRealStar(parent: HTMLElement, law: number, space: number, ru
   time.setAttribute("aria-label", "Night of the real star");
   time.oninput = () => { stop(); at = Number(time.value) / 1000; moment(); };
   const stop = (): void => { cancelAnimationFrame(frame); frame = 0; };
-  const top = div("display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"); top.append(gravity, dims, numbers, shut);
+  const top = div("display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"); const weigh = openWeigh(); weigh.el.style.display = "none";
+  let weighing = false;
+  const strong = button(() => {
+    weighing = !weighing; stop();
+    for (const el of [title, chart, rest, when, head, why, low, source, numbers]) el.style.display = weighing ? "none" : el === when || el === low ? "flex" : el === chart || el === rest ? "block" : "";
+    weigh.el.style.display = weighing ? "" : "none"; show();
+  });
+  top.append(gravity, dims, numbers, strong, shut);
   const when = div("display:flex;gap:8px;align-items:center;margin-top:6px"); when.append(play, time);
   const low = div("display:flex;gap:12px;margin-top:8px"); low.append(eye, nums);
   const title = div("margin-bottom:6px");
   title.innerHTML = `<b style="font-size:17px;color:#ffd278">A REAL STAR: OGLE-2022-BLG-0288</b><br>Something heavy passed in front of it in 2022. Gold: ${DATA.length} real readings by the OGLE telescope, Chile (Udalski et al. 2015). Green: what this universe predicts.`;
   const source = div("font-size:11px;opacity:0.7;margin-top:6px");
   source.textContent = "Source: OGLE Early Warning System; Acta Astron. 65, 1. Model: a point-like star moving straight past one mass, weak bending; all rules bend equally at the ring (our choice).";
-  box.append(title, top, chart, rest, when, head, why, low, source); parent.append(box);
+  box.append(title, top, weigh.el, chart, rest, when, head, why, low, source); parent.append(box);
 
   const x = (t: number): number => (t - FROM) / (TO - FROM) * W;
   const moment = (): void => {
@@ -187,6 +195,7 @@ export function openRealStar(parent: HTMLElement, law: number, space: number, ru
     gravity.textContent = `GRAVITY: ${name}`; dims.textContent = `SPACE: ${dim}D`;
     numbers.textContent = own ? "NUMBERS: THEIR OWN BEST" : "NUMBERS: FITTED TO OURS";
     head.textContent = a; why.textContent = b; head.style.color = holds(judge(k, dim - 2, own).miss) ? "#8dffc8" : "#ff7a66";
+    strong.textContent = weighing ? "BACK TO THE FLARE" : "HOW STRONG?"; weigh.draw(law, dim);
     moment();
   };
   show();
