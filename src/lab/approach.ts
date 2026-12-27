@@ -10,7 +10,8 @@ import { openRide } from "./ride.js";
 import { openRealStar, type StarPanel } from "./realstar.js";
 import { openRace } from "./race.js";
 import { openLeak } from "./leak.js";
-import { openYours, openStars, type Rules } from "./yours.js";
+import { PULLS, whole } from "./mercury.js";
+import { openYours, openStars, openSystem, type Rules } from "./yours.js";
 import { fallRadius, fallSky, fallTime, seen, shift } from "./fall.js";
 
 /** local angle (from "straight at the hole") of the shadow's edge */
@@ -318,10 +319,11 @@ export function openApproach(target = 0, shared: Universe | null = null, ride: R
   const yours = (): void => { cancelAnimationFrame(frame); shutReal(); trip = null; drop = null; race = openYours(root, () => { race = null; draw(); }, stepIn); };
   const stepIn = (test: number, u: Rules): void => {
     const back = (): void => { race = null; yours(); };
-    if (test === 0) race = openStars(root, u.law, back);
+    if (test === 0) race = openStars(root, u.law, back, whole(u.pull) ? PULLS[u.pull]![1] + 3 : 3);
     else if (test === 1) race = openRace(root, back, u.speed);
     else if (test === 2) race = openLeak(root, back, u.dims, u.start);
-    else { race = null; if (!worm) wormButton.click(); law = u.law; space = 0; draw(); starFrom = yours; starButton.click(); }
+    else if (test === 4) race = openSystem(root, u.pull, back);
+    else { race = null; if (!worm) wormButton.click(); law = u.law; space = whole(u.pull) ? THEIR_SPACES.indexOf(PULLS[u.pull]![1] + 3) : 0; draw(); starFrom = yours; starButton.click(); }
   };
   make("YOUR UNIVERSE", yours);
   make("HOW IT WORKS", () => openStages(root, worm ? (nudge ? 3 : 2) : drop ? 1 : 0));

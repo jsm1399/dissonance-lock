@@ -1,4 +1,13 @@
-# STATUS — Dissonance-Lock v2.10
+# STATUS — Dissonance-Lock v2.11
+
+## v2.11 — THEIR SOLAR SYSTEM
+- New rule in YOUR UNIVERSE: PULL DIMENSIONS (2, near 3, 4). New world MERCURY'S ORBIT / RIDE MERCURY: ride it or look from above and watch it hold, drift, fall or come apart (src/lab/mercury.ts). Changes made there stay in your universe.
+- Data: Park et al. 2017, AJ 153, 121: total 575.3100 ± 0.0015 "/century, Einstein 42.9799. Formula: Adkins & McDonnell gr-qc/0702015 eq. 29, cross-checked against a step-by-step orbit in tests.
+- Result: under this model the pull is 3D to within about 1 part in 10^11.
+- REAL STAR now judges 2D and 4D too; WEIGHED STARS says it cannot judge them (no length scale).
+- Limits: only the fall-off changes (Einstein and planet parts kept as ours); no refit of the ephemeris, so the real limit is looser; pass line of 2 error bars is our choice; 2D/4D orbit is Sun and Mercury only; rules reset on reload; no share link; not in HOW IT WORKS.
+- GRAVITY STRENGTH means light bending; Mercury does not judge it. Inside Einstein's theory a light-bending change would also move Mercury: a candidate next step.
+- Unchecked: real hardware.
 
 ## v2.10 — YOUR UNIVERSE
 - New button in What If: set gravity strength, ripple speed and leak once (src/lab/yours.ts); weighed stars, gravity race, gravity leak and the real star all judge that one universe; click a world to step into its test.

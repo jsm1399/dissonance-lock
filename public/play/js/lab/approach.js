@@ -10,7 +10,8 @@ import { openRide } from "./ride.js";
 import { openRealStar } from "./realstar.js";
 import { openRace } from "./race.js";
 import { openLeak } from "./leak.js";
-import { openYours, openStars } from "./yours.js";
+import { PULLS, whole } from "./mercury.js";
+import { openYours, openStars, openSystem } from "./yours.js";
 import { fallRadius, fallSky, fallTime, seen, shift } from "./fall.js";
 /** local angle (from "straight at the hole") of the shadow's edge */
 export function shadowEdge(r) {
@@ -486,17 +487,19 @@ export function openApproach(target = 0, shared = null, ride = null) {
     const stepIn = (test, u) => {
         const back = () => { race = null; yours(); };
         if (test === 0)
-            race = openStars(root, u.law, back);
+            race = openStars(root, u.law, back, whole(u.pull) ? PULLS[u.pull][1] + 3 : 3);
         else if (test === 1)
             race = openRace(root, back, u.speed);
         else if (test === 2)
             race = openLeak(root, back, u.dims, u.start);
+        else if (test === 4)
+            race = openSystem(root, u.pull, back);
         else {
             race = null;
             if (!worm)
                 wormButton.click();
             law = u.law;
-            space = 0;
+            space = whole(u.pull) ? THEIR_SPACES.indexOf(PULLS[u.pull][1] + 3) : 0;
             draw();
             starFrom = yours;
             starButton.click();
