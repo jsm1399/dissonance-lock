@@ -5,7 +5,7 @@ import { SPEEDS, passes as racePasses, verdict } from "./race.js";
 import { DIMS, STARTS, SHARP, judge as leakJudge } from "./leak.js";
 import { judge as starJudge, holds } from "./realstar.js";
 import { PULLS, OUR_PULL, whole, verdict as pullVerdict, openMercury } from "./mercury.js";
-import { HELD, AMOUNTS, verdict as spinVerdict, openGalaxy } from "./galaxy.js";
+import { HELD, AMOUNTS, both as spinVerdict, openGalaxy } from "./galaxy.js";
 
 /** indexes into THEIR_LAWS, SPEEDS, DIMS, STARTS, PULLS, HELD and AMOUNTS */
 export interface Rules { law: number; speed: number; dims: number; start: number; pull: number; held: number; amount: number }
@@ -27,7 +27,7 @@ export function results(u: Rules): Result[] {
     { name: "GRAVITY LEAK", state: ok === 2 ? "pass" : ok ? "open" : "fail", line: `The ripple should seem ${leaks[0]!.sounds.toFixed(0)} million parsecs away; it sounded 44.${ok === 1 ? " The answer depends on which expansion rate is right." : ""}` },
     { name: "REAL STAR", state: star ? "open" : "fail", line: star ? "Your rule can fit this flare, but so can half and double gravity: it cannot decide." : "Your rule cannot make the flare that was seen." },
     { name: "MERCURY'S ORBIT", state: orbit.state, line: orbit.line },
-    { name: "MILKY WAY'S SPIN", state: spin.state, line: spin.line },
+    { name: "TWO GALAXIES' SPIN", state: spin.state, line: spin.line },
   ];
 }
 

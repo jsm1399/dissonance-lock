@@ -17,6 +17,10 @@ test("a measurably different pull breaks Mercury's orbit and nothing else", () =
 test("in 2D or 4D the weighed stars are not judged and the flare and Mercury break", () => {
   for (const pull of [0, 11]) assert.deepEqual(states({ pull }), ["open", "pass", "pass", "fail", "fail", "open"]);
 });
-test("the galaxy rule breaks only the Milky Way", () => {
+test("the galaxy rule breaks only the galaxies", () => {
   assert.deepEqual(states({ held: 0 }), ["pass", "pass", "pass", "open", "pass", "fail"]);
+});
+test("one changed law does not survive both galaxies; dark matter is only fitted", () => {
+  assert.deepEqual(states({ held: 2 }), ["pass", "pass", "pass", "open", "pass", "fail"]);
+  assert.equal(results({ ...OURS, held: 1 })[5]!.state, "open");
 });

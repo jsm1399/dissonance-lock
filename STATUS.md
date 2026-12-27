@@ -1,4 +1,14 @@
-# STATUS — Dissonance-Lock v2.12
+# STATUS — Dissonance-Lock v2.13
+
+## v2.13 — ANOTHER GALAXY
+- THEIR GALAXY now holds two galaxies: the Milky Way and DDO 154, a small gas-rich one (src/lab/dwarf.ts). Watch it turn or ride a star in it, under the same HELD BY rule. YOUR UNIVERSE's sixth world (TWO GALAXIES' SPIN) asks whether one rule survives both.
+- Data: SPARC (Lelli et al. 2016) DDO154_rotmod.dat, 12 rows, transcribed from two public copies that agree. Stars weigh 0.2 to 0.7 per unit of 3.6 µm light (our range).
+- Result on DDO 154: visible only misses by 54% / 60%: BREAKS. Changed law 25.3% / 10.8%, too fast: BREAKS; it fits only if the stars weigh almost nothing (about 0.06 or less). Cored halo fitted by us 3.4% / 3.2%: fitted, no test.
+- Both galaxies: no setting of the changed law survives both; as published it breaks. Dark matter needs new numbers for each galaxy.
+- How firm: distance 0.85 to 1.10 of published and speeds rescaled 0.94 to 1.14 never bring the changed law under 5% with stars at 0.2. Outside the inner 2 kpc the miss is only about 5 to 8%, so most of it is in the inner points, where small galaxies are hardest to measure. Published fits that also free the star weight do better than ours.
+- Limits: DDO 154 is in SPARC, the collection g† came from, so not fully independent; one small galaxy; 5% line is ours and was set on the Milky Way; error bars are not weighted; distance, tilt and gas uncertainties are not in the verdict; law applied to in-plane pull only; no outside field from neighbours.
+- Unchecked: real hardware, dragging in the ride view.
+- Next: a third, well-measured galaxy outside SPARC, or judge every SPARC galaxy at once (needs the owner to attach Rotmod_LTG.zip from astroweb.case.edu/SPARC).
 
 ## v2.12 — THEIR GALAXY
 - New What If button and new YOUR UNIVERSE rule GALAXIES HELD BY: visible matter only, dark matter added, or pull changed when weak (src/lab/galaxy.ts). Watch their galaxy turn beside ours, or ride a star in it. Sixth world: MILKY WAY'S SPIN.

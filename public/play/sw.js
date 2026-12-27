@@ -1,4 +1,4 @@
-const CACHE = "dissonance-lock-v2.12";
+const CACHE = "dissonance-lock-v2.13";
 const ASSETS = [
   "./",
   "./icon-192.png",
@@ -40,7 +40,7 @@ const ASSETS = [
   "./js/lab/fork.js",
   "./js/lab/skyplanet.js",
   "./js/lab/sun.js",
-  "./js/lab/warp.js", "./js/lab/eclipse.js", "./js/lab/horizon.js", "./js/lab/approach.js", "./js/lab/race.js", "./js/lab/leak.js", "./js/lab/yours.js", "./js/lab/galaxy.js", "./js/lab/universe.js", "./js/lab/wormhole.js", "./js/lab/orbit.js", "./js/lab/ride.js", "./js/lab/stages.js", "./js/lab/homecoming.js", "./js/lab/skystars.js", "./js/lab/realstar.js", "./js/lab/weigh.js", "./js/lab/fall.js",
+  "./js/lab/warp.js", "./js/lab/eclipse.js", "./js/lab/horizon.js", "./js/lab/approach.js", "./js/lab/race.js", "./js/lab/leak.js", "./js/lab/yours.js", "./js/lab/galaxy.js", "./js/lab/dwarf.js", "./js/lab/universe.js", "./js/lab/wormhole.js", "./js/lab/orbit.js", "./js/lab/ride.js", "./js/lab/stages.js", "./js/lab/homecoming.js", "./js/lab/skystars.js", "./js/lab/realstar.js", "./js/lab/weigh.js", "./js/lab/fall.js",
   "./js/lab/lab.js",
   "./js/lab/lines.js",
   "./js/lab/mercury.js",
