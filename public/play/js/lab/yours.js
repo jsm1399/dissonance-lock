@@ -5,7 +5,8 @@ import { SPEEDS, passes as racePasses, verdict } from "./race.js";
 import { DIMS, STARTS, SHARP, judge as leakJudge } from "./leak.js";
 import { judge as starJudge, holds } from "./realstar.js";
 import { PULLS, OUR_PULL, whole, verdict as pullVerdict, openMercury } from "./mercury.js";
-export const OURS = { law: 0, speed: 4, dims: 0, start: 0, pull: OUR_PULL };
+import { HELD, AMOUNTS, verdict as spinVerdict, openGalaxy } from "./galaxy.js";
+export const OURS = { law: 0, speed: 4, dims: 0, start: 0, pull: OUR_PULL, held: 1, amount: 1 };
 const mine = { ...OURS };
 export function results(u) {
     const k = THEIR_LAWS[u.law][1], bad = LENSES.find((l) => !lensPasses(l, k)), d = SPEEDS[u.speed][1];
@@ -14,17 +15,19 @@ export function results(u) {
     // the flare can feel a whole other dimension; a change of a thousandth or less is far below its wobble
     const other = whole(u.pull), space = other ? PULLS[u.pull][1] + 1 : 1;
     const star = holds(starJudge(k, space, true).miss), orbit = pullVerdict(u.pull);
+    const spin = other ? { state: "open", line: `Not judged in ${PULLS[u.pull][0]}D: this test assumes our three-dimensional pull.` } : spinVerdict(u.held, u.amount);
     return [
         { name: "WEIGHED STARS", state: other ? "open" : bad ? "fail" : "pass", line: other ? `Not judged in ${PULLS[u.pull][0]}D: a ring's size then needs a new length we have no number for.` : bad ? `${bad.name}: its ring is ${sigmas(bad, k).toFixed(1)} error bars from yours.` : "Both measured rings are the size your gravity predicts." },
         { name: "GRAVITY RACE", state: racePasses(d) ? "pass" : "fail", line: verdict(d).replace(/^\w+: /, "") },
         { name: "GRAVITY LEAK", state: ok === 2 ? "pass" : ok ? "open" : "fail", line: `The ripple should seem ${leaks[0].sounds.toFixed(0)} million parsecs away; it sounded 44.${ok === 1 ? " The answer depends on which expansion rate is right." : ""}` },
         { name: "REAL STAR", state: star ? "open" : "fail", line: star ? "Your rule can fit this flare, but so can half and double gravity: it cannot decide." : "Your rule cannot make the flare that was seen." },
         { name: "MERCURY'S ORBIT", state: orbit.state, line: orbit.line },
+        { name: "MILKY WAY'S SPIN", state: spin.state, line: spin.line },
     ];
 }
 const COLOUR = { pass: "#8dffc8", fail: "#ff7a66", open: "#ffd278" };
 const WORD = { pass: "SURVIVES", fail: "BREAKS", open: "CANNOT TELL" };
-const AT = [[150, 110], [810, 110], [150, 320], [810, 320], [480, 355]];
+const AT = [[150, 100], [810, 100], [150, 265], [810, 265], [335, 360], [625, 360]];
 export function openYours(parent, gone, enter) {
     const root = document.createElement("div"), c = document.createElement("canvas"), bar = document.createElement("div"), text = document.createElement("div");
     root.style.cssText = "position:absolute;inset:0;z-index:60;background:#02040a;color:#e8f1ff;font:14px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;padding:10px;overflow:auto";
@@ -49,7 +52,9 @@ export function openYours(parent, gone, enter) {
     const law = button("", change("law", THEIR_LAWS.length)), speed = button("", change("speed", SPEEDS.length));
     const dims = button("", change("dims", DIMS.length)), start = button("", change("start", STARTS.length));
     const pulls = button("", change("pull", PULLS.length));
+    const held = button("", change("held", HELD.length)), much = button("", change("amount", AMOUNTS.length));
     button("RIDE MERCURY", () => step(4));
+    button("THEIR GALAXY", () => step(5));
     button("BACK TO OURS", () => { Object.assign(mine, OURS); now = results(mine); label(); });
     button("CLOSE (Esc)", close);
     const label = () => {
@@ -58,8 +63,10 @@ export function openYours(parent, gone, enter) {
         dims.textContent = `LEAK DIMENSIONS: ${DIMS[mine.dims]}`;
         start.textContent = `LEAK STARTS: ${STARTS[mine.start]} Mpc`;
         pulls.textContent = `PULL DIMENSIONS: ${PULLS[mine.pull][0]}`;
+        held.textContent = `GALAXIES HELD BY: ${HELD[mine.held]}`;
+        much.textContent = mine.held === 0 ? "NOTHING ADDED" : `${mine.held === 1 ? "DARK MATTER" : "WEAK-PULL SETTING"}: ${AMOUNTS[mine.amount][0]}`;
         text.innerHTML = now.map((r) => `<div><b style="color:${COLOUR[r.state]}">${r.name}: ${WORD[r.state]}</b> ${r.line}</div>`).join("") +
-            `<div style="font-size:11px;opacity:0.7;margin-top:6px">Click a world to step into its test. PULL DIMENSIONS count space (ours is 3) and change gravity's pull at every distance, as THEIR SPACE does. LEAK DIMENSIONS count spacetime (ours is 4) and only fade ripples. Orbits cannot test overall gravity strength; the strength setting here is how much light bends. Surviving these five does not make a universe real. Sources are inside each test.</div>`;
+            `<div style="font-size:11px;opacity:0.7;margin-top:6px">Click a world to step into its test. PULL DIMENSIONS count space (ours is 3) and change gravity's pull at every distance, as THEIR SPACE does. LEAK DIMENSIONS count spacetime (ours is 4) and only fade ripples. Orbits cannot test overall gravity strength; the strength setting here is how much light bends. GALAXIES HELD BY is its own rule; a weak-pull change does nothing where pull is as strong as at Mercury, and is not judged against starlight here. Surviving these six does not make a universe real. Sources are inside each test.</div>`;
     };
     c.onclick = (e) => {
         const box = c.getBoundingClientRect(), x = (e.clientX - box.left) * 960 / box.width, y = (e.clientY - box.top) * 470 / box.height;
@@ -119,7 +126,7 @@ export function openYours(parent, gone, enter) {
         });
         dot(480, 200, 22, "#4f9dff");
         say("EARTH", 480, 160, "#e8f1ff", 13);
-        say(broken ? `YOUR UNIVERSE BREAKS ON ${broken} OF 5` : "YOUR UNIVERSE SURVIVES", 480, 40, broken ? COLOUR.fail : COLOUR.pass, 24);
+        say(broken ? `YOUR UNIVERSE BREAKS ON ${broken} OF 6` : "YOUR UNIVERSE SURVIVES", 480, 40, broken ? COLOUR.fail : COLOUR.pass, 24);
         frame = requestAnimationFrame(paint);
     };
     root.append(c, bar, text);
@@ -147,4 +154,8 @@ export function openStars(parent, law, gone, dim = 3) {
 /** Mercury's orbit on its own screen; dimensions changed there stay in your universe */
 export function openSystem(parent, pull, gone) {
     return openMercury(parent, pull, gone, (p) => { mine.pull = p; });
+}
+/** the galaxy on its own screen; entered from YOUR UNIVERSE it edits your rule, otherwise only when asked */
+export function openSpin(parent, gone, from) {
+    return openGalaxy(parent, from ? from.held : 0, from ? from.amount : 1, gone, (held, amount) => { mine.held = held; mine.amount = amount; }, !!from);
 }

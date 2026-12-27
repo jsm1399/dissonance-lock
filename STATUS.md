@@ -1,4 +1,12 @@
-# STATUS — Dissonance-Lock v2.11
+# STATUS — Dissonance-Lock v2.12
+
+## v2.12 — THEIR GALAXY
+- New What If button and new YOUR UNIVERSE rule GALAXIES HELD BY: visible matter only, dark matter added, or pull changed when weak (src/lab/galaxy.ts). Watch their galaxy turn beside ours, or ride a star in it. Sixth world: MILKY WAY'S SPIN.
+- Data: Eilers et al. 2019 (38 speeds); visible mass HEAVY (Pouliasis 2017 I) and LIGHT (de Salas 2019 B2); halos from the same two papers; changed law McGaugh et al. 2016.
+- Result: visible only misses by 27% / 35%; dark matter 1.4% / 2.0% but fitted to this curve; changed law 2.4% / 6.6%, so CANNOT TELL.
+- Limits: 5% pass line is our choice and the changed-law verdict hinges on it; g† has about 20% systematic uncertainty, not carried into the verdict; changed law applied to in-plane pull, not solved as a full field theory; points beyond 20.5 kpc shown, not judged; newer Gaia data (arXiv 2303.12838) find a steeper outer fall, not used; stars are tracers in a fixed mass; vertical motion not modelled; no clusters or early universe; not in HOW IT WORKS; no share link.
+- Unchecked: real hardware, dragging in the ride view.
+- Next: a second galaxy with no freedom left (another rotation curve) to separate dark matter from the changed law.
 
 ## v2.11 — THEIR SOLAR SYSTEM
 - New rule in YOUR UNIVERSE: PULL DIMENSIONS (2, near 3, 4). New world MERCURY'S ORBIT / RIDE MERCURY: ride it or look from above and watch it hold, drift, fall or come apart (src/lab/mercury.ts). Changes made there stay in your universe.

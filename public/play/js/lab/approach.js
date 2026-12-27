@@ -11,7 +11,7 @@ import { openRealStar } from "./realstar.js";
 import { openRace } from "./race.js";
 import { openLeak } from "./leak.js";
 import { PULLS, whole } from "./mercury.js";
-import { openYours, openStars, openSystem } from "./yours.js";
+import { openYours, openStars, openSystem, openSpin } from "./yours.js";
 import { fallRadius, fallSky, fallTime, seen, shift } from "./fall.js";
 /** local angle (from "straight at the hole") of the shadow's edge */
 export function shadowEdge(r) {
@@ -494,6 +494,8 @@ export function openApproach(target = 0, shared = null, ride = null) {
             race = openLeak(root, back, u.dims, u.start);
         else if (test === 4)
             race = openSystem(root, u.pull, back);
+        else if (test === 5)
+            race = openSpin(root, back, u);
         else {
             race = null;
             if (!worm)
@@ -506,6 +508,7 @@ export function openApproach(target = 0, shared = null, ride = null) {
         }
     };
     make("YOUR UNIVERSE", yours);
+    make("THEIR GALAXY", () => { cancelAnimationFrame(frame); shutReal(); trip = null; drop = null; race = openSpin(root, () => { race = null; draw(); }); });
     make("HOW IT WORKS", () => openStages(root, worm ? (nudge ? 3 : 2) : drop ? 1 : 0));
     const farEnd = document.createElement("span"), nearEnd = document.createElement("span");
     const track = document.createElement("div");
