@@ -9,6 +9,7 @@ import { openStages } from "./stages.js";
 import { openRide } from "./ride.js";
 import { openRealStar } from "./realstar.js";
 import { openRace } from "./race.js";
+import { openLeak } from "./leak.js";
 import { fallRadius, fallSky, fallTime, seen, shift } from "./fall.js";
 /** local angle (from "straight at the hole") of the shadow's edge */
 export function shadowEdge(r) {
@@ -476,6 +477,7 @@ export function openApproach(target = 0, shared = null, ride = null) {
     });
     let race = null;
     make("GRAVITY RACE", () => { cancelAnimationFrame(frame); trip = null; drop = null; race = openRace(root, () => { race = null; draw(); }); });
+    make("GRAVITY LEAK", () => { cancelAnimationFrame(frame); trip = null; drop = null; race = openLeak(root, () => { race = null; draw(); }); });
     make("HOW IT WORKS", () => openStages(root, worm ? (nudge ? 3 : 2) : drop ? 1 : 0));
     const farEnd = document.createElement("span"), nearEnd = document.createElement("span");
     const track = document.createElement("div");

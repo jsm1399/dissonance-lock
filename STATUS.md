@@ -1,6 +1,12 @@
-# STATUS — Dissonance-Lock v2.08
+# STATUS — Dissonance-Lock v2.09
 
-## v2.08 — GRAVITY RACE (not yet confirmed live)
+## v2.09 — GRAVITY LEAK
+- New button in What If: let gravity leak into extra dimensions, feel GW170817's ripple arrive weaker, judged against the distance of its galaxy (src/lab/leak.ts). Knobs: dimensions, where leaking starts, turn-on, expansion rate.
+- Data: Pardo et al. 2018 (arXiv 1801.08160) model, galaxy speed 3017 +/- 250 km/s; ripple distance 43.8 +2.9/-6.9 Mpc (Abbott et al. 2017, Nature 551, 85).
+- Limits: large extra dimensions only; only strength changes; 2 error bar pass line is ours and looser than the paper's fit; the distance posterior is treated as two half bell curves; not in the COPY link or HOW IT WORKS.
+- Next: more rules to change, or a second sharp lens (Stein 2051 B).
+
+## v2.08 — GRAVITY RACE (live)
 - New button in What If: change how fast gravity travels, watch the ripple and flash of GW170817 arrive, checked against the measured 1.74 ± 0.05 s gap (Abbott et al. 2017, ApJL 848 L13). `src/lab/race.ts`, `tests/race.test.ts`.
 - Limits: emission delay assumed 0 to 10 s; 26 Mpc; no expansion of space or matter delays; drawn sky; not in the COPY link or HOW IT WORKS.
 - Unchecked: real hardware.
