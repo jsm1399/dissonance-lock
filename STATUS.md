@@ -1,4 +1,9 @@
-# STATUS — Dissonance-Lock v2.09
+# STATUS — Dissonance-Lock v2.10
+
+## v2.10 — YOUR UNIVERSE
+- New button in What If: set gravity strength, ripple speed and leak once (src/lab/yours.ts); weighed stars, gravity race, gravity leak and the real star all judge that one universe; click a world to step into its test.
+- Limits: four tests; THEIR SPACE dimensions not included (REAL STAR opens with 3D); changes made inside a test are not carried back; rules reset on reload; no share link.
+- Next: more real measurements against the same universe; a share link.
 
 ## v2.09 — GRAVITY LEAK
 - New button in What If: let gravity leak into extra dimensions, feel GW170817's ripple arrive weaker, judged against the distance of its galaxy (src/lab/leak.ts). Knobs: dimensions, where leaking starts, turn-on, expansion rate.

@@ -29,12 +29,12 @@ export function judge(r: Rule, rate = 0): { galaxy: number; sounds: number; err:
   return { galaxy, sounds, err, sigmas, passes: Math.abs(sigmas) <= 2 };
 }
 
-export function openLeak(parent: HTMLElement, gone: () => void): () => void {
+export function openLeak(parent: HTMLElement, gone: () => void, d0 = 0, s0 = 0): () => void {
   const root = document.createElement("div"), c = document.createElement("canvas"), bar = document.createElement("div"), text = document.createElement("div");
   root.style.cssText = "position:absolute;inset:0;z-index:60;background:#02040a;color:#e8f1ff;font:14px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;padding:10px;overflow:auto";
   c.width = 960; c.height = 420; c.style.cssText = "width:min(960px,100%,130vh);border:1px solid #24405a;flex:none";
   bar.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;justify-content:center"; text.style.cssText = "max-width:960px;line-height:1.45;text-align:center";
-  let dims = 0, start = 0, sharp = 0, rate = 0, began = performance.now(), frame = 0;
+  let dims = d0, start = s0, sharp = 0, rate = 0, began = performance.now(), frame = 0;
   const rule = (): Rule => ({ dims: DIMS[dims]!, start: STARTS[start]!, sharp: SHARP[sharp]! });
   const button = (run: () => void): HTMLButtonElement => {
     const b = document.createElement("button");

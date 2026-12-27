@@ -40,12 +40,12 @@ export function verdict(d: number): string {
     : `FAILS: the flash would have had to wait ${span(n)}. The paper allows 10 seconds.`;
 }
 
-export function openRace(parent: HTMLElement, gone: () => void): () => void {
+export function openRace(parent: HTMLElement, gone: () => void, from = 4): () => void {
   const root = document.createElement("div"), c = document.createElement("canvas"), bar = document.createElement("div"), text = document.createElement("div");
   root.style.cssText = "position:absolute;inset:0;z-index:60;background:#02040a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px;overflow:auto";
   c.width = 960; c.height = 420; c.style.cssText = "width:min(960px,100%,150vh);border:1px solid #24405a";
   bar.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;justify-content:center"; text.style.cssText = "max-width:960px;line-height:1.45;text-align:center";
-  let speed = 4, left = 1, began = performance.now(), frame = 0;
+  let speed = from, left = 1, began = performance.now(), frame = 0;
   const button = (run: () => void): HTMLButtonElement => {
     const b = document.createElement("button");
     b.style.cssText = "font:13px system-ui,sans-serif;padding:7px 12px;background:#0b1a2a;color:#e8f1ff;border:1px solid #7fdbca;cursor:pointer";

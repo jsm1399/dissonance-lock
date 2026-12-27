@@ -112,7 +112,7 @@ export function verdictText(k: number, n: number, own: boolean): [string, string
 const W = 600, H = 150, R = 56, FROM = 9821, TO = 9879;
 export interface StarPanel { set(law: number, space: number): void; close(): void; }
 /** the real readings against the chosen rules, with the split star as it would look up close */
-export function openRealStar(parent: HTMLElement, law: number, space: number, rules: (law: number, space: number) => void, gone: () => void): StarPanel {
+export function openRealStar(parent: HTMLElement, law: number, space: number, rules: (law: number, space: number) => void, gone: () => void, fitted = false): StarPanel {
   const box = document.createElement("div");
   box.style.cssText = "position:absolute;right:16px;top:12px;width:min(600px,calc(100% - 56px));box-sizing:border-box;max-height:calc(100% - 160px);overflow:auto;padding:12px;background:rgba(4,10,18,0.95);border:1px solid #7fdbca;line-height:1.45;font-size:13px";
   const div = (css = ""): HTMLDivElement => { const d = document.createElement("div"); d.style.cssText = css; return d; };
@@ -121,7 +121,7 @@ export function openRealStar(parent: HTMLElement, law: number, space: number, ru
     const b = document.createElement("button"); b.style.cssText = "background:#0b1622;color:#7fdbca;border:1px solid #7fdbca;padding:5px 10px;cursor:pointer;font:inherit;white-space:nowrap";
     b.onclick = () => { act(); b.blur(); }; return b;
   };
-  let own = false, at = (9853.56 - FROM) / (TO - FROM), frame = 0;
+  let own = fitted, at = (9853.56 - FROM) / (TO - FROM), frame = 0;
   const chart = sheet(W, H), rest = sheet(W, R), eye = sheet(150, 150), head = div("font-size:17px;font-weight:bold;margin-top:6px"), why = div(), nums = div("flex:1;font-size:12px;opacity:0.85");
   eye.style.width = "110px"; eye.style.height = "110px";
   const gravity = button(() => rules((law + 1) % THEIR_LAWS.length, space)), dims = button(() => rules(law, (space + 1) % THEIR_SPACES.length));

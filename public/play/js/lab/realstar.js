@@ -127,7 +127,7 @@ export function verdictText(k, n, own) {
 }
 const W = 600, H = 150, R = 56, FROM = 9821, TO = 9879;
 /** the real readings against the chosen rules, with the split star as it would look up close */
-export function openRealStar(parent, law, space, rules, gone) {
+export function openRealStar(parent, law, space, rules, gone, fitted = false) {
     const box = document.createElement("div");
     box.style.cssText = "position:absolute;right:16px;top:12px;width:min(600px,calc(100% - 56px));box-sizing:border-box;max-height:calc(100% - 160px);overflow:auto;padding:12px;background:rgba(4,10,18,0.95);border:1px solid #7fdbca;line-height:1.45;font-size:13px";
     const div = (css = "") => { const d = document.createElement("div"); d.style.cssText = css; return d; };
@@ -138,7 +138,7 @@ export function openRealStar(parent, law, space, rules, gone) {
         b.onclick = () => { act(); b.blur(); };
         return b;
     };
-    let own = false, at = (9853.56 - FROM) / (TO - FROM), frame = 0;
+    let own = fitted, at = (9853.56 - FROM) / (TO - FROM), frame = 0;
     const chart = sheet(W, H), rest = sheet(W, R), eye = sheet(150, 150), head = div("font-size:17px;font-weight:bold;margin-top:6px"), why = div(), nums = div("flex:1;font-size:12px;opacity:0.85");
     eye.style.width = "110px";
     eye.style.height = "110px";

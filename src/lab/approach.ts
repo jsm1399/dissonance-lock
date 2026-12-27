@@ -10,6 +10,7 @@ import { openRide } from "./ride.js";
 import { openRealStar, type StarPanel } from "./realstar.js";
 import { openRace } from "./race.js";
 import { openLeak } from "./leak.js";
+import { openYours, openStars, type Rules } from "./yours.js";
 import { fallRadius, fallSky, fallTime, seen, shift } from "./fall.js";
 
 /** local angle (from "straight at the hole") of the shadow's edge */
@@ -307,11 +308,22 @@ export function openApproach(target = 0, shared: Universe | null = null, ride: R
   const starButton = make("REAL STAR", () => {
     if (real) { shutReal(); return; }
     cancelAnimationFrame(frame); trip = null; at = 0.2; back = false; yaw = 0; pitch = 0; nudge = 0; launch();
-    real = openRealStar(root, law, space, (l, s) => { law = l; space = s; draw(); }, () => { shutReal(); draw(); });
+    const then = starFrom; starFrom = null;
+    real = openRealStar(root, law, space, (l, s) => { law = l; space = s; draw(); }, () => { shutReal(); draw(); then?.(); }, !!then);
   });
-  let race: (() => void) | null = null;
+  let race: (() => void) | null = null, starFrom: (() => void) | null = null;
   make("GRAVITY RACE", () => { cancelAnimationFrame(frame); trip = null; drop = null; race = openRace(root, () => { race = null; draw(); }); });
   make("GRAVITY LEAK", () => { cancelAnimationFrame(frame); trip = null; drop = null; race = openLeak(root, () => { race = null; draw(); }); });
+  // one universe, every test; leaving a test comes back to it
+  const yours = (): void => { cancelAnimationFrame(frame); shutReal(); trip = null; drop = null; race = openYours(root, () => { race = null; draw(); }, stepIn); };
+  const stepIn = (test: number, u: Rules): void => {
+    const back = (): void => { race = null; yours(); };
+    if (test === 0) race = openStars(root, u.law, back);
+    else if (test === 1) race = openRace(root, back, u.speed);
+    else if (test === 2) race = openLeak(root, back, u.dims, u.start);
+    else { race = null; if (!worm) wormButton.click(); law = u.law; space = 0; draw(); starFrom = yours; starButton.click(); }
+  };
+  make("YOUR UNIVERSE", yours);
   make("HOW IT WORKS", () => openStages(root, worm ? (nudge ? 3 : 2) : drop ? 1 : 0));
   const farEnd = document.createElement("span"), nearEnd = document.createElement("span");
   const track = document.createElement("div");
