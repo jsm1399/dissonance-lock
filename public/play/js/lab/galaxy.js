@@ -1,10 +1,11 @@
 // THEIR GALAXY: change what holds a galaxy together, watch it turn, and check it against two real galaxies:
-// the Milky Way (below) and DDO 154, a small galaxy that is mostly gas (dwarf.ts).
+// the Milky Way (below) and DDO 154, a small galaxy that is mostly gas (dwarf.ts). every.ts holds 147 more at once.
 // Measured speeds: Eilers, Hogg, Rix & Ness 2019, ApJ 871, 120 (arXiv 1810.09466), Table 1 and fit eq. 7.
 // Visible mass, two published models (as set out by de Salas et al. 2019, arXiv 1906.06133):
 //   HEAVY = Pouliasis et al. 2017 model I (the one Eilers used); LIGHT = their B2 (Misiriotis 2006 disks and gas).
 // Dark halos (NFW): HEAVY from Eilers sec. 5.3; LIGHT from de Salas table 3 (0.376 GeV/cm³ at the Sun, rs 11 kpc).
 // Changed law: g = gN / (1 − exp(−√(gN/g†))), g† = 1.20e-10 m/s², McGaugh, Lelli & Schombert 2016 (153 other galaxies).
+import { openEvery } from "./every.js";
 import { ROWS, seen as dwarfSeen, clocked, halo as dwarfHalo } from "./dwarf.js";
 /** radius kpc, speed km/s, error below, error above */
 export const DATA = [
@@ -87,13 +88,13 @@ function halo(r, mass) {
     return G * 4 * Math.PI * rho * rs ** 3 * (Math.log(1 + s) - s / (1 + s)) / r;
 }
 /** circular speed from the visible speed² and the dark halo's speed², under a rule */
-function ruled(r, seen, dark, held, amount) {
+export function ruled(r, seen, dark, held, amount) {
     const k = AMOUNTS[amount][1];
     if (held === 1)
         return Math.sqrt(seen + k * dark());
     if (held === 2) {
         const g = seen / r;
-        return Math.sqrt(r * g / (1 - Math.exp(-Math.sqrt(g / (k * A0)))));
+        return g <= 0 ? 0 : Math.sqrt(r * g / (1 - Math.exp(-Math.sqrt(g / (k * A0)))));
     }
     return Math.sqrt(seen);
 }
@@ -118,7 +119,12 @@ export const MILKY = {
     rides: [["nearer in", 6], ["our Sun's place", R_SUN], ["farther out", 11], ["far out", 14], ["very far out", 17], ["the edge", 20]],
     bins: bins(5, 0.5), stars: MILKY_STARS, step: 0.25, rate: 30, digits: 0, zoom: [26, 60], scale: 1,
     from: 5, to: 26, top: 320, speeds: [100, 200, 300], marks: [20, 40, 60, 80],
+    ink: (r) => r < 9 ? "#ffd9a0" : r < 15 ? "#e8f1ff" : "#8fbcff", glow: ["#ffb347", 1], band: [0, 1],
+    weighs: "VISIBLE MASS DRAWN", measuredIn: "the Milky Way", between: "the light and heavy visible mass", keyX: 80,
+    notes: () => "The inner 16 thousand light years are not measured here. Sources: Eilers 2019; Pouliasis 2017; de Salas 2019; McGaugh 2016.",
+    headline: (held, amount) => titled(both(held, amount)),
 };
+const titled = (j) => ({ state: j.state, word: j.word, line: `BOTH GALAXIES, ${j.word}: ${j.line}` });
 export const DWARF = {
     name: "DDO 154", speed: (r, held, amount, mass) => ruled(r, dwarfSeen(r, mass), () => dwarfHalo(r, mass), held, amount),
     measured: clocked, data: ROWS.map((p) => [p[0], p[1], p[2], p[2]]), judgeTo: 6,
@@ -126,6 +132,10 @@ export const DWARF = {
     rides: [["near the centre", 1], ["inner", 2], ["halfway out", 3], ["outer", 4], ["the edge", 5]],
     bins: bins(0.4, 0.15), stars: DWARF_STARS, step: 0.05, rate: 60, digits: 1, zoom: [6.5, 18], scale: 0.25,
     from: 0.25, to: 6.5, top: 70, speeds: [20, 40, 60], marks: [5, 10, 15, 20],
+    ink: (r) => r < 1.2 ? "#ffd9a0" : "#7fc4ff", glow: ["#3f8fd0", 0.5], band: [0, 1], dashed: 2,
+    weighs: "STARS WEIGH", measuredIn: "DDO 154", between: "light and heavy stars", keyX: 560,
+    notes: (held, amount) => `DDO 154 is about 13 million light years away and mostly gas. Distance (4.04 Mpc) and tilt are taken as published. ${held === 2 && amount === 1 ? "A nearer distance also measured, 3.94 Mpc, does not rescue it. " : ""}It comes from SPARC, the collection the changed law's strength was measured from, so it is not a fully independent check. Its dark halo was fitted by us. Sources: Lelli 2016; McGaugh 2016.`,
+    headline: (held, amount) => titled(both(held, amount)),
 };
 /** root-mean-square miss from the measured speeds, percent, and whether it runs fast (+) or slow (−) on average */
 export function miss(held, amount, mass, w = MILKY) {
@@ -133,6 +143,8 @@ export function miss(held, amount, mass, w = MILKY) {
     return { rms: 100 * Math.sqrt(d.reduce((a, v) => a + v * v, 0) / d.length), mean: 100 * d.reduce((a, v) => a + v, 0) / d.length };
 }
 export function verdict(held, amount, w = MILKY) {
+    if (w.judge)
+        return w.judge(held, amount);
     const m = [miss(held, amount, 0, w), miss(held, amount, 1, w)], ok = m.map((x) => x.rms <= ALLOWED);
     const pc = (i) => `${m[i].rms.toFixed(1)}%`;
     const spare = w.masses.length > 2 && held !== 0 && miss(held, amount, 2, w).rms <= ALLOWED ? " It fits only with stars that weigh almost nothing." : "";
@@ -189,7 +201,7 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unit = (a) => { const n = Math.hypot(...a) || 1; return [a[0] / n, a[1] / n, a[2] / n]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const COLOUR = { pass: "#8dffc8", fail: "#ff7a66", open: "#ffd278" };
-export function openGalaxy(parent, held0, amount0, gone, keep, linked) {
+export function openGalaxy(parent, held0, amount0, gone, keep, linked, only) {
     const root = document.createElement("div"), c = document.createElement("canvas"), bar = document.createElement("div"), text = document.createElement("div");
     root.style.cssText = "position:absolute;inset:0;z-index:60;background:#02040a;color:#e8f1ff;font:14px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:6px;padding:8px;overflow:auto";
     c.width = 960;
@@ -197,8 +209,8 @@ export function openGalaxy(parent, held0, amount0, gone, keep, linked) {
     c.style.cssText = "width:min(960px,100%,118vh);border:1px solid #24405a;flex:none;cursor:grab;touch-action:none";
     bar.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;justify-content:center";
     text.style.cssText = "max-width:960px;line-height:1.35;text-align:center";
-    let held = held0, amount = amount0, ride = 1, riding = false, began = performance.now(), frame = 0, yaw = 0, drag = null, zoom = 26;
-    let w = MILKY, v = verdict(held, amount), two = both(held, amount), mine = orbit(w.rides[ride][1], held, amount, 0), bins = w.bins.map((r) => orbit(r, held, amount, 0)), mass = 0;
+    let held = held0, amount = amount0, ride = 1, riding = false, began = performance.now(), frame = 0, yaw = 0, drag = null, child = null;
+    let w = only ?? MILKY, zoom = w.zoom[0], v = verdict(held, amount, w), two = w.headline(held, amount), mine = orbit(w.rides[ride][1], held, amount, 0, w), bins = w.bins.map((r) => orbit(r, held, amount, 0, w)), mass = 0;
     const button = (label, act) => {
         const b = document.createElement("button");
         b.textContent = label;
@@ -209,7 +221,7 @@ export function openGalaxy(parent, held0, amount0, gone, keep, linked) {
     };
     const redo = () => {
         v = verdict(held, amount, w);
-        two = both(held, amount);
+        two = w.headline(held, amount);
         mine = orbit(w.rides[ride][1], held, amount, mass, w);
         bins = w.bins.map((r) => orbit(r, held, amount, mass, w));
         began = performance.now();
@@ -217,36 +229,48 @@ export function openGalaxy(parent, held0, amount0, gone, keep, linked) {
             keep(held, amount);
         label();
     };
-    const where = button("", () => { w = w === MILKY ? DWARF : MILKY; mass = 0; ride = 1; yaw = 0; zoom = w.zoom[0]; redo(); });
+    const where = button("", () => { if (only) {
+        close();
+        return;
+    } w = w === MILKY ? DWARF : MILKY; mass = 0; ride = 1; yaw = 0; zoom = w.zoom[0]; redo(); });
     const holds = button("", () => { held = (held + 1) % HELD.length; amount = 1; redo(); });
     const much = button("", () => { amount = (amount + 1) % AMOUNTS.length; redo(); });
     const seen = button("", () => { mass = (mass + 1) % w.masses.length; redo(); });
     const view = button("", () => { riding = !riding; yaw = 0; label(); });
     const which = button("", () => { ride = (ride + 1) % w.rides.length; redo(); });
+    if (!only)
+        button("EVERY GALAXY AT ONCE", () => {
+            child = openEvery(parent, held, amount, (h, a) => { child = null; if (h !== held || a !== amount) {
+                held = h;
+                amount = a;
+                redo();
+            } }, (h, a) => { linked = true; keep(h, a); }, linked);
+        });
     button("START AGAIN", () => { began = performance.now(); });
     if (!linked) {
         const put = button("PUT THIS IN YOUR UNIVERSE", () => { keep(held, amount); linked = true; label(); put.remove(); });
     }
     const close = () => { cancelAnimationFrame(frame); root.remove(); gone(); };
+    /** Esc closes whatever is on top */
+    const escape = () => { if (child)
+        child();
+    else
+        close(); };
     button("CLOSE (Esc)", close);
     const label = () => {
-        where.textContent = w === MILKY ? "GO TO THE SMALL GAS GALAXY" : "GO BACK TO THE MILKY WAY";
+        where.textContent = only ? "BACK TO EVERY GALAXY" : w === MILKY ? "GO TO THE SMALL GAS GALAXY" : "GO BACK TO THE MILKY WAY";
         holds.textContent = `HELD BY: ${HELD[held]}`;
         much.textContent = held === 0 ? "NOTHING ADDED" : `${held === 1 ? "DARK MATTER" : "WEAK-PULL SETTING"}: ${AMOUNTS[amount][0]}`;
         much.disabled = held === 0;
         much.style.opacity = held === 0 ? "0.4" : "1";
-        seen.textContent = `${w === MILKY ? "VISIBLE MASS DRAWN" : "STARS WEIGH"}: ${w.masses[mass]}`;
+        seen.textContent = `${w.weighs}: ${w.masses[mass]}`;
         view.textContent = riding ? "LOOK FROM ABOVE" : "RIDE A STAR";
         which.textContent = `STAR: ${w.rides[ride][0].toUpperCase()}`;
         const r0 = w.rides[ride][1], kly = (r) => (r * KLY).toFixed(w.digits);
         const fate = mine.far < r0 * 1.15 && mine.near > r0 * 0.85 ? `stays between ${kly(mine.near)} and ${kly(mine.far)}` : mine.far > r0 * 5 ? `is flung out as far as ${kly(mine.far)}` : `swings between ${kly(mine.near)} and ${kly(mine.far)}`;
-        const nearer = w === DWARF && held === 2 && amount === 1 ? "A nearer distance also measured, 3.94 Mpc, does not rescue it. " : "";
-        const notes = w === MILKY
-            ? `The inner 16 thousand light years are not measured here. Sources: Eilers 2019; Pouliasis 2017; de Salas 2019; McGaugh 2016.`
-            : `DDO 154 is about 13 million light years away and mostly gas. Distance (4.04 Mpc) and tilt are taken as published. ${nearer}It comes from SPARC, the collection the changed law's strength was measured from, so it is not a fully independent check. Its dark halo was fitted by us. Sources: Lelli 2016; McGaugh 2016.`;
-        text.innerHTML = `<b style="font-size:16px;color:${COLOUR[v.state]}">${w.name}: ${v.word}. ${v.line}</b><br><b style="color:${COLOUR[two.state]}">BOTH GALAXIES, ${two.word}: ${two.line}</b><br>Your star starts ${kly(r0)} thousand light years out at the speed measured there, and ${fate} thousand light years.` +
+        text.innerHTML = `<b style="font-size:16px;color:${COLOUR[v.state]}">${w.name}: ${v.word}. ${v.line}</b><br><b style="color:${COLOUR[two.state]}">${two.line}</b><br>Your star starts ${kly(r0)} thousand light years out at the speed measured there, and ${fate} thousand light years.` +
             `<div style="font-size:11px;opacity:0.7;margin-top:3px">${linked ? "This is your universe's galaxy rule. " : "Your universe is unchanged until you put this in it. "}It is separate from PULL and LEAK DIMENSIONS. ${held === 2 ? "A changed law that fits galaxies still has to explain galaxy clusters and the early universe; neither is judged here. " : ""}` +
-            `Stars are tracers: the mass that pulls them is held still, so no arms or bar push back. ${notes}</div>`;
+            `Stars are tracers: the mass that pulls them is held still, so no arms or bar push back. ${w.notes(held, amount)}</div>`;
     };
     c.onpointerdown = (e) => { drag = e.clientX; c.setPointerCapture?.(e.pointerId); };
     c.onpointerup = () => { drag = null; };
@@ -255,6 +279,10 @@ export function openGalaxy(parent, held0, amount0, gone, keep, linked) {
     const paint = (now) => {
         if (!root.isConnected)
             return;
+        if (child) {
+            frame = requestAnimationFrame(paint);
+            return;
+        }
         const g = c.getContext("2d"), myr = (Math.max(0, now - began) / 1000 * w.rate) % SPAN, colour = COLOUR[v.state];
         const disc = (x, y, r, ink) => { g.fillStyle = ink; g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fill(); };
         const say = (s, x, y, ink, size, align = "left") => { g.fillStyle = ink; g.font = `${size}px system-ui,sans-serif`; g.textAlign = align; g.fillText(s, x, y); };
@@ -262,7 +290,7 @@ export function openGalaxy(parent, held0, amount0, gone, keep, linked) {
         g.fillRect(0, 0, 960, 540);
         const r0 = w.rides[ride][1], spot = at(mine, myr), turn = (r) => w.measured(r) / r * myr / MYR, z0 = w.scale;
         const xy = (r, a) => [r * Math.cos(a), r * Math.sin(a)];
-        const ink = (r) => w === DWARF ? (r < 1.2 ? "#ffd9a0" : "#7fc4ff") : r < 9 ? "#ffd9a0" : r < 15 ? "#e8f1ff" : "#8fbcff";
+        const ink = w.ink;
         g.save();
         g.beginPath();
         g.rect(0, 0, 960, 340);
@@ -278,7 +306,7 @@ export function openGalaxy(parent, held0, amount0, gone, keep, linked) {
                 const put = (r, a, size, shade) => { const [x, y] = xy(r, a); disc(cx + x * k, 175 - y * k, size, shade); };
                 for (const [size, alpha] of [[5, 0.12], [3, 0.2], [1.5, 0.4]]) {
                     g.globalAlpha = alpha;
-                    disc(cx, 175, size * z0 * (w === DWARF ? 0.5 : 1) * k, w === DWARF ? "#3f8fd0" : "#ffb347");
+                    disc(cx, 175, size * z0 * w.glow[1] * k, w.glow[0]);
                 }
                 g.globalAlpha = 0.85;
                 for (const [b, a0, j] of w.stars) {
@@ -311,7 +339,7 @@ export function openGalaxy(parent, held0, amount0, gone, keep, linked) {
             if (core)
                 for (const [size, alpha] of [[5, 0.1], [2.5, 0.2], [1, 0.5]]) {
                     g.globalAlpha = alpha;
-                    disc(core[0], core[1], 560 * size * z0 * (w === DWARF ? 0.5 : 1) / core[2], w === DWARF ? "#3f8fd0" : "#ffb347");
+                    disc(core[0], core[1], 560 * size * z0 * w.glow[1] / core[2], w.glow[0]);
                 }
             g.globalAlpha = 1;
             for (const [b, a0, j, h] of w.stars) {
@@ -368,12 +396,12 @@ export function openGalaxy(parent, held0, amount0, gone, keep, linked) {
         for (const k of w.marks)
             say(`${k}`, X(k / KLY), 524, "#8fa6c0", 11, "center");
         say("speed of circling stars, km/s, against distance from the centre in thousand light years", 500, 536, "#8fa6c0", 11, "center");
-        if (w === MILKY) {
+        if (w.judgeTo < w.to && !w.judge && w === MILKY) {
             g.fillStyle = "rgba(143,166,192,0.1)";
             g.fillRect(X(JUDGE_TO), 355, 930 - X(JUDGE_TO), 155);
             say("not judged", X(JUDGE_TO) + 6, 368, "#8fa6c0", 11);
         }
-        const rs = Array.from({ length: 85 }, (_, i) => w.from + i / 84 * (w.to - w.from)), curves = [0, 1].map((m) => rs.map((r) => w.speed(r, held, amount, m)));
+        const rs = Array.from({ length: 85 }, (_, i) => w.from + i / 84 * (w.to - w.from)), curves = w.band.map((m) => rs.map((r) => w.speed(r, held, amount, m)));
         g.fillStyle = colour;
         g.globalAlpha = 0.22;
         g.beginPath();
@@ -383,30 +411,23 @@ export function openGalaxy(parent, held0, amount0, gone, keep, linked) {
         g.closePath();
         g.fill();
         g.globalAlpha = 1;
-        curves.forEach((line, m) => { g.strokeStyle = colour; g.lineWidth = m === mass ? 2.5 : 1; g.beginPath(); rs.forEach((r, i) => g.lineTo(X(r), Y(line[i]))); g.stroke(); });
-        // the what-if case outside the judged range is drawn on its own, dashed
-        if (mass === 2) {
+        curves.forEach((line, m) => { g.strokeStyle = colour; g.lineWidth = w.band[m] === mass ? 2.5 : 1; g.beginPath(); rs.forEach((r, i) => g.lineTo(X(r), Y(line[i]))); g.stroke(); });
+        // a case outside the band is drawn on its own, dashed if it is the what-if one
+        if (!w.band.includes(mass)) {
             g.strokeStyle = colour;
             g.lineWidth = 2.5;
-            g.setLineDash([7, 5]);
+            g.setLineDash(mass === w.dashed ? [7, 5] : []);
             g.beginPath();
             for (const r of rs)
-                g.lineTo(X(r), Y(w.speed(r, held, amount, 2)));
+                g.lineTo(X(r), Y(w.speed(r, held, amount, mass)));
             g.stroke();
             g.setLineDash([]);
         }
         g.strokeStyle = "#e8f1ff";
         g.lineWidth = 1;
-        for (const [r, s, lo, up] of w.data) {
-            g.beginPath();
-            g.moveTo(X(r), Y(s + up));
-            g.lineTo(X(r), Y(s - lo));
-            g.stroke();
-            disc(X(r), Y(s), 2.2, "#e8f1ff");
-        }
-        const kx = w === MILKY ? 80 : 560;
-        say(`white: measured in ${w === MILKY ? "the Milky Way" : "DDO 154"}`, kx, 490, "#e8f1ff", 12);
-        say(`colour: theirs, between ${w === MILKY ? "the light and heavy visible mass" : "light and heavy stars"}${mass === 2 ? "; dashed: almost none" : ""}`, kx, 505, colour, 12);
+        w.data.forEach(([r, s, lo, up], i) => { const ink = w.skips?.(i) ? "#66758c" : "#e8f1ff"; g.strokeStyle = ink; g.beginPath(); g.moveTo(X(r), Y(s + up)); g.lineTo(X(r), Y(s - lo)); g.stroke(); disc(X(r), Y(s), 2.2, ink); });
+        say(`white: measured in ${w.measuredIn}`, w.keyX, 490, "#e8f1ff", 12);
+        say(`colour: theirs, between ${w.between}${mass === w.dashed ? "; dashed: almost none" : ""}`, w.keyX, 505, colour, 12);
         g.strokeStyle = colour;
         g.setLineDash([3, 4]);
         g.beginPath();
@@ -420,5 +441,5 @@ export function openGalaxy(parent, held0, amount0, gone, keep, linked) {
     parent.append(root);
     label();
     frame = requestAnimationFrame(paint);
-    return close;
+    return escape;
 }

@@ -1,4 +1,15 @@
-# STATUS — Dissonance-Lock v2.13
+# STATUS — Dissonance-Lock v2.14
+
+## v2.14 — EVERY GALAXY
+- New: 147 measured galaxies as a field of worlds under one rule, green or red; click one to watch it or ride a star in it (src/lab/every.ts). Reached from What If (EVERY GALAXY) or from THEIR GALAXY.
+- Data: SPARC Rotmod_LTG.zip (Lelli et al. 2016), generated into src/lab/sparc-data.ts. Published cuts: 175 less 12 (quality 3) less 10 (tilt under 30°) = 153; only points measured to better than 10% are judged (2696 points), which leaves 147 galaxies.
+- Scoring, fixed before any result was seen: stars 0.5 disk / 0.7 bulge; survive = root-mean-square speed miss of 10% or less, every rule alike.
+- Results (survive of 147 at 5 / 10 / 20%; median miss): visible only 0 / 0 / 12, 43.5%. Dark matter (cored halo fitted by us, 294 numbers, no test) 113 / 140 / 145, 3.1%. Changed law (1 number) 8 / 54 / 113, 12.1%.
+- Changed law other settings at 10%: half 44, one and a half 32, double 17; light stars (0.2) 23, heavy (0.7) 31.
+- How to read it: distance, tilt and star weight are held fixed, so BREAKS means "as published, with nothing allowed to move". Li et al. 2018 (A&A 615, A3) free all three within errors and fit the changed law to the vast majority. g† was measured from these galaxies, so the check favours it.
+- Limits: 10% line is our choice; error bars not weighted; no outside field; law on in-plane pull only; no clusters or early universe.
+- Unchecked: real hardware, dragging in the ride view.
+- Next: let distance, tilt and star weight move within their published errors (needs the table's error columns), to see how many of the 93 failures are real.
 
 ## v2.13 — ANOTHER GALAXY
 - THEIR GALAXY now holds two galaxies: the Milky Way and DDO 154, a small gas-rich one (src/lab/dwarf.ts). Watch it turn or ride a star in it, under the same HELD BY rule. YOUR UNIVERSE's sixth world (TWO GALAXIES' SPIN) asks whether one rule survives both.

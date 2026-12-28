@@ -5,6 +5,7 @@ import { SPEEDS, passes as racePasses, verdict } from "./race.js";
 import { DIMS, STARTS, SHARP, judge as leakJudge } from "./leak.js";
 import { judge as starJudge, holds } from "./realstar.js";
 import { PULLS, OUR_PULL, whole, verdict as pullVerdict, openMercury } from "./mercury.js";
+import { openEvery } from "./every.js";
 import { HELD, AMOUNTS, both as spinVerdict, openGalaxy } from "./galaxy.js";
 
 /** indexes into THEIR_LAWS, SPEEDS, DIMS, STARTS, PULLS, HELD and AMOUNTS */
@@ -112,6 +113,11 @@ export function openStars(parent: HTMLElement, law: number, gone: () => void, di
 /** Mercury's orbit on its own screen; dimensions changed there stay in your universe */
 export function openSystem(parent: HTMLElement, pull: number, gone: () => void): () => void {
   return openMercury(parent, pull, gone, (p) => { mine.pull = p; });
+}
+
+/** every galaxy at once; your rule changes only when you put one in */
+export function openAll(parent: HTMLElement, gone: () => void): () => void {
+  return openEvery(parent, 0, 1, gone, (held, amount) => { mine.held = held; mine.amount = amount; }, false);
 }
 
 /** the galaxy on its own screen; entered from YOUR UNIVERSE it edits your rule, otherwise only when asked */
