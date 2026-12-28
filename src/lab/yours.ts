@@ -6,6 +6,7 @@ import { DIMS, STARTS, SHARP, judge as leakJudge } from "./leak.js";
 import { judge as starJudge, holds } from "./realstar.js";
 import { PULLS, OUR_PULL, whole, verdict as pullVerdict, openMercury } from "./mercury.js";
 import { openEvery } from "./every.js";
+import { openWhole } from "./whole.js";
 import { HELD, AMOUNTS, both as spinVerdict, openGalaxy } from "./galaxy.js";
 
 /** indexes into THEIR_LAWS, SPEEDS, DIMS, STARTS, PULLS, HELD and AMOUNTS */
@@ -55,7 +56,7 @@ export function openYours(parent: HTMLElement, gone: () => void, enter: (test: n
   const dims = button("", change("dims", DIMS.length)), start = button("", change("start", STARTS.length));
   const pulls = button("", change("pull", PULLS.length));
   const held = button("", change("held", HELD.length)), much = button("", change("amount", AMOUNTS.length));
-  button("RIDE MERCURY", () => step(4)); button("THEIR GALAXY", () => step(5));
+  button("THE WHOLE VERDICT", () => step(6)); button("RIDE MERCURY", () => step(4)); button("THEIR GALAXY", () => step(5));
   button("BACK TO OURS", () => { Object.assign(mine, OURS); now = results(mine); label(); });
   button("CLOSE (Esc)", close);
   const label = (): void => {
@@ -111,6 +112,10 @@ export function openStars(parent: HTMLElement, law: number, gone: () => void, di
 }
 
 /** Mercury's orbit on its own screen; dimensions changed there stay in your universe */
+/** the whole verdict reads and changes the same universe */
+export function openVerdict(parent: HTMLElement, gone: () => void): () => void {
+  return openWhole(parent, mine, gone);
+}
 export function openSystem(parent: HTMLElement, pull: number, gone: () => void): () => void {
   return openMercury(parent, pull, gone, (p) => { mine.pull = p; });
 }

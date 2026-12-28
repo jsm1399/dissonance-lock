@@ -12,7 +12,7 @@ import { openRace } from "./race.js";
 import { openClusters } from "./cluster.js";
 import { openLeak } from "./leak.js";
 import { PULLS, whole } from "./mercury.js";
-import { openYours, openStars, openSystem, openSpin, openAll, type Rules } from "./yours.js";
+import { openYours, openStars, openSystem, openSpin, openAll, openVerdict, type Rules } from "./yours.js";
 import { fallRadius, fallSky, fallTime, seen, shift } from "./fall.js";
 
 /** local angle (from "straight at the hole") of the shadow's edge */
@@ -325,6 +325,7 @@ export function openApproach(target = 0, shared: Universe | null = null, ride: R
     else if (test === 2) race = openLeak(root, back, u.dims, u.start);
     else if (test === 4) race = openSystem(root, u.pull, back);
     else if (test === 5) race = openSpin(root, back, u);
+    else if (test === 6) race = openVerdict(root, back);
     else { race = null; if (!worm) wormButton.click(); law = u.law; space = whole(u.pull) ? THEIR_SPACES.indexOf(PULLS[u.pull]![1] + 3) : 0; draw(); starFrom = yours; starButton.click(); }
   };
   make("YOUR UNIVERSE", yours);

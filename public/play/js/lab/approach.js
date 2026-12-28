@@ -12,7 +12,7 @@ import { openRace } from "./race.js";
 import { openClusters } from "./cluster.js";
 import { openLeak } from "./leak.js";
 import { PULLS, whole } from "./mercury.js";
-import { openYours, openStars, openSystem, openSpin, openAll } from "./yours.js";
+import { openYours, openStars, openSystem, openSpin, openAll, openVerdict } from "./yours.js";
 import { fallRadius, fallSky, fallTime, seen, shift } from "./fall.js";
 /** local angle (from "straight at the hole") of the shadow's edge */
 export function shadowEdge(r) {
@@ -497,6 +497,8 @@ export function openApproach(target = 0, shared = null, ride = null) {
             race = openSystem(root, u.pull, back);
         else if (test === 5)
             race = openSpin(root, back, u);
+        else if (test === 6)
+            race = openVerdict(root, back);
         else {
             race = null;
             if (!worm)

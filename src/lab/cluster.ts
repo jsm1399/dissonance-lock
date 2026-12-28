@@ -16,7 +16,7 @@ export const radius = (i: number): number => Math.cbrt(3 * CLUSTERS[i]![1] * 1e1
 export function pull(i: number, rule: number, x: number, k = 1): number {
   const c = CLUSTERS[i]!, seen = c[3] + STAR, full = G * c[1] * 1e14 * SUN / radius(i) ** 2;
   if (rule === 0) return seen / x ** 2;
-  if (rule === 1) return seen / SHARE / x ** 2;
+  if (rule === 1) return (seen + k * (seen / SHARE - seen)) / x ** 2;
   const g = seen * full / x ** 2;
   return g / (1 - Math.exp(-Math.sqrt(g / (k * DAGGER)))) / full;
 }

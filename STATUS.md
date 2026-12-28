@@ -1,4 +1,11 @@
-# STATUS — Dissonance-Lock v2.17
+# STATUS — Dissonance-Lock v2.18
+
+## v2.18 THE WHOLE VERDICT
+Button on YOUR UNIVERSE: one rule set (held by, amount, pull dimensions) judged against 147 galaxies, 12 clusters and Mercury at once; step into each (`src/lab/whole.ts`).
+Lines: at least half within 10%; galaxies CANNOT TELL if only measurement doubt gets them there (chosen knowing earlier counts). Fitted halos and pull changes of 0.001 or more are NOT JUDGED on galaxies. Amount now scales cluster dark matter too.
+Results: dark matter breaks nothing (galaxies not judged); changed law breaks clusters (galaxies 54 as published, 119 with doubt).
+659 tests pass; browser checked at 1366x768 and 1000x760.
+Next: a test that can judge dark matter on galaxies without fitted halos, or light bending at Mercury's Sun.
 
 ## v2.17 ONE NUMBER FOR BOTH
 Button on GALAXY CLUSTERS: dial g† (x0.25 to x16, quarter-doublings) over 147 galaxies and 12 clusters; click either to step in.

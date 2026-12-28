@@ -17,7 +17,7 @@ export function pull(i, rule, x, k = 1) {
     if (rule === 0)
         return seen / x ** 2;
     if (rule === 1)
-        return seen / SHARE / x ** 2;
+        return (seen + k * (seen / SHARE - seen)) / x ** 2;
     const g = seen * full / x ** 2;
     return g / (1 - Math.exp(-Math.sqrt(g / (k * DAGGER)))) / full;
 }
