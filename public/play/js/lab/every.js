@@ -5,6 +5,7 @@
 //   a galaxy survives if its root-mean-square speed miss is 10% or less. The counts at 5% and 20% are shown too.
 import { SPARC } from "./sparc-data.js";
 import { HELD, AMOUNTS, KLY, ruled, openGalaxy } from "./galaxy.js";
+import { doubted, openBench } from "./doubt.js";
 export const LINE = 10, OTHER_LINES = [5, 20];
 export const STARS = [["AS PUBLISHED (0.5)", 1], ["LIGHT (0.2)", 0.4], ["HEAVY (0.7)", 1.4]];
 const G = 4.30091e-6;
@@ -43,8 +44,12 @@ export function fitted(g, stars) {
     const key = `${g.name}/${stars}`, had = fits.get(key);
     if (had)
         return had;
-    const pts = g.rows.filter(judged).map((p) => ({ r: p[0], v: p[1], s: seen(g, p[0], stars) }));
-    const outer = g.rows[g.rows.length - 1][0], fastest = Math.max(...pts.map((p) => p.v)) ** 2;
+    const best = bestHalo(g.rows.filter(judged).map((p) => ({ r: p[0], v: p[1], s: seen(g, p[0], stars) })), g.rows[g.rows.length - 1][0]);
+    fits.set(key, best);
+    return best;
+}
+export function bestHalo(pts, outer = pts[pts.length - 1].r) {
+    const fastest = Math.max(...pts.map((p) => p.v)) ** 2;
     let best = [0, 1], least = Infinity;
     for (let i = 0; i <= 48; i++) {
         const core = 0.02 * 5000 ** (i / 48), h = pts.map((p) => shape(p.r, core));
@@ -63,7 +68,6 @@ export function fitted(g, stars) {
             best = [lo, core];
         }
     }
-    fits.set(key, best);
     return best;
 }
 export const speed = (g, r, held, amount, stars) => ruled(r, seen(g, r, stars), () => halo(r, fitted(g, stars)), held, amount);
@@ -134,7 +138,7 @@ export function openEvery(parent, held0, amount0, gone, keep, linked) {
     c.style.cssText = "width:min(960px,100%,118vh);border:1px solid #24405a;flex:none;cursor:pointer";
     bar.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;justify-content:center";
     text.style.cssText = "max-width:960px;line-height:1.35;text-align:center";
-    let held = held0, amount = amount0, stars = 0, hover = -1, frame = 0, began = performance.now(), child = null;
+    let held = held0, amount = amount0, stars = 0, hover = -1, doubt = false, frame = 0, began = performance.now(), child = null;
     let sheet = scores(held, amount, stars);
     const button = (label, act) => {
         const b = document.createElement("button");
@@ -144,12 +148,13 @@ export function openEvery(parent, held0, amount0, gone, keep, linked) {
         bar.append(b);
         return b;
     };
-    const redo = () => { sheet = scores(held, amount, stars); began = performance.now(); label(); };
+    const redo = () => { sheet = doubt ? doubted(held, amount, stars) : scores(held, amount, stars); began = performance.now(); label(); };
     const change = () => { if (linked)
         keep(held, amount); redo(); };
     const holds = button("", () => { held = (held + 1) % HELD.length; amount = 1; change(); });
     const much = button("", () => { amount = (amount + 1) % AMOUNTS.length; change(); });
     const weigh = button("", () => { stars = (stars + 1) % STARS.length; redo(); });
+    const room = button("", () => { doubt = !doubt; redo(); });
     const close = () => { cancelAnimationFrame(frame); root.remove(); gone(held, amount); };
     button("CLOSE (Esc)", close);
     const tally = (h) => { const a = h === held ? amount : 1; return `<b style="color:${h === held ? "#ffd278" : "#8fa6c0"}">${HELD[h]}: ${survivors(h, a, stars)} (typical miss ${typical(h, a, stars).toFixed(0)}%)</b>`; };
@@ -158,13 +163,16 @@ export function openEvery(parent, held0, amount0, gone, keep, linked) {
         much.textContent = held === 0 ? "NOTHING ADDED" : `${held === 1 ? "DARK MATTER" : "WEAK-PULL SETTING"}: ${AMOUNTS[amount][0]}`;
         much.disabled = held === 0;
         much.style.opacity = held === 0 ? "0.4" : "1";
+        room.textContent = `ROOM FOR DOUBT: ${doubt ? "ON" : "OFF"}`;
         weigh.textContent = `STARS WEIGH: ${STARS[stars][0]}`;
         const n = survivors(held, amount, stars), [tight, loose] = OTHER_LINES.map((l) => survivors(held, amount, stars, l));
         const cost = held === 0 ? "This rule chooses no numbers." : held === 1 ? `This needed ${2 * GALAXIES.length} chosen numbers, two new ones for every galaxy, each picked to match the curve it is judged on. A fit here is no test.`
             : "This uses 1 number (g†) for every galaxy. It was measured from these very galaxies, so this check favours it and is not independent.";
-        text.innerHTML = `<b style="font-size:16px">${HELD[held]}: ${n} of ${GALAXIES.length} galaxies survive, ${GALAXIES.length - n} break.</b> At a ${OTHER_LINES[0]}% line: ${tight}. At ${OTHER_LINES[1]}%: ${loose}.<br>${cost}<br>Survivors by rule, same stars and line: ${[0, 1, 2].map(tally).join(" · ")}<br>` +
-            `<b>Click a galaxy to watch it turn and ride a star in it.</b><br>Here each galaxy’s distance, tilt and star weight are not tuned. Published fits that let all three move within their errors fit the changed law to the vast majority (Li et al. 2018).` +
-            `<div style="font-size:11px;opacity:0.7;margin-top:3px">SPARC (Lelli 2016), 175 galaxies less 12 with disturbed motion, 10 seen nearly face-on and 6 with no point measured to better than 10%. A galaxy survives if its speeds are within ${LINE}% (root mean square); the line is our choice. Distance, tilt and gas uncertainties are not in the verdicts, the law is applied to the in-plane pull only, and clusters and the early universe are not judged.</div>`;
+        const now = sheet.filter((s) => s.rms <= LINE).length;
+        const freed = doubt ? `<b style="color:#5ad1ff">ROOM FOR DOUBT: ${now} survive, ${now - n} turned blue by moving within published errors.</b> The price: distance, tilt and star weight are free for every galaxy, ${3 * GALAXIES.length} moved numbers, each penalised for straying${held === 1 ? ", and the halos refitted" : ""}.<br>` : "";
+        text.innerHTML = freed + `<b style="font-size:16px">${doubt ? "Without doubt, " : ""}${HELD[held]}: ${n} of ${GALAXIES.length} galaxies survive, ${GALAXIES.length - n} break.</b> At a ${OTHER_LINES[0]}% line: ${tight}. At ${OTHER_LINES[1]}%: ${loose}.<br>${cost}<br>Survivors by rule, same stars and line: ${[0, 1, 2].map(tally).join(" · ")}<br>` +
+            `<b>${doubt ? "" : "Click a galaxy to watch it turn and ride a star in it."}</b><br>${doubt ? "Click a galaxy to move it yourself." : "Turn on ROOM FOR DOUBT to move each galaxy within its published errors."}` +
+            `<div style="font-size:11px;opacity:0.7;margin-top:3px">SPARC (Lelli 2016), 175 galaxies less 12 with disturbed motion, 10 seen nearly face-on and 6 with no point measured to better than 10%. A galaxy survives if its speeds are within ${LINE}% (root mean square); the line is our choice. Gas and g† uncertainties are not in the verdicts, nor are distance and tilt unless ROOM FOR DOUBT is on, the law is applied to the in-plane pull only, and clusters and the early universe are not judged.</div>`;
     };
     const spot = (e) => { const b = c.getBoundingClientRect(); return under((e.clientX - b.left) * 960 / (b.width || 960), (e.clientY - b.top) * 540 / (b.height || 540)); };
     c.onmousemove = (e) => { hover = spot(e); };
@@ -173,7 +181,11 @@ export function openEvery(parent, held0, amount0, gone, keep, linked) {
         const i = spot(e);
         if (i < 0 || child)
             return;
-        child = openGalaxy(parent, held, amount, () => { child = null; }, (h, a) => { held = h; amount = a; linked = true; change(); }, linked, world(GALAXIES[i]));
+        const g = GALAXIES[i], watch = () => { child = openGalaxy(parent, held, amount, () => { child = null; }, (h, a) => { held = h; amount = a; linked = true; change(); }, linked, world(g)); };
+        if (doubt)
+            child = openBench(parent, g, held, amount, stars, watch, () => { child = null; });
+        else
+            watch();
     };
     const paint = (now) => {
         if (!root.isConnected)
@@ -192,7 +204,7 @@ export function openEvery(parent, held0, amount0, gone, keep, linked) {
         say(held === 1 ? `${n} FIT (fitted)` : `${n} SURVIVE`, 790, 28, good, 18, "right");
         say(`${GALAXIES.length - n} BREAK`, 946, 28, "#ff7a66", 18, "right");
         GALAXIES.forEach((gal, i) => {
-            const s = sheet[i], x = (i % COLS + 0.5) * W, y = TOP + (Math.floor(i / COLS) + 0.5) * H, ink = s.rms <= LINE ? good : "#ff7a66";
+            const s = sheet[i], x = (i % COLS + 0.5) * W, y = TOP + (Math.floor(i / COLS) + 0.5) * H, ink = s.rms > LINE ? "#ff7a66" : doubt && scores(held, amount, stars)[i].rms > LINE ? "#5ad1ff" : good;
             // bigger galaxies are drawn bigger
             const r = 11 + 4 * Math.max(0, Math.min(2.4, Math.log(gal.rows[gal.rows.length - 1][0])));
             g.globalAlpha = i === hover ? 0.5 : 0.2;

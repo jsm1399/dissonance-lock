@@ -1,4 +1,10 @@
-# STATUS — Dissonance-Lock v2.14
+# STATUS — Dissonance-Lock v2.15
+
+## v2.15 ROOM FOR DOUBT
+EVERY GALAXY can now move each galaxy inside its published distance and tilt errors and 0.1 dex of star weight (src/lab/doubt.ts); click one to move it yourself.
+Fixed before results: smallest points x (rms/10%)^2 + errors strayed^2, none past 3 errors; 441 moved numbers; line unchanged.
+Survivors at 10%, strict > with doubt (of 147): visible 0 > 23, dark matter 140 > 144, changed law 54 > 119. Median miss 43.5 > 20.0, 3.1 > 2.9, 12.1 > 6.1.
+At 5%: 0 > 4, 113 > 119, 8 > 49. Changed-law survivors needing over 2 errors: 10. Limits: errors treated as independent (Ursa Major galaxies share a distance), gas and g† still fixed.
 
 ## v2.14 — EVERY GALAXY
 - New: 147 measured galaxies as a field of worlds under one rule, green or red; click one to watch it or ride a star in it (src/lab/every.ts). Reached from What If (EVERY GALAXY) or from THEIR GALAXY.
