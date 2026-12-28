@@ -1,4 +1,10 @@
-# STATUS — Dissonance-Lock v2.15
+# STATUS — Dissonance-Lock v2.16
+
+## v2.16 OUTSIDE ITS HOME
+GALAXY CLUSTERS (beside EVERY GALAXY): 12 X-COP clusters (Eckert et al. 2019, Table 2) under three rules; watch gas let go at the measured speed, click to step inside (src/lab/cluster.ts).
+Fixed before results: stars 1.5% of mass, dark matter at cosmic share 0.1463, line 10% on speed at R500.
+Survivors of 12 at 5/10/20%: visible 0/0/0 (typical miss 61%), dark matter 7/11/12 (4%), changed law 0/0/10 (16%).
+Limits: hydrostatic mass assumes gas at rest (paper: about 6% low); one radius per cluster; mass held fixed beyond it; small sample; the dark-matter share is not a blind test (the paper showed the agreement); no error bars in verdicts.
 
 ## v2.15 ROOM FOR DOUBT
 EVERY GALAXY can now move each galaxy inside its published distance and tilt errors and 0.1 dex of star weight (src/lab/doubt.ts); click one to move it yourself.

@@ -9,6 +9,7 @@ import { openStages } from "./stages.js";
 import { openRide } from "./ride.js";
 import { openRealStar } from "./realstar.js";
 import { openRace } from "./race.js";
+import { openClusters } from "./cluster.js";
 import { openLeak } from "./leak.js";
 import { PULLS, whole } from "./mercury.js";
 import { openYours, openStars, openSystem, openSpin, openAll } from "./yours.js";
@@ -510,6 +511,7 @@ export function openApproach(target = 0, shared = null, ride = null) {
     make("YOUR UNIVERSE", yours);
     make("THEIR GALAXY", () => { cancelAnimationFrame(frame); shutReal(); trip = null; drop = null; race = openSpin(root, () => { race = null; draw(); }); });
     make("EVERY GALAXY", () => { cancelAnimationFrame(frame); shutReal(); trip = null; drop = null; race = openAll(root, () => { race = null; draw(); }); });
+    make("GALAXY CLUSTERS", () => { cancelAnimationFrame(frame); shutReal(); trip = null; drop = null; race = openClusters(root, () => { race = null; draw(); }); });
     make("HOW IT WORKS", () => openStages(root, worm ? (nudge ? 3 : 2) : drop ? 1 : 0));
     const farEnd = document.createElement("span"), nearEnd = document.createElement("span");
     const track = document.createElement("div");
