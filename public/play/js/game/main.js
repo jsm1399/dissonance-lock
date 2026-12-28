@@ -1,3 +1,4 @@
+import { openHabitat } from "../lab/habitatview.js";
 import { LEVELS, TUTORIAL } from "./levels.js";
 import { openApproach } from "../lab/approach.js";
 import { decodeUniverse, decodeRide } from "../lab/universe.js";
@@ -201,6 +202,7 @@ function buildMenu() {
     LEVELS.forEach((L, i) => add({ key: String(i + 1), title: L.name, blurb: L.blurb,
         right: save.best[i] === null ? "—" : `${starStr(save.stars[i])} ${fmtTime(save.best[i])}` }, () => startCampaign(i)));
     const today = dailyKey(new Date());
+    add({ key: "N", title: "The Inhabitants", blurb: "a living world · minds that learn its law · change it", right: "enter" }, () => { sfx.unlock(); openHabitat(); });
     add({ key: "I", title: "What If", blurb: "stand before a black hole · change its mass · drag to circle it", right: "step in" }, () => openWhatIf());
     add({ key: "D", title: "Daily Drift", blurb: `endless · same worlds for everyone · ${today}`,
         right: save.daily.key === today && save.daily.depth > 0 ? `depth ${save.daily.depth}` : "—" }, () => startDrift(true));

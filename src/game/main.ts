@@ -1,3 +1,4 @@
+import { openHabitat } from "../lab/habitatview.js";
 import { LEVELS, TUTORIAL } from "./levels.js";
 import { openApproach } from "../lab/approach.js";
 import { decodeUniverse, type Universe, decodeRide, type Ride } from "../lab/universe.js";
@@ -184,6 +185,10 @@ function buildMenu(): MenuItem[] {
     () => startCampaign(i),
   ));
   const today = dailyKey(new Date());
+  add(
+    { key: "N", title: "The Inhabitants", blurb: "a living world · minds that learn its law · change it", right: "enter" },
+    () => { sfx.unlock(); openHabitat(); },
+  );
   add(
     { key: "I", title: "What If", blurb: "stand before a black hole · change its mass · drag to circle it", right: "step in" },
     () => openWhatIf(),

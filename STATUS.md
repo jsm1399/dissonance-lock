@@ -1,4 +1,10 @@
-# STATUS — Dissonance-Lock v2.18
+# STATUS — Dissonance-Lock v2.19
+
+## v2.19 THE INHABITANTS (Arc 1 begins)
+Direction (2026-12-28): an environment to explore and manipulate reality; a living synthetic world comes first, What If is one instrument in it.
+Title key N: three minds learn signal speed only from stamped arrivals, doubt single outliers, revise, remember; you walk, signal and change the law (`src/lab/habitat.ts`, `habitatview.ts`). World is kept in this browser; it pauses while closed.
+Limits: small programs, not conscious; one law; minds do not talk or act on beliefs.
+Next: minds tell each other things and disagree.
 
 ## v2.18 THE WHOLE VERDICT
 Button on YOUR UNIVERSE: one rule set (held by, amount, pull dimensions) judged against 147 galaxies, 12 clusters and Mercury at once; step into each (`src/lab/whole.ts`).
