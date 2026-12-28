@@ -1,4 +1,9 @@
-# STATUS — Dissonance-Lock v2.19
+# STATUS — Dissonance-Lock v2.20
+
+## v2.20 STAND INSIDE
+The Inhabitants is now seen from the ground: signals are walls of light that sweep past you, the chosen mind's predictions stand beside them as dashed walls, and each mind shows when the next signal is due, how early or late the last came and how far outside its sensing error that was.
+Beliefs and surprise are computed from arrivals (tested over repeated law changes). Minds know signal origin and send time (stamped).
+Limits: you still see minds and signals instantly; one law; minds do not talk.
 
 ## v2.19 THE INHABITANTS (Arc 1 begins)
 Direction (2026-12-28): an environment to explore and manipulate reality; a living synthetic world comes first, What If is one instrument in it.

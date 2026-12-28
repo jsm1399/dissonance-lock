@@ -1,7 +1,8 @@
 /** The view from inside: you walk the field, the minds go on whether you watch or not. */
-import { BEACONS, H, SPEEDS, W, createWorld, send, step, type World } from "./habitat.js";
+import { BEACONS, H, SPEEDS, W, createWorld, expected, send, step, type World } from "./habitat.js";
 
 const KEY = "dissonance-lock-habitat";
+const EYE = 30, NEAR = 4;
 let closeOpen: (() => void) | null = null;
 
 function load(): World {
@@ -20,9 +21,10 @@ export function openHabitat(): void {
   document.body.appendChild(canvas);
   const g = canvas.getContext("2d")!;
   let w = load(), sel = 0, last = performance.now(), saved = last, raf = 0, sentAt = -9;
-  const you = { x: W / 2, y: H / 2 };
+  const you = { x: W / 2, y: H - 90, yaw: -Math.PI / 2 };
+  let dragX: number | null = null, hit = -9;
+  let tags: { x: number; y: number; i: number }[] = [];
   const held = new Set<string>();
-  let view = { s: 1, x: 0, y: 0 };
   let buttons: { x: number; y: number; w: number; h: number; run: () => void }[] = [];
   const save = (): void => { try { localStorage.setItem(KEY, JSON.stringify(w)); } catch { /* not kept */ } };
   const law = (d: number): void => {
@@ -53,10 +55,17 @@ export function openHabitat(): void {
   canvas.addEventListener("pointerdown", (e) => {
     const b = buttons.find((q) => e.offsetX >= q.x && e.offsetX <= q.x + q.w && e.offsetY >= q.y && e.offsetY <= q.y + q.h);
     if (b) { b.run(); return; }
-    const x = (e.offsetX - view.x) / view.s, y = (e.offsetY - view.y) / view.s;
-    const i = w.minds.findIndex((m) => Math.hypot(m.x - x, m.y - y) < 30);
-    if (i >= 0) sel = i;
+    const t = tags.find((q) => Math.hypot(q.x - e.offsetX, q.y - e.offsetY) < 40);
+    if (t) sel = t.i;
+    dragX = e.clientX;
+    canvas.setPointerCapture(e.pointerId);
   });
+  canvas.addEventListener("pointermove", (e) => {
+    if (dragX === null) return;
+    you.yaw += (e.clientX - dragX) * 0.005;
+    dragX = e.clientX;
+  });
+  canvas.addEventListener("pointerup", () => { dragX = null; });
   closeOpen = close;
 
   const text = (s: string, x: number, y: number, color = "#c9d4ee", size = 13): void => {
@@ -75,51 +84,116 @@ export function openHabitat(): void {
     const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
     const axis = (a: string, b: string): number => Number(held.has(b)) - Number(held.has(a));
-    you.x = Math.max(10, Math.min(W - 10, you.x + 150 * dt * (axis("a", "d") || axis("arrowleft", "arrowright"))));
-    you.y = Math.max(10, Math.min(H - 10, you.y + 150 * dt * (axis("w", "s") || axis("arrowup", "arrowdown"))));
+    you.yaw += 1.8 * dt * (axis("a", "d") || axis("arrowleft", "arrowright"));
+    const go = 110 * dt * (axis("s", "w") || axis("arrowdown", "arrowup"));
+    const before = { x: you.x, y: you.y };
+    you.x = Math.max(10, Math.min(W - 10, you.x + Math.cos(you.yaw) * go));
+    you.y = Math.max(10, Math.min(H - 10, you.y + Math.sin(you.yaw) * go));
+    const gap = (p: { x: number; y: number; r: number }, at: { x: number; y: number }): number => Math.hypot(at.x - p.x, at.y - p.y) - p.r;
+    const ahead = w.pulses.filter((p) => !p.yours && gap(p, before) > 0);
     step(w, dt);
+    if (ahead.some((p) => gap(p, you) <= 0)) hit = now;
     if (now - saved > 3000) { saved = now; save(); }
 
-    const ratio = devicePixelRatio || 1, cw = innerWidth, ch = innerHeight, side = 340;
+    const ratio = devicePixelRatio || 1, cw = innerWidth, ch = innerHeight, side = 320;
     if (canvas.width !== Math.round(cw * ratio) || canvas.height !== Math.round(ch * ratio)) {
       canvas.width = Math.round(cw * ratio); canvas.height = Math.round(ch * ratio);
       canvas.style.width = `${cw}px`; canvas.style.height = `${ch}px`;
     }
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
-    g.fillStyle = "#080a1a"; g.fillRect(0, 0, cw, ch);
-    const s = Math.min((cw - side - 32) / W, (ch - 96) / H);
-    view = { s, x: 16 + (cw - side - 32 - W * s) / 2, y: 56 + Math.max(0, (ch - 96 - H * s) / 2) };
+    const vw = cw - side, mid = vw / 2, horizon = ch * 0.42, focal = vw * 0.6;
     const m = w.minds[sel]!;
+    const cos = Math.cos(you.yaw), sin = Math.sin(you.yaw);
+    // camera space is [forward, right]
+    const cam = (x: number, y: number): [number, number] =>
+      [(x - you.x) * cos + (y - you.y) * sin, (y - you.y) * cos - (x - you.x) * sin];
+    const at = (c: [number, number], h: number): [number, number] =>
+      [mid + (c[1] / c[0]) * focal, horizon + ((EYE - h) / c[0]) * focal];
+    const line = (a: [number, number], b: [number, number]): void => {
+      g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+    };
+    /** the part of a ground segment in front of the eye */
+    const clip = (a: [number, number], b: [number, number]): [[number, number], [number, number]] | null => {
+      if (a[0] < NEAR && b[0] < NEAR) return null;
+      const cut = (p: [number, number], q: [number, number]): [number, number] =>
+        p[0] >= NEAR ? p : [NEAR, p[1] + (q[1] - p[1]) * ((NEAR - p[0]) / (q[0] - p[0]))];
+      return [cut(a, b), cut(b, a)];
+    };
+    /** a signal front, drawn as a wall of light standing on the ground */
+    const wall = (x: number, y: number, r: number, height: number, color: string, alpha: number, dash: number[] = []): void => {
+      g.fillStyle = color; g.strokeStyle = color; g.lineWidth = 2;
+      let prev = cam(x + r, y);
+      for (let i = 1; i <= 180; i++) {
+        const a = (i / 180) * Math.PI * 2;
+        const next = cam(x + r * Math.cos(a), y + r * Math.sin(a));
+        const seg = clip(prev, next);
+        prev = next;
+        if (!seg) continue;
+        const [p, q] = seg;
+        const p0 = at(p, 0), p1 = at(p, height), q0 = at(q, 0), q1 = at(q, height);
+        g.globalAlpha = alpha * 0.22;
+        g.beginPath(); g.moveTo(...p0); g.lineTo(...p1); g.lineTo(...q1); g.lineTo(...q0); g.fill();
+        g.globalAlpha = alpha; g.setLineDash(dash); line(p1, q1); g.setLineDash([]); line(p0, q0);
+      }
+      g.globalAlpha = 1; g.lineWidth = 1;
+    };
 
     g.save();
-    g.translate(view.x, view.y); g.scale(s, s);
-    g.beginPath(); g.rect(0, 0, W, H); g.clip();
-    g.fillStyle = "#0c1028"; g.fillRect(0, 0, W, H);
-    g.fillStyle = "#26305c";
-    for (let x = 30; x < W; x += 40) for (let y = 20; y < H; y += 40) g.fillRect(x, y, 1.5, 1.5);
+    g.beginPath(); g.rect(0, 0, vw, ch); g.clip();
+    g.fillStyle = "#05060f"; g.fillRect(0, 0, vw, horizon);
+    g.fillStyle = "#0b0f26"; g.fillRect(0, horizon, vw, ch - horizon);
+    g.strokeStyle = "#232c58";
+    for (let x = 0; x <= W; x += 50) { const s = clip(cam(x, 0), cam(x, H)); if (s) line(at(s[0], 0), at(s[1], 0)); }
+    for (let y = 0; y <= H; y += 40) { const s = clip(cam(0, y), cam(W, y)); if (s) line(at(s[0], 0), at(s[1], 0)); }
     for (const p of w.pulses) {
-      g.globalAlpha = Math.max(0.3, 1 - p.r / 1400);
-      ring(p.x, p.y, p.r, p.yours ? "#ffffff" : "#8ea2ff");
-      // where the chosen mind thinks this pulse has got to
-      if (m.belief !== null) ring(p.x, p.y, m.belief * (w.t - p.t0), m.hue, [3, 7]);
+      const fade = Math.max(0.35, 1 - p.r / 1400);
+      wall(p.x, p.y, p.r, 20, p.yours ? "#ffffff" : "#8ea2ff", fade);
+      // the ghost: where the chosen mind believes this signal is
+      if (m.belief !== null) wall(p.x, p.y, m.belief * (w.t - p.t0), 9, m.hue, fade * 0.9, [6, 8]);
     }
-    g.globalAlpha = 1;
-    for (const [x, y] of BEACONS) { g.fillStyle = "#8a9cf0"; g.fillRect(x - 5, y - 5, 10, 10); }
-    w.minds.forEach((o, i) => {
-      const shocked = w.t - o.shock < 1.5;
-      g.fillStyle = o.hue; g.beginPath(); g.arc(o.x, o.y, 11, 0, Math.PI * 2); g.fill();
-      if (i === sel) ring(o.x, o.y, 20, o.hue);
-      if (shocked) ring(o.x, o.y, 20 + ((w.t - o.shock) * 30), "#ff6b81");
-      text(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}${shocked ? " !" : ""}`, o.x - 26, o.y - 26, shocked ? "#ff6b81" : o.hue, 15);
-    });
-    g.fillStyle = "#ffffff"; g.save(); g.translate(you.x, you.y); g.rotate(Math.PI / 4); g.fillRect(-7, -7, 14, 14); g.restore();
-    text("you", you.x - 12, you.y + 26, "#ffffff");
-    g.restore();
+    tags = [];
+    const things = [
+      ...BEACONS.map(([x, y]) => ({ c: cam(x, y), i: -1 })),
+      ...w.minds.map((o, i) => ({ c: cam(o.x, o.y), i })),
+    ].filter((t) => t.c[0] > NEAR * 3).sort((a, b) => b.c[0] - a.c[0]);
+    for (const t of things) {
+      const k = focal / t.c[0];
+      if (t.i < 0) {
+        const [bx, by] = at(t.c, 0), [, top] = at(t.c, 90);
+        g.fillStyle = "#8a9cf0"; g.fillRect(bx - 3 * k, top, 6 * k, by - top);
+        continue;
+      }
+      const o = w.minds[t.i]!, shocked = w.t - o.shock < 1.5;
+      const [x, foot] = at(t.c, 0), [, head] = at(t.c, shocked ? 40 : 32);
+      g.strokeStyle = o.hue; g.fillStyle = o.hue; g.lineWidth = Math.max(1, 3 * k);
+      line([x, foot], [x, head]);
+      g.beginPath(); g.arc(x, head, Math.max(3, 6 * k), 0, Math.PI * 2); g.fill();
+      g.lineWidth = 1;
+      const label = head - 6 * k - 12;
+      g.textAlign = "center";
+      text(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}`, x, label, o.hue, 15);
+      if (shocked) text(`! ${(o.surprise ?? 0).toFixed(0)}\u00d7 off`, x, label - 18, "#ff6b81", 16);
+      g.textAlign = "left";
+      tags.push({ x, y: head, i: t.i });
+    }
+    const flash = 1 - (now - hit) / 350;
+    if (flash > 0) { g.strokeStyle = `rgba(160,180,255,${flash})`; g.lineWidth = 14; g.strokeRect(0, 0, vw, ch); g.lineWidth = 1; }
+    // a small chart of the field: you are white
+    const k = 0.2, ox = 16, oy = ch - H * k - 16;
+    g.fillStyle = "rgba(5,6,15,0.85)"; g.fillRect(ox, oy, W * k, H * k);
+    g.save(); g.beginPath(); g.rect(ox, oy, W * k, H * k); g.clip();
+    for (const p of w.pulses) ring(ox + p.x * k, oy + p.y * k, p.r * k, "#46569c");
+    for (const o of w.minds) { g.fillStyle = o.hue; g.fillRect(ox + o.x * k - 3, oy + o.y * k - 3, 6, 6); }
+    g.strokeStyle = "#ffffff";
+    line([ox + you.x * k, oy + you.y * k], [ox + you.x * k + cos * 14, oy + you.y * k + sin * 14]);
+    g.fillStyle = "#ffffff"; g.fillRect(ox + you.x * k - 3, oy + you.y * k - 3, 6, 6);
+    g.restore(); g.restore();
+    g.fillStyle = "#080a1a"; g.fillRect(vw, 0, side, ch);
 
     buttons = [];
     text("The Inhabitants", 16, 34, "#eef2ff", 22);
-    text("WASD walk   space send a signal   click a mind", 230, 33, "#7f8bb5");
-    const px = cw - side + 8;
+    text("W S walk   A D or drag turn   space shout", 16, 56, "#7f8bb5");
+    const px = cw - side + 16;
     text("The law of this world", px, 74, "#7f8bb5");
     text(`Signals travel ${w.speed}`, px, 100, "#eef2ff", 19);
     button("Q  slower", px, 114, 110, () => law(-1));
@@ -127,8 +201,9 @@ export function openHabitat(): void {
     w.minds.forEach((o, i) => button(o.name, px + i * 78, 170, 70, () => { sel = i; }));
     text(`${m.name} senses ${m.blur < 0.02 ? "sharply" : m.blur < 0.05 ? "fairly well" : "dimly"}`, px, 232, m.hue, 15);
     text(m.belief === null ? "Nothing has reached it yet." : `It believes signals travel ${m.belief.toFixed(0)}.`, px, 256);
-    text(`Learned from ${m.count} arrivals. Dashed rings`, px, 278, "#7f8bb5");
-    text("show where it thinks each signal is.", px, 295, "#7f8bb5");
+    const due = expected(w, m);
+    text(due === null ? "Expecting nothing yet." : due >= w.t ? `Next signal due in ${(due - w.t).toFixed(1)}s` : `Overdue by ${(w.t - due).toFixed(1)}s`, px, 278);
+    text(m.miss === undefined ? "Dashed walls are what it predicts." : `Last one came ${Math.abs(m.miss).toFixed(1)}s ${m.miss < 0 ? "early" : "late"} (${(m.surprise ?? 0).toFixed(1)}\u00d7 its error)`, px, 297, "#7f8bb5", 11);
     text("What it remembers", px, 328, "#7f8bb5");
     [...m.log].reverse().forEach((e, i) => {
       const y = 350 + i * 36;
