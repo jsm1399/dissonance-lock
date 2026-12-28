@@ -1,3 +1,4 @@
+import { openBoth } from "./both.js";
 // OUTSIDE ITS HOME: the three galaxy rules judged on 12 galaxy clusters.
 // Data: Eckert et al. 2019, A&A 621, A40, Table 2 (X-COP): hydrostatic M500 (1e14 suns) ± error, gas fraction ± error.
 export const CLUSTERS = [
@@ -11,25 +12,25 @@ export const RULES = ["VISIBLE MATTER ONLY", "DARK MATTER, COSMIC SHARE", "CHANG
 const G = 6.674e-11, SUN = 1.989e30, CRIT = 9.204e-27, DAGGER = 1.2e-10;
 export const radius = (i) => Math.cbrt(3 * CLUSTERS[i][1] * 1e14 * SUN / (4 * Math.PI * 500 * CRIT));
 /** Pull at x radii, as a share of the measured pull at R500. Mass inside is held fixed beyond R500. */
-export function pull(i, rule, x) {
+export function pull(i, rule, x, k = 1) {
     const c = CLUSTERS[i], seen = c[3] + STAR, full = G * c[1] * 1e14 * SUN / radius(i) ** 2;
     if (rule === 0)
         return seen / x ** 2;
     if (rule === 1)
         return seen / SHARE / x ** 2;
     const g = seen * full / x ** 2;
-    return g / (1 - Math.exp(-Math.sqrt(g / DAGGER))) / full;
+    return g / (1 - Math.exp(-Math.sqrt(g / (k * DAGGER)))) / full;
 }
 /** Percent by which the rule's circling speed differs from the measured one. */
-export const miss = (i, rule) => 100 * Math.abs(Math.sqrt(pull(i, rule, 1)) - 1);
+export const miss = (i, rule, k = 1) => 100 * Math.abs(Math.sqrt(pull(i, rule, 1, k)) - 1);
 export const survivors = (rule, line = 10) => CLUSTERS.filter((_, i) => miss(i, rule) <= line).length;
 export const typical = (rule) => { const m = CLUSTERS.map((_, i) => miss(i, rule)).sort((a, b) => a - b); return (m[5] + m[6]) / 2; };
 export const DT = 0.02, STEPS = 943;
 /** Gas launched sideways at the measured speed, moving under the rule's pull: [x, y] in radii. */
-export function path(i, rule) {
+export function path(i, rule, k = 1) {
     let x = 1, y = 0, vx = 0, vy = 1;
     const out = [[x, y]];
-    const kick = (h) => { const r = Math.hypot(x, y), a = pull(i, rule, r) / r; vx -= a * x * h; vy -= a * y * h; };
+    const kick = (h) => { const r = Math.hypot(x, y), a = pull(i, rule, r, k) / r; vx -= a * x * h; vy -= a * y * h; };
     for (let n = 0; n < STEPS; n++) {
         kick(DT / 2);
         x += vx * DT;
@@ -62,6 +63,8 @@ export function openClusters(parent, gone) {
     button("LET GO AGAIN", () => { began = performance.now(); });
     const back = button("BACK TO ALL 12", () => { inside = -1; began = performance.now(); label(); });
     const close = () => { cancelAnimationFrame(frame); root.remove(); gone(); };
+    let both = null;
+    button("ONE NUMBER FOR BOTH", () => { both = openBoth(parent, () => { both = null; }); });
     button("CLOSE (Esc)", close);
     const label = () => {
         const L = LINES[line];
@@ -137,7 +140,9 @@ export function openClusters(parent, gone) {
     parent.append(root);
     label();
     draw();
-    return () => { if (inside >= 0)
+    return () => { if (both)
+        both();
+    else if (inside >= 0)
         back.click();
     else
         close(); };

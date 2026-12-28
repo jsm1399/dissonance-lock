@@ -74,10 +74,15 @@ function halo(r: number, mass: number): number {
   return G * 4 * Math.PI * rho * rs ** 3 * (Math.log(1 + s) - s / (1 + s)) / r;
 }
 /** circular speed from the visible speed² and the dark halo's speed², under a rule */
+/** Circling speed under the changed law with g† turned by k. */
+export function changed(r: number, seen: number, k: number): number {
+  const g = seen / r;
+  return g <= 0 ? 0 : Math.sqrt(r * g / (1 - Math.exp(-Math.sqrt(g / (k * A0)))));
+}
 export function ruled(r: number, seen: number, dark: () => number, held: number, amount: number): number {
   const k = AMOUNTS[amount]![1];
   if (held === 1) return Math.sqrt(seen + k * dark());
-  if (held === 2) { const g = seen / r; return g <= 0 ? 0 : Math.sqrt(r * g / (1 - Math.exp(-Math.sqrt(g / (k * A0))))); }
+  if (held === 2) return changed(r, seen, k);
   return Math.sqrt(seen);
 }
 /** circular speed in the Milky Way */

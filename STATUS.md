@@ -1,4 +1,11 @@
-# STATUS — Dissonance-Lock v2.16
+# STATUS — Dissonance-Lock v2.17
+
+## v2.17 ONE NUMBER FOR BOTH
+Button on GALAXY CLUSTERS: dial g† (x0.25 to x16, quarter-doublings) over 147 galaxies and 12 clusters; click either to step in.
+Fixed before results: range, 10% lines, "holds both" = half of each. Result: no setting does. Galaxies peak at 60 (x0.71, 54 at x1);
+clusters reach 12 at x2.38, where 11 galaxies survive; x1.41 gives 37 and 7. Caveat: galaxies never reach half at any setting,
+so the half test alone could not pass; the trade-off is the finding. Stars and distances not refitted, no error bars.
+Next: not chosen. 655 tests pass. Checked at 1366x768 only.
 
 ## v2.16 OUTSIDE ITS HOME
 GALAXY CLUSTERS (beside EVERY GALAXY): 12 X-COP clusters (Eckert et al. 2019, Table 2) under three rules; watch gas let go at the measured speed, click to step inside (src/lab/cluster.ts).
