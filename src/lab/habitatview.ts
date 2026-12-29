@@ -1,5 +1,5 @@
 /** The view from inside: you walk the field, the minds go on whether you watch or not. */
-import { DEPTH, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, keep, postsOf, stoneLeft, rewind, send, speaker, step, tell, trustIn, type World } from "./habitat.js";
+import { DEPTH, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, keep, live, postsOf, stoneLeft, rewind, send, speaker, step, tell, trustIn, type World } from "./habitat.js";
 
 const KEY = "dissonance-lock-habitat";
 const EYE = 30, NEAR = 4;
@@ -41,6 +41,7 @@ export function openHabitat(): void {
   const push = (): void => { const n = nearest(false); if (n < 0) return; const p = postsOf(w)[n]!; p.w = p.w ? 0 : DEPTH; };
   const smash = (): void => { const n = nearest(true); if (n < 0) return; postsOf(w)[n]!.gone = true; w.stone = stoneLeft(w) + 1; if (carry === n) carry = null; };
   const past: World[] = [];
+  let away: ReturnType<typeof live> = null;
   const undo = (): void => { carry = null; w = rewind(w, past) ?? w; };
   const hueOf = (who: number): string => who === YOU ? "#ffffff" : w.minds[who]!.hue;
   const close = (): void => {
@@ -97,6 +98,10 @@ export function openHabitat(): void {
   };
 
   function frame(now: number): void {
+    // a hidden tab draws no frames: that time is lived through too
+    const missed = w.stamp ? live(w, (Date.now() - w.stamp) / 1000) : null;
+    if (missed) { away = missed; past.length = 0; }
+    w.stamp = Date.now();
     const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
     const axis = (a: string, b: string): number => Number(held.has(b)) - Number(held.has(a));
@@ -296,6 +301,14 @@ export function openHabitat(): void {
       text(`${Math.floor(e.t)}s`, px, y, "#7f8bb5", 11);
       text(e.text, px, y + 14, "#c9d4ee", 12);
     });
+    if (away) {
+      const min = (s: number): string => s < 90 ? `${s.toFixed(0)} seconds` : s < 5400 ? `${(s / 60).toFixed(0)} minutes` : `${(s / 3600).toFixed(0)} hours`;
+      g.fillStyle = "#080b1e"; g.fillRect(16, 60, 430, 96 + away.lines.length * 20);
+      text(`You were gone ${min(away.gone)}`, 32, 86, "#ffffff", 16);
+      text(away.lived < away.gone ? `The world lived ${min(away.lived)} of it` : "The world went on without you", 32, 106, "#7f8bb5");
+      away.lines.forEach((l, i) => text(l, 32, 130 + i * 20, "#c9d4ee", 12));
+      button("Seen", 32, 116 + away.lines.length * 20, 90, () => { away = null; });
+    }
     button("Esc  leave", px, ch - 46, 110, close);
     button("Begin a new world", px + 120, ch - 46, 180, () => { w = createWorld(1 + (Date.now() % 100000)); past.length = 0; carry = null; save(); });
     if (closeOpen === close) raf = requestAnimationFrame(frame);

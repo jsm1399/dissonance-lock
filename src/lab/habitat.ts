@@ -31,7 +31,7 @@ export interface Mind {
   deep?: number[]; odd?: { post: number; v: number; d: number; took: number };
   said?: number; saidAt?: number; noted?: string; ear?: { t: number; who: number; v: number; age: number };
 }
-export interface World { t: number; speed: number; next: number; seed: number; pulses: Pulse[]; minds: Mind[]; dark?: boolean; curious?: boolean; posts?: Post[]; stone?: number }
+export interface World { stamp?: number; t: number; speed: number; next: number; seed: number; pulses: Pulse[]; minds: Mind[]; dark?: boolean; curious?: boolean; posts?: Post[]; stone?: number }
 /** matter: a post stands where it was last put; `by` marks a stone a mind raised, which sends no beacon */
 export interface Post { x: number; y: number; by?: number; gone?: boolean; w?: number }
 /** how far a signal must travel from where it set out to a point on the ground */
@@ -345,4 +345,33 @@ export function step(w: World, dt: number): void {
   });
   w.pulses.push(...echoes);
   w.pulses = w.pulses.filter((p) => p.r < 1150);
+}
+
+/** the longest stretch of an absence that is actually lived through, and the shortest that counts */
+export const AWAY = 1800, BRIEF = 20;
+export interface Away { gone: number; lived: number; lines: string[] }
+
+/** the world goes on without you: run the absent stretch and note what the minds did in it */
+export function live(w: World, gone: number): Away | null {
+  if (!(gone >= BRIEF)) return null;
+  const lived = Math.min(gone, AWAY), n = Math.ceil(lived / 0.05), from = w.t;
+  const held = w.minds.map((m) => m.belief), ran = w.minds.map((m) => m.tests ?? 0), posts = postsOf(w).length;
+  const turns: string[] = [], say = (v: number): string => v.toFixed(0);
+  for (let i = 0; i < n; i++) {
+    step(w, lived / n);
+    w.minds.forEach((m, k) => {
+      const was = held[k] ?? null, is = m.belief;
+      if (is === null || (was !== null && agree(was, is))) return;
+      held[k] = is;
+      turns.push(`${say(w.t - from)}s in: ${m.name} ${was === null ? "settled on" : `gave up ${say(was)} for`} ${say(is)}`);
+    });
+  }
+  const lines = turns.slice(-5);
+  for (const p of postsOf(w).slice(posts)) if (p.by !== undefined) lines.push(`${w.minds[p.by]!.name} raised a stone`);
+  w.minds.forEach((m, k) => {
+    const did = (m.tests ?? 0) - ran[k]!;
+    const view = m.belief === null ? "has no law yet" : `holds ${say(m.belief)}, ${agree(m.belief, w.speed) ? "which is right" : "which is wrong"}`;
+    lines.push(`${m.name} ${view}${did ? ` (${did} experiment${did > 1 ? "s" : ""})` : ""}`);
+  });
+  return { gone, lived, lines };
 }

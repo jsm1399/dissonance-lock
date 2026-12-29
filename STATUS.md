@@ -1,4 +1,11 @@
-# STATUS — Dissonance-Lock v2.25
+# Dissonance-Lock v2.26
+
+## v2.26: the world goes on while you are away
+- On return to The Inhabitants (or to a hidden tab) after 20 s or more, the absent time is run and a card says what the minds did, who changed its mind, and who is now wrong.
+- Limits: computed when you come back, not while closed; at most 30 minutes are lived; worlds saved before v2.26 start counting from this visit.
+- Frontier moved: worlds you stand in. Not moved: matter, energy, time theory, alternate realities.
+- Next: several realities side by side in the living world.
+
 
 ## v2.25: the unseen direction
 - In The Inhabitants, P pushes a nearby post along a fourth direction (again to bring it back). It looks unmoved to the minds; its signals and echoes come late.
