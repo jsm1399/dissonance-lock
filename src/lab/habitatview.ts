@@ -98,6 +98,7 @@ export function openHabitat(): void {
     you.y = Math.max(10, Math.min(H - 10, you.y + Math.sin(you.yaw) * go));
     const gap = (p: { x: number; y: number; r: number }, at: { x: number; y: number }): number => Math.hypot(at.x - p.x, at.y - p.y) - p.r;
     const ahead = w.pulses.filter((p) => !p.yours && !p.talk && gap(p, before) > 0);
+    w.curious = true;
     step(w, dt);
     keep(past, w);
     if (ahead.some((p) => gap(p, you) <= 0)) hit = now;
@@ -156,6 +157,8 @@ export function openHabitat(): void {
     for (const p of w.pulses) {
       const fade = Math.max(0.35, 1 - p.r / 1400);
       if (p.talk) continue;
+      // a mind's call goes out low in its colour; the echo stands taller
+      if (p.call !== undefined) { wall(p.x, p.y, p.r, p.sent === undefined ? 10 : 28, p.ghost ? "#ff4d6d" : w.minds[p.call]!.hue, fade); continue; }
       wall(p.x, p.y, p.r, 20, p.ghost ? "#ff4d6d" : p.yours ? "#ffffff" : "#8ea2ff", fade);
       // the ghost: where the chosen mind believes this signal is
       if (m.belief !== null && !p.ghost) wall(p.x, p.y, m.belief * (w.t - p.t0), 9, m.hue, fade * 0.9, [6, 8]);
@@ -211,6 +214,7 @@ export function openHabitat(): void {
       g.textAlign = "center";
       text(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}`, x, label, o.hue, 15);
       if (o.ear && w.t - o.ear.t < 2) text(`hears ${speaker(w, o.ear.who)}: ${o.ear.v.toFixed(0)}`, x, label + 16, hueOf(o.ear.who), 12);
+      else if (o.probe) text("listening for its echo", x, label + 16, o.hue, 12);
       else if (o.teller != null) text(o.teller === YOU ? "on your word" : `on ${speaker(w, o.teller)}'s word`, x, label + 16, hueOf(o.teller), 12);
       if (w.t - (o.torn ?? -99) < 2.5) text("effect before cause", x, label - 36, "#ff4d6d", 14);
       if (shocked) text(`! ${(o.surprise ?? 0).toFixed(0)}\u00d7 off`, x, label - 18, "#ff6b81", 16);
@@ -224,7 +228,7 @@ export function openHabitat(): void {
     g.fillStyle = "rgba(5,6,15,0.85)"; g.fillRect(ox, oy, W * k, H * k);
     g.save(); g.beginPath(); g.rect(ox, oy, W * k, H * k); g.clip();
     for (const p of w.pulses) {
-      ring(ox + p.x * k, oy + p.y * k, p.r * k, p.ghost ? "#ff4d6d" : p.talk ? hueOf(p.talk.who) : "#46569c", p.talk ? [2, 5] : []);
+      ring(ox + p.x * k, oy + p.y * k, p.r * k, p.ghost ? "#ff4d6d" : p.talk ? hueOf(p.talk.who) : p.call !== undefined ? w.minds[p.call]!.hue : "#46569c", p.talk ? [2, 5] : []);
     }
     for (const o of w.minds) { g.fillStyle = o.hue; g.fillRect(ox + o.x * k - 3, oy + o.y * k - 3, 6, 6); }
     g.strokeStyle = "#ffffff";
@@ -242,7 +246,7 @@ export function openHabitat(): void {
       const line3 = w.minds.map((o) => `${o.name} ${o.belief!.toFixed(0)}`).join(",  ");
       text(split ? `They disagree:  ${line3}` : wrong ? `They agree, and all are wrong:  ${line3}` : "They agree, and they are right.", 16, 80, split || wrong ? "#ff9aab" : "#8ee6a8", 14);
     }
-    if (w.dark) text(w.minds.every((o) => inDark(w, o)) ? "Beacons off. All three are in the dark: they have only words." : "Beacons off. Their last signals are still arriving.", 16, 100, "#ffc46b", 14);
+    if (w.dark) text("Beacons off: they learn only by calling and timing the echo. Try Q or E.", 16, 100, "#ffc46b", 14);
     if (w.pulses.some((p) => p.ghost)) text("You rewrote the past. Red signals come from the future you erased.", 16, 122, "#ff4d6d", 14);
     const px = cw - side + 16;
     text("The law of this world", px, 30, "#7f8bb5");
@@ -263,7 +267,7 @@ export function openHabitat(): void {
     text(m.belief === null ? "" : m.teller != null ? `On ${m.teller === YOU ? "your" : `${speaker(w, m.teller)}'s`} word, measured ${ageOf}s ago.` : inDark(w, m) ? `Its own measurement, ${ageOf}s old.` : "Its own measurement.", px, 298, m.teller != null ? hueOf(m.teller) : "#c9d4ee", 12);
     const due = expected(w, m);
     text(due === null ? "Expecting nothing." : due >= w.t ? `Next signal due in ${(due - w.t).toFixed(1)}s` : `Overdue by ${(w.t - due).toFixed(1)}s`, px, 316, "#c9d4ee", 12);
-    text(m.miss === undefined ? "Dashed walls are what it predicts." : `Last one came ${Math.abs(m.miss).toFixed(1)}s ${m.miss < 0 ? "early" : "late"} (${(m.surprise ?? 0).toFixed(1)}\u00d7 its error)`, px, 333, "#7f8bb5", 11);
+    text(m.probe ? "It called out and is timing the echo." : m.tests ? `Tests it has run itself: ${m.tests}` : m.miss === undefined ? "Dashed walls are what it predicts." : `Last one came ${Math.abs(m.miss).toFixed(1)}s ${m.miss < 0 ? "early" : "late"} (${(m.surprise ?? 0).toFixed(1)}\u00d7 its error)`, px, 333, "#7f8bb5", 11);
     text("How far it trusts", px, 358, "#7f8bb5", 12);
     [0, 1, 2, YOU].filter((who) => who !== sel).forEach((who, i) => {
       const x = px + i * 98, t = trustIn(m, who);

@@ -1,4 +1,11 @@
-# STATUS — Dissonance-Lock v2.22
+# STATUS — Dissonance-Lock v2.23
+
+## v2.23: the minds experiment
+- New: a mind with a doubt, only hearsay, or nothing to time calls to the nearest post and times the echo (`inquire`, `answer` in habitat.ts; on in the view via `World.curious`). With the beacons out they find a changed law themselves and test what you tell them.
+- A rewind can land your erased echo before the call was made; the mind notes it.
+- Moved: synthetic minds (experiments). Not moved: matter and energy (posts only reflect), higher dimensions. Both need a rethink at the v2.24 review.
+- Limits: one kind of experiment; no theory of torn arrivals; minds cannot move or build posts.
+- Tests: 678 pass. Next: minds that move or build posts, so matter enters the world.
 
 ## v2.22 REWIND
 Z (or the button) rewinds the living world about 12 s; you stay where you are and can act differently. Signals and words sent in the erased stretch fly on (red). Minds catch them from arrivals alone: felt before it was sent, the same beacon signal twice, a peer citing a future time. Torn arrivals are not used to learn the law.

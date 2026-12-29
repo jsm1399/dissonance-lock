@@ -4,7 +4,9 @@ export const W = 900, H = 640;
 /** a spoken claim; `who` is a mind's index or YOU; `asOf` is when the number was last measured */
 export interface Talk { who: number; v: number; asOf: number }
 export interface News { v: number; asOf: number; judged: boolean }
-export interface Pulse { x: number; y: number; t0: number; r: number; yours: boolean; heard: number[]; talk?: Talk; n?: number; ghost?: boolean }
+export interface Pulse { x: number; y: number; t0: number; r: number; yours: boolean; heard: number[]; talk?: Talk; n?: number; ghost?: boolean;
+  /** a mind's own test: who called, off which post; `sent` marks the echo coming back, `done` that it has landed */
+  call?: number; post?: number; sent?: number; done?: boolean }
 export interface Memory { t: number; text: string }
 export interface Mind {
   name: string; hue: string; blur: number; x: number; y: number; heading: number;
@@ -19,9 +21,11 @@ export interface Mind {
   teller?: number | null;
   /** beacon signals it has felt, and when it last caught cause and effect out of order */
   stamps?: number[]; torn?: number;
+  /** the call it is listening for, when its last test ended, and how many it has finished */
+  probe?: { t: number; x: number; y: number; post: number; why: string }; tested?: number; tests?: number;
   said?: number; saidAt?: number; noted?: string; ear?: { t: number; who: number; v: number; age: number };
 }
-export interface World { t: number; speed: number; next: number; seed: number; pulses: Pulse[]; minds: Mind[]; dark?: boolean }
+export interface World { t: number; speed: number; next: number; seed: number; pulses: Pulse[]; minds: Mind[]; dark?: boolean; curious?: boolean }
 export const YOU = 3;
 /** seconds with nothing to time before a mind will take another's word, and the trust a speaker needs */
 export const QUIET = 6, TRUSTED = 0.5;
@@ -52,7 +56,7 @@ const fits = (took: number, d: number, to: number, m: Mind): boolean => off(took
 export function expected(w: World, m: Mind): number | null {
   if (m.belief === null) return null;
   const i = w.minds.indexOf(m);
-  const due = w.pulses.filter((p) => !p.yours && !p.talk && !p.ghost && !p.heard.includes(i))
+  const due = w.pulses.filter((p) => !p.yours && !p.talk && p.call === undefined && !p.ghost && !p.heard.includes(i))
     .map((p) => p.t0 + Math.hypot(m.x - p.x, m.y - p.y) / m.belief!);
   return due.length ? Math.min(...due) : null;
 }
@@ -175,6 +179,42 @@ function lean(w: World, m: Mind): void {
   m.dated = n.asOf;
 }
 
+/** with a doubt, someone else's word, or nothing to time, a curious mind calls to the nearest post and listens */
+function inquire(w: World, m: Mind, i: number): void {
+  if (!w.curious) return;
+  if (m.probe) { if (w.t - m.probe.t < 45) return; delete m.probe; }
+  const why = m.doubt.length ? "doubt" : m.teller != null ? "hearsay" : w.t - (m.felt ?? 0) > QUIET ? "quiet" : null;
+  if (!why || w.t - (m.tested ?? -99) < 3 + i) return;
+  const far = BEACONS.map(([x, y]) => Math.hypot(x - m.x, y - m.y)), post = far.indexOf(Math.min(...far));
+  m.probe = { t: w.t, x: m.x, y: m.y, post, why };
+  if (why !== "quiet") remember(w, m, why === "doubt" ? "not sure: I call and listen" : "only their word: I'll test it");
+  w.pulses.push({ x: m.x, y: m.y, t0: w.t, r: 0, yours: false, heard: [i], call: i, post });
+}
+
+/** a call bounces off its post; the caller times the round trip from where it stood to where it now stands */
+function answer(w: World, p: Pulse, echoes: Pulse[]): void {
+  const i = p.call!, m = w.minds[i]!, [bx, by] = BEACONS[p.post!]!;
+  const leg = p.sent === undefined ? Math.hypot(bx - p.x, by - p.y) : Math.hypot(m.x - p.x, m.y - p.y);
+  if (p.done || p.r < leg) return;
+  p.done = true;
+  const at = w.t - (p.r - leg) / w.speed;
+  if (p.sent === undefined) {
+    echoes.push({ x: bx, y: by, t0: at, r: p.r - leg, yours: false, heard: [], call: i, post: p.post!, sent: p.t0 });
+    return;
+  }
+  if (p.sent > w.t) { tear(w, m, `my echo, ${(p.sent - w.t).toFixed(0)}s before I call`); return; }
+  const q = m.probe;
+  if (!q || q.t !== p.sent) return;
+  delete m.probe;
+  m.tested = w.t;
+  m.tests = (m.tests ?? 0) + 1;
+  const d = Math.hypot(bx - q.x, by - q.y) + leg;
+  if (d < 60) return;
+  const v = d / ((at - q.t) * (1 + (random(w) + random(w) + random(w) - 1.5) * 2 * m.blur));
+  if (q.why !== "quiet" || m.belief === null) remember(w, m, `my echo says ${v.toFixed(0)}`);
+  observe(w, m, v, d);
+}
+
 /** you say what the speed is, true or not; it travels like any signal */
 export function tell(w: World, x: number, y: number, v: number): void {
   w.pulses.push({ x, y, t0: w.t, r: 0, yours: true, heard: [], talk: { who: YOU, v, asOf: w.t } });
@@ -197,8 +237,10 @@ export function step(w: World, dt: number): void {
     m.y += Math.sin(m.heading) * 9 * dt;
     if (m.x < 60 || m.x > W - 60 || m.y < 60 || m.y > H - 60) m.heading = Math.atan2(H / 2 - m.y, W / 2 - m.x);
   }
+  const echoes: Pulse[] = [];
   for (const p of w.pulses) {
     p.r += w.speed * dt;
+    if (p.call !== undefined) { answer(w, p, echoes); continue; }
     w.minds.forEach((m, i) => {
       const d = Math.hypot(m.x - p.x, m.y - p.y);
       if (p.heard.includes(i) || p.r < d) return;
@@ -222,6 +264,7 @@ export function step(w: World, dt: number): void {
   }
   w.minds.forEach((m, i) => {
     lean(w, m);
+    inquire(w, m, i);
     if (m.belief === null) return;
     // it speaks at once when it changes its mind, and otherwise every few seconds
     const since = w.t - (m.saidAt ?? -99);
@@ -230,5 +273,6 @@ export function step(w: World, dt: number): void {
     m.saidAt = w.t;
     w.pulses.push({ x: m.x, y: m.y, t0: w.t, r: 0, yours: false, heard: [i], talk: { who: i, v: m.belief, asOf: m.dated ?? w.t } });
   });
+  w.pulses.push(...echoes);
   w.pulses = w.pulses.filter((p) => p.r < 1150);
 }
