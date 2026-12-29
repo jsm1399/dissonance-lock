@@ -115,11 +115,12 @@ export const JUMP = 12;
 export function keep(past, w) {
     if (past.length && w.t - past[past.length - 1].t < 1)
         return;
-    past.push(structuredClone(w));
+    const { other: _, ...now } = w;
+    past.push(structuredClone(now));
     if (past.length > JUMP + 2)
         past.shift();
 }
-/** put the world back as it was; signals sent since then do not go away, and fly on into the rewritten past */
+/** put the world back as it was; the abandoned future runs on as a second reality, and signals sent since then also fly on into the past */
 export function rewind(w, past) {
     const from = [...past].reverse().find((s) => w.t - s.t >= JUMP) ?? past[0];
     if (!from || w.t - from.t < 3)
@@ -133,8 +134,25 @@ export function rewind(w, past) {
     }
     past.length = 0;
     past.push(structuredClone(from));
+    const { other: _, ...left } = w;
+    back.other = structuredClone(left);
+    back.side = 1 - (w.side ?? 0);
+    back.stamp = w.stamp;
     return back;
 }
+/** step into the other reality; the one you leave keeps running */
+export function cross(w) {
+    const o = w.other;
+    if (!o)
+        return w;
+    delete w.other;
+    o.other = w;
+    o.stamp = w.stamp;
+    return o;
+}
+export const realityName = (side = 0) => side ? "B" : "A";
+/** what the reality you are not in currently holds */
+export const otherLine = (o) => `Reality ${realityName(o.side)}: signals ${o.speed}; ${o.minds.map((m) => `${m.name} ${m.belief === null ? "?" : m.belief.toFixed(0)}`).join(", ")}`;
 /** something no law of travel can explain */
 function tear(w, m, text) {
     if (w.t - (m.torn ?? -99) > 1)
@@ -221,7 +239,10 @@ function inquire(w, m, i) {
 }
 /** a call bounces off its post; the caller times the round trip from where it stood to where it now stands */
 function answer(w, p, echoes) {
-    const i = p.call, m = w.minds[i], stone = postsOf(w)[p.post], { x: bx, y: by } = stone;
+    const i = p.call, m = w.minds[i], stone = postsOf(w)[p.post];
+    if (!stone)
+        return; // a call from the other future, to a post never raised in this one
+    const { x: bx, y: by } = stone;
     if (p.sent === undefined && stone.gone)
         return;
     const leg = p.sent === undefined ? reach({ x: bx, y: by, w: stone.w ?? 0 }, p.x, p.y) : reach(p, m.x, m.y);
@@ -373,6 +394,8 @@ export function step(w, dt) {
     });
     w.pulses.push(...echoes);
     w.pulses = w.pulses.filter((p) => p.r < 1150);
+    if (w.other)
+        step(w.other, dt);
 }
 /** the longest stretch of an absence that is actually lived through, and the shortest that counts */
 export const AWAY = 1800, BRIEF = 20;
@@ -402,5 +425,7 @@ export function live(w, gone) {
         const view = m.belief === null ? "has no law yet" : `holds ${say(m.belief)}, ${agree(m.belief, w.speed) ? "which is right" : "which is wrong"}`;
         lines.push(`${m.name} ${view}${did ? ` (${did} experiment${did > 1 ? "s" : ""})` : ""}`);
     });
+    if (w.other)
+        lines.push(otherLine(w.other));
     return { gone, lived, lines };
 }

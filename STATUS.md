@@ -1,4 +1,8 @@
-# Dissonance-Lock v2.26
+# Dissonance-Lock status: v2.27
+
+## v2.27: two realities
+- Z now keeps the abandoned future as a second reality running under its own law (also while away); V crosses. It shows through as dashed shapes, with its law and beliefs named.
+- Limits: two branches only, a new rewind replaces the other one; nothing passes between them; minds do not know of it; rewind history resets on crossing.
 
 ## v2.26: the world goes on while you are away
 - On return to The Inhabitants (or to a hidden tab) after 20 s or more, the absent time is run and a card says what the minds did, who changed its mind, and who is now wrong.
