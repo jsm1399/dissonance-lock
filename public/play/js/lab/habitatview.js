@@ -1,5 +1,5 @@
 /** The view from inside: you walk the field, the minds go on whether you watch or not. */
-import { BEACONS, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, send, speaker, step, tell, trustIn } from "./habitat.js";
+import { BEACONS, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, keep, rewind, send, speaker, step, tell, trustIn } from "./habitat.js";
 const KEY = "dissonance-lock-habitat";
 const EYE = 30, NEAR = 4;
 let closeOpen = null;
@@ -42,6 +42,8 @@ export function openHabitat() {
         tell(w, you.x, you.y, v);
     } };
     const beacons = () => { w.dark = !w.dark; };
+    const past = [];
+    const undo = () => { w = rewind(w, past) ?? w; };
     const hueOf = (who) => who === YOU ? "#ffffff" : w.minds[who].hue;
     const close = () => {
         save();
@@ -71,6 +73,8 @@ export function openHabitat() {
             shout();
         else if (k === "b")
             beacons();
+        else if (k === "z")
+            undo();
         else if (k >= "1" && k <= "3")
             sel = Number(k) - 1;
     };
@@ -129,6 +133,7 @@ export function openHabitat() {
         const gap = (p, at) => Math.hypot(at.x - p.x, at.y - p.y) - p.r;
         const ahead = w.pulses.filter((p) => !p.yours && !p.talk && gap(p, before) > 0);
         step(w, dt);
+        keep(past, w);
         if (ahead.some((p) => gap(p, you) <= 0))
             hit = now;
         if (now - saved > 3000) {
@@ -216,9 +221,9 @@ export function openHabitat() {
             const fade = Math.max(0.35, 1 - p.r / 1400);
             if (p.talk)
                 continue;
-            wall(p.x, p.y, p.r, 20, p.yours ? "#ffffff" : "#8ea2ff", fade);
+            wall(p.x, p.y, p.r, 20, p.ghost ? "#ff4d6d" : p.yours ? "#ffffff" : "#8ea2ff", fade);
             // the ghost: where the chosen mind believes this signal is
-            if (m.belief !== null)
+            if (m.belief !== null && !p.ghost)
                 wall(p.x, p.y, m.belief * (w.t - p.t0), 9, m.hue, fade * 0.9, [6, 8]);
         }
         // words in flight: beads of light in the speaker's colour, each carrying its number and its age
@@ -292,6 +297,8 @@ export function openHabitat() {
                 text(`hears ${speaker(w, o.ear.who)}: ${o.ear.v.toFixed(0)}`, x, label + 16, hueOf(o.ear.who), 12);
             else if (o.teller != null)
                 text(o.teller === YOU ? "on your word" : `on ${speaker(w, o.teller)}'s word`, x, label + 16, hueOf(o.teller), 12);
+            if (w.t - (o.torn ?? -99) < 2.5)
+                text("effect before cause", x, label - 36, "#ff4d6d", 14);
             if (shocked)
                 text(`! ${(o.surprise ?? 0).toFixed(0)}\u00d7 off`, x, label - 18, "#ff6b81", 16);
             g.textAlign = "left";
@@ -313,7 +320,7 @@ export function openHabitat() {
         g.rect(ox, oy, W * k, H * k);
         g.clip();
         for (const p of w.pulses) {
-            ring(ox + p.x * k, oy + p.y * k, p.r * k, p.talk ? hueOf(p.talk.who) : "#46569c", p.talk ? [2, 5] : []);
+            ring(ox + p.x * k, oy + p.y * k, p.r * k, p.ghost ? "#ff4d6d" : p.talk ? hueOf(p.talk.who) : "#46569c", p.talk ? [2, 5] : []);
         }
         for (const o of w.minds) {
             g.fillStyle = o.hue;
@@ -338,12 +345,15 @@ export function openHabitat() {
         }
         if (w.dark)
             text(w.minds.every((o) => inDark(w, o)) ? "Beacons off. All three are in the dark: they have only words." : "Beacons off. Their last signals are still arriving.", 16, 100, "#ffc46b", 14);
+        if (w.pulses.some((p) => p.ghost))
+            text("You rewrote the past. Red signals come from the future you erased.", 16, 122, "#ff4d6d", 14);
         const px = cw - side + 16;
         text("The law of this world", px, 30, "#7f8bb5");
         text(`Signals travel ${w.speed}`, px, 55, "#eef2ff", 19);
         button("Q  slower", px, 66, 140, () => law(-1));
         button("E  faster", px + 148, 66, 140, () => law(1));
-        button(w.dark ? "B  light the beacons" : "B  put out the beacons", px, 102, 288, beacons);
+        button(w.dark ? "B  light the beacons" : "B  put out the beacons", px, 102, 196, beacons);
+        button("Z  rewind", px + 204, 102, 84, undo);
         text("Tell them signals travel (true or not)", px, 154, "#7f8bb5", 12);
         SPEEDS.forEach((v, i) => button(String(v), px + i * 58, 162, 56, () => claim(v)));
         w.minds.forEach((o, i) => {
@@ -378,7 +388,7 @@ export function openHabitat() {
             text(e.text, px, y + 14, "#c9d4ee", 12);
         });
         button("Esc  leave", px, ch - 46, 110, close);
-        button("Begin a new world", px + 120, ch - 46, 180, () => { w = createWorld(1 + (Date.now() % 100000)); save(); });
+        button("Begin a new world", px + 120, ch - 46, 180, () => { w = createWorld(1 + (Date.now() % 100000)); past.length = 0; save(); });
         if (closeOpen === close)
             raf = requestAnimationFrame(frame);
     }

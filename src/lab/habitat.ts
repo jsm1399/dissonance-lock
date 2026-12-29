@@ -4,7 +4,7 @@ export const W = 900, H = 640;
 /** a spoken claim; `who` is a mind's index or YOU; `asOf` is when the number was last measured */
 export interface Talk { who: number; v: number; asOf: number }
 export interface News { v: number; asOf: number; judged: boolean }
-export interface Pulse { x: number; y: number; t0: number; r: number; yours: boolean; heard: number[]; talk?: Talk }
+export interface Pulse { x: number; y: number; t0: number; r: number; yours: boolean; heard: number[]; talk?: Talk; n?: number; ghost?: boolean }
 export interface Memory { t: number; text: string }
 export interface Mind {
   name: string; hue: string; blur: number; x: number; y: number; heading: number;
@@ -17,6 +17,8 @@ export interface Mind {
   felt?: number; dated?: number; changed?: number;
   /** whose word the belief rests on (null or absent: its own measurement) */
   teller?: number | null;
+  /** beacon signals it has felt, and when it last caught cause and effect out of order */
+  stamps?: number[]; torn?: number;
   said?: number; saidAt?: number; noted?: string; ear?: { t: number; who: number; v: number; age: number };
 }
 export interface World { t: number; speed: number; next: number; seed: number; pulses: Pulse[]; minds: Mind[]; dark?: boolean }
@@ -50,7 +52,7 @@ const fits = (took: number, d: number, to: number, m: Mind): boolean => off(took
 export function expected(w: World, m: Mind): number | null {
   if (m.belief === null) return null;
   const i = w.minds.indexOf(m);
-  const due = w.pulses.filter((p) => !p.yours && !p.talk && !p.heard.includes(i))
+  const due = w.pulses.filter((p) => !p.yours && !p.talk && !p.ghost && !p.heard.includes(i))
     .map((p) => p.t0 + Math.hypot(m.x - p.x, m.y - p.y) / m.belief!);
   return due.length ? Math.min(...due) : null;
 }
@@ -115,6 +117,33 @@ export function observe(w: World, m: Mind, v: number, d = 120): void {
   if (held) { m.dated = w.t; m.teller = null; }
 }
 
+/** seconds of the past that one rewind unwrites */
+export const JUMP = 12;
+export function keep(past: World[], w: World): void {
+  if (past.length && w.t - past[past.length - 1]!.t < 1) return;
+  past.push(structuredClone(w));
+  if (past.length > JUMP + 2) past.shift();
+}
+/** put the world back as it was; signals sent since then do not go away, and fly on into the rewritten past */
+export function rewind(w: World, past: World[]): World | null {
+  const from = [...past].reverse().find((s) => w.t - s.t >= JUMP) ?? past[0];
+  if (!from || w.t - from.t < 3) return null;
+  const back = structuredClone(from);
+  for (const p of w.pulses) {
+    if (p.t0 <= back.t) continue;
+    const heard = back.minds.flatMap((m, i) => Math.hypot(m.x - p.x, m.y - p.y) <= p.r || p.heard.includes(i) && p.talk?.who === i ? [i] : []);
+    back.pulses.push({ ...p, heard, ghost: true });
+  }
+  past.length = 0;
+  past.push(structuredClone(from));
+  return back;
+}
+/** something no law of travel can explain */
+function tear(w: World, m: Mind, text: string): void {
+  if (w.t - (m.torn ?? -99) > 1) remember(w, m, text);
+  m.torn = w.t;
+}
+
 /** words reach a mind: it keeps them, and notes where they clash with what it believes */
 function hear(w: World, m: Mind, k: Talk): void {
   m.news ??= [null, null, null, null];
@@ -159,7 +188,7 @@ export function step(w: World, dt: number): void {
   w.t += dt;
   while (w.t >= w.next) {
     const b = BEACONS[Math.round(w.next / 1.4) % BEACONS.length]!;
-    if (!w.dark) send(w, b[0], b[1]);
+    if (!w.dark) { send(w, b[0], b[1]); w.pulses[w.pulses.length - 1]!.n = w.next; }
     w.next += 1.4;
   }
   for (const m of w.minds) {
@@ -174,7 +203,17 @@ export function step(w: World, dt: number): void {
       const d = Math.hypot(m.x - p.x, m.y - p.y);
       if (p.heard.includes(i) || p.r < d) return;
       p.heard.push(i);
-      if (p.talk) { hear(w, m, p.talk); return; }
+      if (p.talk) {
+        const ahead = p.talk.asOf - w.t;
+        if (ahead > 0) tear(w, m, `${speaker(w, p.talk.who)} cites a time ${ahead.toFixed(0)}s from now`);
+        else hear(w, m, p.talk);
+        return;
+      }
+      const sent = p.t0 - (w.t - (p.r - d) / w.speed);
+      const again = p.n !== undefined && (m.stamps ??= []).includes(p.n);
+      if (p.n !== undefined && !again) m.stamps = [...m.stamps!.slice(-19), p.n];
+      if (sent > 0) { tear(w, m, `felt it ${sent.toFixed(0)}s before it was sent`); return; }
+      if (again) { tear(w, m, "that same signal, a second time"); return; }
       if (d < 60) return; // too close to time
       const took = w.t - (p.r - d) / w.speed - p.t0;
       const err = (random(w) + random(w) + random(w) - 1.5) * 2 * m.blur;

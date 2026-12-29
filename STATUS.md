@@ -1,4 +1,9 @@
-# STATUS — Dissonance-Lock v2.21
+# STATUS — Dissonance-Lock v2.22
+
+## v2.22 REWIND
+Z (or the button) rewinds the living world about 12 s; you stay where you are and can act differently. Signals and words sent in the erased stretch fly on (red). Minds catch them from arrivals alone: felt before it was sent, the same beacon signal twice, a peer citing a future time. Torn arrivals are not used to learn the law.
+Limits: minds record the break but form no theory of it; history is not saved across reloads; minds rewind with the world.
+Next: experiments designed by the minds (including testing what a rewind is).
 
 ## v2.21 WORD OF MOUTH
 The minds now say what they believe, at the same finite speed as any signal (beads of light carrying a number and its age). Each checks what it was told against what it later measures and keeps a trust level per speaker.

@@ -27,7 +27,7 @@ export function expected(w, m) {
     if (m.belief === null)
         return null;
     const i = w.minds.indexOf(m);
-    const due = w.pulses.filter((p) => !p.yours && !p.talk && !p.heard.includes(i))
+    const due = w.pulses.filter((p) => !p.yours && !p.talk && !p.ghost && !p.heard.includes(i))
         .map((p) => p.t0 + Math.hypot(m.x - p.x, m.y - p.y) / m.belief);
     return due.length ? Math.min(...due) : null;
 }
@@ -103,6 +103,37 @@ export function observe(w, m, v, d = 120) {
         m.teller = null;
     }
 }
+/** seconds of the past that one rewind unwrites */
+export const JUMP = 12;
+export function keep(past, w) {
+    if (past.length && w.t - past[past.length - 1].t < 1)
+        return;
+    past.push(structuredClone(w));
+    if (past.length > JUMP + 2)
+        past.shift();
+}
+/** put the world back as it was; signals sent since then do not go away, and fly on into the rewritten past */
+export function rewind(w, past) {
+    const from = [...past].reverse().find((s) => w.t - s.t >= JUMP) ?? past[0];
+    if (!from || w.t - from.t < 3)
+        return null;
+    const back = structuredClone(from);
+    for (const p of w.pulses) {
+        if (p.t0 <= back.t)
+            continue;
+        const heard = back.minds.flatMap((m, i) => Math.hypot(m.x - p.x, m.y - p.y) <= p.r || p.heard.includes(i) && p.talk?.who === i ? [i] : []);
+        back.pulses.push({ ...p, heard, ghost: true });
+    }
+    past.length = 0;
+    past.push(structuredClone(from));
+    return back;
+}
+/** something no law of travel can explain */
+function tear(w, m, text) {
+    if (w.t - (m.torn ?? -99) > 1)
+        remember(w, m, text);
+    m.torn = w.t;
+}
 /** words reach a mind: it keeps them, and notes where they clash with what it believes */
 function hear(w, m, k) {
     m.news ??= [null, null, null, null];
@@ -153,8 +184,10 @@ export function step(w, dt) {
     w.t += dt;
     while (w.t >= w.next) {
         const b = BEACONS[Math.round(w.next / 1.4) % BEACONS.length];
-        if (!w.dark)
+        if (!w.dark) {
             send(w, b[0], b[1]);
+            w.pulses[w.pulses.length - 1].n = w.next;
+        }
         w.next += 1.4;
     }
     for (const m of w.minds) {
@@ -172,7 +205,23 @@ export function step(w, dt) {
                 return;
             p.heard.push(i);
             if (p.talk) {
-                hear(w, m, p.talk);
+                const ahead = p.talk.asOf - w.t;
+                if (ahead > 0)
+                    tear(w, m, `${speaker(w, p.talk.who)} cites a time ${ahead.toFixed(0)}s from now`);
+                else
+                    hear(w, m, p.talk);
+                return;
+            }
+            const sent = p.t0 - (w.t - (p.r - d) / w.speed);
+            const again = p.n !== undefined && (m.stamps ??= []).includes(p.n);
+            if (p.n !== undefined && !again)
+                m.stamps = [...m.stamps.slice(-19), p.n];
+            if (sent > 0) {
+                tear(w, m, `felt it ${sent.toFixed(0)}s before it was sent`);
+                return;
+            }
+            if (again) {
+                tear(w, m, "that same signal, a second time");
                 return;
             }
             if (d < 60)

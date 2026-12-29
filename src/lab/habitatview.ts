@@ -1,5 +1,5 @@
 /** The view from inside: you walk the field, the minds go on whether you watch or not. */
-import { BEACONS, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, send, speaker, step, tell, trustIn, type World } from "./habitat.js";
+import { BEACONS, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, keep, rewind, send, speaker, step, tell, trustIn, type World } from "./habitat.js";
 
 const KEY = "dissonance-lock-habitat";
 const EYE = 30, NEAR = 4;
@@ -34,6 +34,8 @@ export function openHabitat(): void {
   const shout = (): void => { if (w.t < sentAt || w.t - sentAt > 0.6) { sentAt = w.t; send(w, you.x, you.y, true); } };
   const claim = (v: number): void => { if (w.t < toldAt || w.t - toldAt > 0.6) { toldAt = w.t; tell(w, you.x, you.y, v); } };
   const beacons = (): void => { w.dark = !w.dark; };
+  const past: World[] = [];
+  const undo = (): void => { w = rewind(w, past) ?? w; };
   const hueOf = (who: number): string => who === YOU ? "#ffffff" : w.minds[who]!.hue;
   const close = (): void => {
     save(); cancelAnimationFrame(raf); canvas.remove();
@@ -51,6 +53,7 @@ export function openHabitat(): void {
     else if (k === "e") law(1);
     else if (k === " ") shout();
     else if (k === "b") beacons();
+    else if (k === "z") undo();
     else if (k >= "1" && k <= "3") sel = Number(k) - 1;
   };
   const up = (e: KeyboardEvent): void => { held.delete(e.key.toLowerCase()); };
@@ -96,6 +99,7 @@ export function openHabitat(): void {
     const gap = (p: { x: number; y: number; r: number }, at: { x: number; y: number }): number => Math.hypot(at.x - p.x, at.y - p.y) - p.r;
     const ahead = w.pulses.filter((p) => !p.yours && !p.talk && gap(p, before) > 0);
     step(w, dt);
+    keep(past, w);
     if (ahead.some((p) => gap(p, you) <= 0)) hit = now;
     if (now - saved > 3000) { saved = now; save(); }
 
@@ -152,9 +156,9 @@ export function openHabitat(): void {
     for (const p of w.pulses) {
       const fade = Math.max(0.35, 1 - p.r / 1400);
       if (p.talk) continue;
-      wall(p.x, p.y, p.r, 20, p.yours ? "#ffffff" : "#8ea2ff", fade);
+      wall(p.x, p.y, p.r, 20, p.ghost ? "#ff4d6d" : p.yours ? "#ffffff" : "#8ea2ff", fade);
       // the ghost: where the chosen mind believes this signal is
-      if (m.belief !== null) wall(p.x, p.y, m.belief * (w.t - p.t0), 9, m.hue, fade * 0.9, [6, 8]);
+      if (m.belief !== null && !p.ghost) wall(p.x, p.y, m.belief * (w.t - p.t0), 9, m.hue, fade * 0.9, [6, 8]);
     }
     // words in flight: beads of light in the speaker's colour, each carrying its number and its age
     for (const p of w.pulses) {
@@ -208,6 +212,7 @@ export function openHabitat(): void {
       text(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}`, x, label, o.hue, 15);
       if (o.ear && w.t - o.ear.t < 2) text(`hears ${speaker(w, o.ear.who)}: ${o.ear.v.toFixed(0)}`, x, label + 16, hueOf(o.ear.who), 12);
       else if (o.teller != null) text(o.teller === YOU ? "on your word" : `on ${speaker(w, o.teller)}'s word`, x, label + 16, hueOf(o.teller), 12);
+      if (w.t - (o.torn ?? -99) < 2.5) text("effect before cause", x, label - 36, "#ff4d6d", 14);
       if (shocked) text(`! ${(o.surprise ?? 0).toFixed(0)}\u00d7 off`, x, label - 18, "#ff6b81", 16);
       g.textAlign = "left";
       tags.push({ x, y: head, i: t.i });
@@ -219,7 +224,7 @@ export function openHabitat(): void {
     g.fillStyle = "rgba(5,6,15,0.85)"; g.fillRect(ox, oy, W * k, H * k);
     g.save(); g.beginPath(); g.rect(ox, oy, W * k, H * k); g.clip();
     for (const p of w.pulses) {
-      ring(ox + p.x * k, oy + p.y * k, p.r * k, p.talk ? hueOf(p.talk.who) : "#46569c", p.talk ? [2, 5] : []);
+      ring(ox + p.x * k, oy + p.y * k, p.r * k, p.ghost ? "#ff4d6d" : p.talk ? hueOf(p.talk.who) : "#46569c", p.talk ? [2, 5] : []);
     }
     for (const o of w.minds) { g.fillStyle = o.hue; g.fillRect(ox + o.x * k - 3, oy + o.y * k - 3, 6, 6); }
     g.strokeStyle = "#ffffff";
@@ -238,12 +243,14 @@ export function openHabitat(): void {
       text(split ? `They disagree:  ${line3}` : wrong ? `They agree, and all are wrong:  ${line3}` : "They agree, and they are right.", 16, 80, split || wrong ? "#ff9aab" : "#8ee6a8", 14);
     }
     if (w.dark) text(w.minds.every((o) => inDark(w, o)) ? "Beacons off. All three are in the dark: they have only words." : "Beacons off. Their last signals are still arriving.", 16, 100, "#ffc46b", 14);
+    if (w.pulses.some((p) => p.ghost)) text("You rewrote the past. Red signals come from the future you erased.", 16, 122, "#ff4d6d", 14);
     const px = cw - side + 16;
     text("The law of this world", px, 30, "#7f8bb5");
     text(`Signals travel ${w.speed}`, px, 55, "#eef2ff", 19);
     button("Q  slower", px, 66, 140, () => law(-1));
     button("E  faster", px + 148, 66, 140, () => law(1));
-    button(w.dark ? "B  light the beacons" : "B  put out the beacons", px, 102, 288, beacons);
+    button(w.dark ? "B  light the beacons" : "B  put out the beacons", px, 102, 196, beacons);
+    button("Z  rewind", px + 204, 102, 84, undo);
     text("Tell them signals travel (true or not)", px, 154, "#7f8bb5", 12);
     SPEEDS.forEach((v, i) => button(String(v), px + i * 58, 162, 56, () => claim(v)));
     w.minds.forEach((o, i) => {
@@ -272,7 +279,7 @@ export function openHabitat(): void {
       text(e.text, px, y + 14, "#c9d4ee", 12);
     });
     button("Esc  leave", px, ch - 46, 110, close);
-    button("Begin a new world", px + 120, ch - 46, 180, () => { w = createWorld(1 + (Date.now() % 100000)); save(); });
+    button("Begin a new world", px + 120, ch - 46, 180, () => { w = createWorld(1 + (Date.now() % 100000)); past.length = 0; save(); });
     if (closeOpen === close) raf = requestAnimationFrame(frame);
   }
   raf = requestAnimationFrame(frame);
