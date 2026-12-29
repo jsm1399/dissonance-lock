@@ -1,4 +1,14 @@
-# STATUS — Dissonance-Lock v2.20
+# STATUS — Dissonance-Lock v2.21
+
+## v2.21 WORD OF MOUTH
+The minds now say what they believe, at the same finite speed as any signal (beads of light carrying a number and its age). Each checks what it was told against what it later measures and keeps a trust level per speaker.
+You can put out the beacons (B) and tell them any speed. With nothing to time, a mind takes the freshest word of a speaker it trusts, so a lie can be believed, passed on, and found out when the beacons return.
+World rules: only beacons (and your space signal) can be timed; talk carries words and the date of the measurement behind them.
+Measured (40 worlds, 5 law changes each): with beacons lit, talk does NOT speed relearning (5.78 s with, 5.80 s without). It matters only when their evidence is cut off. Honest minds distrusted a peer in 0 of 1200 end-of-era checks.
+Chosen, not discovered: trust starts at 0.5 and is needed to take a word; 6 s with nothing timed counts as dark; a claim is checked once, and counts as right if within 12% or the listener's sensing error.
+673 tests pass; played through in a browser at 1366x768 and 1000x760. Unchecked: real hardware.
+Limits: small programs, not conscious; one law; you still see minds and signals instantly; minds do not act on beliefs or choose what to say; they cannot lie.
+Next: v2.22 time edits and causality inside the world.
 
 ## v2.20 STAND INSIDE
 The Inhabitants is now seen from the ground: signals are walls of light that sweep past you, the chosen mind's predictions stand beside them as dashed walls, and each mind shows when the next signal is due, how early or late the last came and how far outside its sensing error that was.

@@ -1,5 +1,13 @@
-/** The Inhabitants: a small world whose minds learn one law (how fast signals travel) only from what reaches them. */
+/** The Inhabitants: a small world whose minds learn one law (how fast signals travel) only from what reaches them.
+ *  Beacon signals carry their place and instant, so they can be timed. Talk carries only words: who, what, and how old. */
 export const W = 900, H = 640;
+export const YOU = 3;
+/** seconds with nothing to time before a mind will take another's word, and the trust a speaker needs */
+export const QUIET = 6, TRUSTED = 0.5;
+export const speaker = (w, who) => who === YOU ? "you" : w.minds[who].name;
+export const trustIn = (m, who) => m.trust?.[who] ?? 0.5;
+export const agree = (a, b) => Math.abs(a - b) < b * 0.12;
+export const inDark = (w, m) => w.t - (m.felt ?? -99) > QUIET;
 export const BEACONS = [[110, 110], [790, 180], [380, 560]];
 export const SPEEDS = [53, 80, 120, 180, 270];
 export function createWorld(seed = 1) {
@@ -19,7 +27,7 @@ export function expected(w, m) {
     if (m.belief === null)
         return null;
     const i = w.minds.indexOf(m);
-    const due = w.pulses.filter((p) => !p.yours && !p.heard.includes(i))
+    const due = w.pulses.filter((p) => !p.yours && !p.talk && !p.heard.includes(i))
         .map((p) => p.t0 + Math.hypot(m.x - p.x, m.y - p.y) / m.belief);
     return due.length ? Math.min(...due) : null;
 }
@@ -28,37 +36,115 @@ function remember(w, m, text) {
     if (m.log.length > 9)
         m.log.shift();
 }
-/** one observation: a single odd one is doubted, two that agree with each other overturn the belief */
+/** one observation: a single odd one is doubted; two that agree, or one backed by fresher trusted news, overturn the belief */
 export function observe(w, m, v, d = 120) {
-    const took = d / v;
+    const took = d / v, say = (n) => n.toFixed(0);
+    const before = [0, 1, 2, YOU].map((who) => trustIn(m, who));
     m.count++;
+    // whatever it was told is now checked, once, against what it has just measured
+    m.news?.forEach((n, who) => {
+        // news older than its own last change of mind is out of date, not a falsehood
+        if (!n || n.judged || n.asOf < (m.changed ?? -1))
+            return;
+        n.judged = true;
+        m.trust ??= [0.5, 0.5, 0.5, 0.5];
+        // ordinary sensing noise is not a lie: close enough to tell one law from another counts
+        m.trust[who] = 0.6 * trustIn(m, who) + (agree(n.v, v) || fits(took, d, n.v, m) ? 0.4 : 0);
+    });
+    let held = true;
     if (m.belief !== null) {
         m.miss = took - d / m.belief;
         m.surprise = off(took, d, m.belief, m);
     }
-    const say = (n) => n.toFixed(0);
     if (m.belief === null) {
         m.seen = [v];
         remember(w, m, `first guess: signals travel ${say(v)}`);
     }
     else if (fits(took, d, m.belief, m)) {
-        if (m.doubt.length)
+        if (m.teller != null)
+            remember(w, m, `measured it: ${speaker(w, m.teller)} told me right`);
+        else if (m.doubt.length)
             remember(w, m, `${say(m.doubt[0])} was a fluke; ${say(m.belief)} holds`);
         m.doubt = [];
         m.seen = [...m.seen.slice(-11), v];
+    }
+    else if (m.teller != null) {
+        m.shock = m.changed = w.t;
+        remember(w, m, `${speaker(w, m.teller)} told me ${say(m.belief)}; I get ${say(v)}`);
+        m.seen = [v];
+        m.doubt = [];
     }
     else if (m.doubt.length && fits(took, d, m.doubt[0], m)) {
         const now = mean([m.doubt[0], v]);
         remember(w, m, `I was wrong. ${say(m.belief)} is now ${say(now)}`);
         m.seen = [m.doubt[0], v];
         m.doubt = [];
+        m.changed = w.t;
     }
     else {
         m.shock = w.t;
-        remember(w, m, `came ${Math.abs(m.miss).toFixed(1)}s ${m.miss < 0 ? "early" : "late"}: ${say(v)}, not ${say(m.belief)}`);
-        m.doubt = [v];
+        const backer = (m.news ?? []).findIndex((n, who) => n !== null && before[who] >= TRUSTED && n.asOf > (m.dated ?? -99) && fits(took, d, n.v, m));
+        if (backer >= 0) {
+            remember(w, m, `${backer === YOU ? "you were" : `${speaker(w, backer)} was`} right: ${say(m.belief)} is now ${say(v)}`);
+            m.seen = [v];
+            m.doubt = [];
+            m.changed = w.t;
+        }
+        else {
+            remember(w, m, `came ${Math.abs(m.miss).toFixed(1)}s ${m.miss < 0 ? "early" : "late"}: ${say(v)}, not ${say(m.belief)}`);
+            m.doubt = [v];
+            held = false;
+        }
     }
     m.belief = mean(m.seen);
+    m.felt = w.t;
+    if (held) {
+        m.dated = w.t;
+        m.teller = null;
+    }
+}
+/** words reach a mind: it keeps them, and notes where they clash with what it believes */
+function hear(w, m, k) {
+    m.news ??= [null, null, null, null];
+    m.news[k.who] = { v: k.v, asOf: k.asOf, judged: false };
+    m.ear = { t: w.t, who: k.who, v: k.v, age: w.t - k.asOf };
+    if (m.belief === null || agree(k.v, m.belief))
+        return;
+    const why = k.asOf <= (m.dated ?? -99) ? "old news" : trustIn(m, k.who) < TRUSTED ? "I doubt it" : "I'll check";
+    if (why === "I'll check" && inDark(w, m))
+        return; // nothing to check it with
+    const note = `${k.who === YOU ? "you say" : `${speaker(w, k.who)} says`} ${k.v.toFixed(0)}: ${why}`;
+    if (note !== m.noted) {
+        m.noted = note;
+        remember(w, m, note);
+    }
+}
+/** with nothing to time, a mind goes by the freshest word of a speaker it trusts */
+function lean(w, m) {
+    if (!inDark(w, m) || !m.news)
+        return;
+    let who = -1, best = null;
+    m.news.forEach((n, i) => {
+        if (n && trustIn(m, i) >= TRUSTED && n.asOf > (m.dated ?? -99) && (!best || n.asOf > best.asOf)) {
+            best = n;
+            who = i;
+        }
+    });
+    const n = best;
+    if (!n)
+        return;
+    if (m.belief === null || !agree(n.v, m.belief)) {
+        remember(w, m, `I take ${who === YOU ? "your" : `${speaker(w, who)}'s`} word: ${n.v.toFixed(0)}`);
+        m.belief = n.v;
+        m.seen = [];
+        m.doubt = [];
+        m.teller = who;
+    }
+    m.dated = n.asOf;
+}
+/** you say what the speed is, true or not; it travels like any signal */
+export function tell(w, x, y, v) {
+    w.pulses.push({ x, y, t0: w.t, r: 0, yours: true, heard: [], talk: { who: YOU, v, asOf: w.t } });
 }
 export function send(w, x, y, yours = false) {
     w.pulses.push({ x, y, t0: w.t, r: 0, yours, heard: [] });
@@ -67,7 +153,8 @@ export function step(w, dt) {
     w.t += dt;
     while (w.t >= w.next) {
         const b = BEACONS[Math.round(w.next / 1.4) % BEACONS.length];
-        send(w, b[0], b[1]);
+        if (!w.dark)
+            send(w, b[0], b[1]);
         w.next += 1.4;
     }
     for (const m of w.minds) {
@@ -84,6 +171,10 @@ export function step(w, dt) {
             if (p.heard.includes(i) || p.r < d)
                 return;
             p.heard.push(i);
+            if (p.talk) {
+                hear(w, m, p.talk);
+                return;
+            }
             if (d < 60)
                 return; // too close to time
             const took = w.t - (p.r - d) / w.speed - p.t0;
@@ -91,5 +182,17 @@ export function step(w, dt) {
             observe(w, m, d / (took * (1 + err)), d);
         });
     }
+    w.minds.forEach((m, i) => {
+        lean(w, m);
+        if (m.belief === null)
+            return;
+        // it speaks at once when it changes its mind, and otherwise every few seconds
+        const since = w.t - (m.saidAt ?? -99);
+        if (since < 1 || (since < 5.5 + i && agree(m.belief, m.said)))
+            return;
+        m.said = m.belief;
+        m.saidAt = w.t;
+        w.pulses.push({ x: m.x, y: m.y, t0: w.t, r: 0, yours: false, heard: [i], talk: { who: i, v: m.belief, asOf: m.dated ?? w.t } });
+    });
     w.pulses = w.pulses.filter((p) => p.r < 1150);
 }

@@ -186,7 +186,7 @@ function buildMenu(): MenuItem[] {
   ));
   const today = dailyKey(new Date());
   add(
-    { key: "N", title: "The Inhabitants", blurb: "a living world · minds that learn its law · change it", right: "enter" },
+    { key: "N", title: "The Inhabitants", blurb: "a living world · minds that learn and talk · you can mislead them", right: "enter" },
     () => { sfx.unlock(); openHabitat(); },
   );
   add(
