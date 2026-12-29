@@ -1,4 +1,10 @@
-# STATUS — Dissonance-Lock v2.24
+# STATUS — Dissonance-Lock v2.25
+
+## v2.25: the unseen direction
+- In The Inhabitants, P pushes a nearby post along a fourth direction (again to bring it back). It looks unmoved to the minds; its signals and echoes come late.
+- A mind with an echo that misses tests another post: if that one fits, it infers how far out of sight the first lies; if not, it suspects the law.
+- Best seen with beacons out (B, then P).
+- Limits: one hidden direction, only posts enter it; with two posts pushed a mind can wrongly conclude the law changed; a beacon alone teaches no depth.
 
 ## v2.24: matter
 - Posts are objects: G carries one, minds spend stone (3) to raise their own, X breaks a raised stone.

@@ -1,5 +1,5 @@
 /** The view from inside: you walk the field, the minds go on whether you watch or not. */
-import { H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, keep, postsOf, stoneLeft, rewind, send, speaker, step, tell, trustIn, type World } from "./habitat.js";
+import { DEPTH, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, keep, postsOf, stoneLeft, rewind, send, speaker, step, tell, trustIn, type World } from "./habitat.js";
 
 const KEY = "dissonance-lock-habitat";
 const EYE = 30, NEAR = 4;
@@ -35,8 +35,10 @@ export function openHabitat(): void {
   const claim = (v: number): void => { if (w.t < toldAt || w.t - toldAt > 0.6) { toldAt = w.t; tell(w, you.x, you.y, v); } };
   const beacons = (): void => { w.dark = !w.dark; };
   let carry: number | null = null;
+  const onGround = (): World["pulses"] => w.pulses.flatMap((p) => !p.w ? [p] : p.r > p.w ? [{ ...p, r: Math.sqrt(p.r * p.r - p.w * p.w) }] : []);
   const nearest = (stonesOnly: boolean): number => postsOf(w).findIndex((p) => !p.gone && (!stonesOnly || p.by !== undefined) && Math.hypot(p.x - you.x, p.y - you.y) < 55);
   const lift = (): void => { const n = nearest(false); carry = carry !== null || n < 0 ? null : n; };
+  const push = (): void => { const n = nearest(false); if (n < 0) return; const p = postsOf(w)[n]!; p.w = p.w ? 0 : DEPTH; };
   const smash = (): void => { const n = nearest(true); if (n < 0) return; postsOf(w)[n]!.gone = true; w.stone = stoneLeft(w) + 1; if (carry === n) carry = null; };
   const past: World[] = [];
   const undo = (): void => { carry = null; w = rewind(w, past) ?? w; };
@@ -60,6 +62,7 @@ export function openHabitat(): void {
     else if (k === "z") undo();
     else if (k === "g") lift();
     else if (k === "x") smash();
+    else if (k === "p") push();
     else if (k >= "1" && k <= "3") sel = Number(k) - 1;
   };
   const up = (e: KeyboardEvent): void => { held.delete(e.key.toLowerCase()); };
@@ -103,7 +106,7 @@ export function openHabitat(): void {
     you.x = Math.max(10, Math.min(W - 10, you.x + Math.cos(you.yaw) * go));
     you.y = Math.max(10, Math.min(H - 10, you.y + Math.sin(you.yaw) * go));
     const gap = (p: { x: number; y: number; r: number }, at: { x: number; y: number }): number => Math.hypot(at.x - p.x, at.y - p.y) - p.r;
-    const ahead = w.pulses.filter((p) => !p.yours && !p.talk && gap(p, before) > 0);
+    const ahead = onGround().filter((p) => !p.yours && !p.talk && gap(p, before) > 0);
     const held1 = carry === null ? undefined : postsOf(w)[carry];
     if (held1) { held1.x = Math.max(10, Math.min(W - 10, you.x + Math.cos(you.yaw) * 30)); held1.y = Math.max(10, Math.min(H - 10, you.y + Math.sin(you.yaw) * 30)); }
     w.curious = true;
@@ -162,7 +165,7 @@ export function openHabitat(): void {
     g.strokeStyle = "#232c58";
     for (let x = 0; x <= W; x += 50) { const s = clip(cam(x, 0), cam(x, H)); if (s) line(at(s[0], 0), at(s[1], 0)); }
     for (let y = 0; y <= H; y += 40) { const s = clip(cam(0, y), cam(W, y)); if (s) line(at(s[0], 0), at(s[1], 0)); }
-    for (const p of w.pulses) {
+    for (const p of onGround()) {
       const fade = Math.max(0.35, 1 - p.r / 1400);
       if (p.talk) continue;
       // a mind's call goes out low in its colour; the echo stands taller
@@ -172,7 +175,7 @@ export function openHabitat(): void {
       if (m.belief !== null && !p.ghost) wall(p.x, p.y, m.belief * (w.t - p.t0), 9, m.hue, fade * 0.9, [6, 8]);
     }
     // words in flight: beads of light in the speaker's colour, each carrying its number and its age
-    for (const p of w.pulses) {
+    for (const p of onGround()) {
       const k = p.talk;
       if (!k || p.r < 12) continue;
       const hue = hueOf(k.who);
@@ -235,10 +238,10 @@ export function openHabitat(): void {
     const k = 0.2, ox = 16, oy = ch - H * k - 16;
     g.fillStyle = "rgba(5,6,15,0.85)"; g.fillRect(ox, oy, W * k, H * k);
     g.save(); g.beginPath(); g.rect(ox, oy, W * k, H * k); g.clip();
-    for (const p of w.pulses) {
+    for (const p of onGround()) {
       ring(ox + p.x * k, oy + p.y * k, p.r * k, p.ghost ? "#ff4d6d" : p.talk ? hueOf(p.talk.who) : p.call !== undefined ? w.minds[p.call]!.hue : "#46569c", p.talk ? [2, 5] : []);
     }
-    for (const p of postsOf(w)) { if (p.gone) continue; g.strokeStyle = p.by === undefined ? "#8a9cf0" : w.minds[p.by]!.hue; g.strokeRect(ox + p.x * k - 4, oy + p.y * k - 4, 8, 8); }
+    for (const p of postsOf(w)) { if (p.gone) continue; g.strokeStyle = p.by === undefined ? "#8a9cf0" : w.minds[p.by]!.hue; g.setLineDash(p.w ? [2, 2] : []); g.strokeRect(ox + p.x * k - 4, oy + p.y * k - 4, 8, 8); g.setLineDash([]); if (p.w) text("unseen", ox + p.x * k + 7, oy + p.y * k + 3, "#ffd166", 10); }
     for (const o of w.minds) { g.fillStyle = o.hue; g.fillRect(ox + o.x * k - 3, oy + o.y * k - 3, 6, 6); }
     g.strokeStyle = "#ffffff";
     line([ox + you.x * k, oy + you.y * k], [ox + you.x * k + cos * 14, oy + you.y * k + sin * 14]);
@@ -257,7 +260,7 @@ export function openHabitat(): void {
     }
     if (w.dark) text("Beacons off: they learn only by calling and timing the echo. Try Q or E.", 16, 100, "#ffc46b", 14);
     if (w.pulses.some((p) => p.ghost)) text("You rewrote the past. Red signals come from the future you erased.", 16, 122, "#ff4d6d", 14);
-    text(carry !== null ? "You carry a post. G sets it down." : `G lift a post   X break a raised stone   stone left: ${stoneLeft(w)}`, 16, 144, carry !== null ? "#ffffff" : "#7f8bb5");
+    text(carry !== null ? "You carry a post. G sets it down." : `G lift a post   P push it out of sight   X break a raised stone   stone left: ${stoneLeft(w)}`, 16, 144, carry !== null ? "#ffffff" : "#7f8bb5");
     const px = cw - side + 16;
     text("The law of this world", px, 30, "#7f8bb5");
     text(`Signals travel ${w.speed}`, px, 55, "#eef2ff", 19);
@@ -277,7 +280,8 @@ export function openHabitat(): void {
     text(m.belief === null ? "" : m.teller != null ? `On ${m.teller === YOU ? "your" : `${speaker(w, m.teller)}'s`} word, measured ${ageOf}s ago.` : inDark(w, m) ? `Its own measurement, ${ageOf}s old.` : "Its own measurement.", px, 298, m.teller != null ? hueOf(m.teller) : "#c9d4ee", 12);
     const due = expected(w, m);
     text(due === null ? "Expecting nothing." : due >= w.t ? `Next signal due in ${(due - w.t).toFixed(1)}s` : `Overdue by ${(w.t - due).toFixed(1)}s`, px, 316, "#c9d4ee", 12);
-    text(m.probe ? "It called out and is timing the echo." : m.tests ? `Tests it has run itself: ${m.tests}` : m.miss === undefined ? "Dashed walls are what it predicts." : `Last one came ${Math.abs(m.miss).toFixed(1)}s ${m.miss < 0 ? "early" : "late"} (${(m.surprise ?? 0).toFixed(1)}\u00d7 its error)`, px, 333, "#7f8bb5", 11);
+    const hid = (m.deep ?? []).filter((x) => x > 0);
+    text(m.odd ? "An echo was off. Law or post? It is checking." : hid.length ? `It infers a post ${hid[0]!.toFixed(0)} out of sight.` : m.probe ? "It called out and is timing the echo." : m.tests ? `Tests it has run itself: ${m.tests}` : m.miss === undefined ? "Dashed walls are what it predicts." : `Last one came ${Math.abs(m.miss).toFixed(1)}s ${m.miss < 0 ? "early" : "late"} (${(m.surprise ?? 0).toFixed(1)}\u00d7 its error)`, px, 333, "#7f8bb5", 11);
     text("How far it trusts", px, 358, "#7f8bb5", 12);
     [0, 1, 2, YOU].filter((who) => who !== sel).forEach((who, i) => {
       const x = px + i * 98, t = trustIn(m, who);

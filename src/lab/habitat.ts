@@ -6,7 +6,9 @@ export interface Talk { who: number; v: number; asOf: number }
 export interface News { v: number; asOf: number; judged: boolean }
 export interface Pulse { x: number; y: number; t0: number; r: number; yours: boolean; heard: number[]; talk?: Talk; n?: number; ghost?: boolean; from?: number;
   /** a mind's own test: who called, off which post; `sent` marks the echo coming back, `done` that it has landed */
-  call?: number; post?: number; sent?: number; done?: boolean }
+  call?: number; post?: number; sent?: number; done?: boolean
+  /** how far along the unseen fourth direction it set out from */
+  w?: number }
 export interface Memory { t: number; text: string }
 export interface Mind {
   name: string; hue: string; blur: number; x: number; y: number; heading: number;
@@ -25,11 +27,16 @@ export interface Mind {
   probe?: { t: number; x: number; y: number; post: number; why: string }; tested?: number; tests?: number;
   /** where it last learned each post stands; a signal carries its place, so only light brings news */
   map?: ([number, number] | null)[];
+  /** how far out of sight it has inferred each post to lie, and an echo it cannot yet explain */
+  deep?: number[]; odd?: { post: number; v: number; d: number; took: number };
   said?: number; saidAt?: number; noted?: string; ear?: { t: number; who: number; v: number; age: number };
 }
 export interface World { t: number; speed: number; next: number; seed: number; pulses: Pulse[]; minds: Mind[]; dark?: boolean; curious?: boolean; posts?: Post[]; stone?: number }
 /** matter: a post stands where it was last put; `by` marks a stone a mind raised, which sends no beacon */
-export interface Post { x: number; y: number; by?: number; gone?: boolean }
+export interface Post { x: number; y: number; by?: number; gone?: boolean; w?: number }
+/** how far a signal must travel from where it set out to a point on the ground */
+export const reach = (p: { x: number; y: number; w?: number }, x: number, y: number): number => Math.hypot(x - p.x, y - p.y, p.w ?? 0);
+export const DEPTH = 180;
 export const STONE = 3, FAR = 230;
 export const stoneLeft = (w: World): number => w.stone ?? STONE;
 export const postsOf = (w: World): Post[] => (w.posts ??= BEACONS.map(([x, y]) => ({ x, y })));
@@ -207,9 +214,9 @@ function inquire(w: World, m: Mind, i: number): void {
     if (postsOf(w)[m.probe.post]?.by === i) { mapOf(m)[m.probe.post] = null; remember(w, m, "my stone never answered"); }
     delete m.probe;
   }
-  const why = m.doubt.length ? "doubt" : m.teller != null ? "hearsay" : w.t - (m.felt ?? 0) > QUIET ? "quiet" : null;
+  const why = m.doubt.length || m.odd ? "doubt" : m.teller != null ? "hearsay" : w.t - (m.felt ?? 0) > QUIET ? "quiet" : null;
   if (!why || w.t - (m.tested ?? -99) < 3 + i) return;
-  const far = Array.from(mapOf(m), (s) => s ? Math.hypot(s[0] - m.x, s[1] - m.y) : Infinity);
+  const far = Array.from(mapOf(m), (s, k) => s && k !== m.odd?.post ? Math.hypot(s[0] - m.x, s[1] - m.y) : Infinity);
   let post = far.indexOf(Math.min(...far));
   if (!(far[post]! <= FAR)) post = raise(w, m, i) ?? post;
   if (post < 0) return;
@@ -222,12 +229,12 @@ function inquire(w: World, m: Mind, i: number): void {
 function answer(w: World, p: Pulse, echoes: Pulse[]): void {
   const i = p.call!, m = w.minds[i]!, stone = postsOf(w)[p.post!]!, { x: bx, y: by } = stone;
   if (p.sent === undefined && stone.gone) return;
-  const leg = p.sent === undefined ? Math.hypot(bx - p.x, by - p.y) : Math.hypot(m.x - p.x, m.y - p.y);
+  const leg = p.sent === undefined ? reach({ x: bx, y: by, w: stone.w ?? 0 }, p.x, p.y) : reach(p, m.x, m.y);
   if (p.done || p.r < leg) return;
   p.done = true;
   const at = w.t - (p.r - leg) / w.speed;
   if (p.sent === undefined) {
-    echoes.push({ x: bx, y: by, t0: at, r: p.r - leg, yours: false, heard: [], call: i, post: p.post!, sent: p.t0 });
+    echoes.push({ x: bx, y: by, t0: at, r: p.r - leg, yours: false, heard: [], call: i, post: p.post!, sent: p.t0, w: stone.w ?? 0 });
     return;
   }
   if (p.sent > w.t) { tear(w, m, `my echo, ${(p.sent - w.t).toFixed(0)}s before I call`); return; }
@@ -239,9 +246,10 @@ function answer(w: World, p: Pulse, echoes: Pulse[]): void {
   // it reckons with where it believes the post stands, not where the post is
   const known = mapOf(m)[p.post!];
   if (!known) return;
-  const d = Math.hypot(known[0] - q.x, known[1] - q.y) + Math.hypot(known[0] - m.x, known[1] - m.y);
+  const k = p.post!, a = Math.hypot(known[0] - q.x, known[1] - q.y), b = Math.hypot(known[0] - m.x, known[1] - m.y);
+  const h = m.deep?.[k] ?? 0, d = Math.hypot(a, h) + Math.hypot(b, h);
   if (d < 60) return;
-  const v = d / ((at - q.t) * (1 + (random(w) + random(w) + random(w) - 1.5) * 2 * m.blur));
+  const took = (at - q.t) * (1 + (random(w) + random(w) + random(w) - 1.5) * 2 * m.blur), v = d / took;
   // a stone of its own that disagrees with fresh light: it blames the stone before the law
   if (stone.by === i && m.belief !== null && w.t - (m.felt ?? -99) <= QUIET && !fits(d / v, d, m.belief, m) && !(m.doubt.length && fits(d / v, d, m.doubt[0]!, m))) {
     mapOf(m)[p.post!] = null;
@@ -249,6 +257,24 @@ function answer(w: World, p: Pulse, echoes: Pulse[]): void {
     return;
   }
   if (q.why !== "quiet" || m.belief === null) remember(w, m, `my echo says ${v.toFixed(0)}`);
+  const odd = m.odd, holds = m.belief !== null && fits(took, d, m.belief, m);
+  // one echo off its prediction has two explanations: the law, or that post. Another post can tell them apart.
+  if (!odd && m.belief !== null && !holds) {
+    m.odd = { post: k, v, d: a + b, took };
+    remember(w, m, "that echo is off: the law, or the post?");
+    return;
+  }
+  if (odd && odd.post !== k) {
+    delete m.odd;
+    if (holds) {
+      const half = m.belief! * odd.took / 2, flat = odd.d / 2, out = Math.sqrt(Math.max(0, half * half - flat * flat));
+      const was = m.deep?.[odd.post] ?? 0;
+      (m.deep ??= [])[odd.post] = out < 90 ? 0 : out;
+      if (out >= 90) remember(w, m, `the law holds. That post is ${out.toFixed(0)} away where I can't see`);
+      else if (was) remember(w, m, "the hidden post has come back");
+      else { mapOf(m)[odd.post] = null; remember(w, m, "the law holds: that post is not where I thought"); }
+    } else observe(w, m, odd.v, odd.d);
+  }
   observe(w, m, v, d);
 }
 
@@ -265,7 +291,7 @@ export function step(w: World, dt: number): void {
   w.t += dt;
   while (w.t >= w.next) {
     const k = Math.round(w.next / 1.4) % BEACONS.length, b = postsOf(w)[k]!;
-    if (!w.dark) { send(w, b.x, b.y); Object.assign(w.pulses[w.pulses.length - 1]!, { n: w.next, from: k }); }
+    if (!w.dark) { send(w, b.x, b.y); Object.assign(w.pulses[w.pulses.length - 1]!, { n: w.next, from: k, w: b.w ?? 0 }); }
     w.next += 1.4;
   }
   for (const m of w.minds) {
@@ -279,7 +305,7 @@ export function step(w: World, dt: number): void {
     p.r += w.speed * dt;
     if (p.call !== undefined) { answer(w, p, echoes); continue; }
     w.minds.forEach((m, i) => {
-      const d = Math.hypot(m.x - p.x, m.y - p.y);
+      const d = reach(p, m.x, m.y);
       if (p.heard.includes(i) || p.r < d) return;
       p.heard.push(i);
       if (p.talk) {
@@ -301,7 +327,9 @@ export function step(w: World, dt: number): void {
       if (d < 60) return; // too close to time
       const took = w.t - (p.r - d) / w.speed - p.t0;
       const err = (random(w) + random(w) + random(w) - 1.5) * 2 * m.blur;
-      observe(w, m, d / (took * (1 + err)), d);
+      // it only knows what it has inferred about depth, not where the signal really set out
+      const thinks = Math.hypot(m.x - p.x, m.y - p.y, p.from === undefined ? 0 : m.deep?.[p.from] ?? 0);
+      observe(w, m, thinks / (took * (1 + err)), thinks);
     });
   }
   w.minds.forEach((m, i) => {
