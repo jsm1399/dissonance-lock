@@ -1,5 +1,5 @@
 /** The view from inside: you walk the field, the minds go on whether you watch or not. */
-import { BEACONS, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, keep, rewind, send, speaker, step, tell, trustIn } from "./habitat.js";
+import { H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, keep, postsOf, stoneLeft, rewind, send, speaker, step, tell, trustIn } from "./habitat.js";
 const KEY = "dissonance-lock-habitat";
 const EYE = 30, NEAR = 4;
 let closeOpen = null;
@@ -42,8 +42,14 @@ export function openHabitat() {
         tell(w, you.x, you.y, v);
     } };
     const beacons = () => { w.dark = !w.dark; };
+    let carry = null;
+    const nearest = (stonesOnly) => postsOf(w).findIndex((p) => !p.gone && (!stonesOnly || p.by !== undefined) && Math.hypot(p.x - you.x, p.y - you.y) < 55);
+    const lift = () => { const n = nearest(false); carry = carry !== null || n < 0 ? null : n; };
+    const smash = () => { const n = nearest(true); if (n < 0)
+        return; postsOf(w)[n].gone = true; w.stone = stoneLeft(w) + 1; if (carry === n)
+        carry = null; };
     const past = [];
-    const undo = () => { w = rewind(w, past) ?? w; };
+    const undo = () => { carry = null; w = rewind(w, past) ?? w; };
     const hueOf = (who) => who === YOU ? "#ffffff" : w.minds[who].hue;
     const close = () => {
         save();
@@ -75,6 +81,10 @@ export function openHabitat() {
             beacons();
         else if (k === "z")
             undo();
+        else if (k === "g")
+            lift();
+        else if (k === "x")
+            smash();
         else if (k >= "1" && k <= "3")
             sel = Number(k) - 1;
     };
@@ -132,6 +142,11 @@ export function openHabitat() {
         you.y = Math.max(10, Math.min(H - 10, you.y + Math.sin(you.yaw) * go));
         const gap = (p, at) => Math.hypot(at.x - p.x, at.y - p.y) - p.r;
         const ahead = w.pulses.filter((p) => !p.yours && !p.talk && gap(p, before) > 0);
+        const held1 = carry === null ? undefined : postsOf(w)[carry];
+        if (held1) {
+            held1.x = Math.max(10, Math.min(W - 10, you.x + Math.cos(you.yaw) * 30));
+            held1.y = Math.max(10, Math.min(H - 10, you.y + Math.sin(you.yaw) * 30));
+        }
         w.curious = true;
         step(w, dt);
         keep(past, w);
@@ -275,15 +290,17 @@ export function openHabitat() {
         }
         tags = [];
         const things = [
-            ...BEACONS.map(([x, y]) => ({ c: cam(x, y), i: -1 })),
-            ...w.minds.map((o, i) => ({ c: cam(o.x, o.y), i })),
+            ...postsOf(w).filter((p) => !p.gone).map((p) => ({ c: cam(p.x, p.y), i: -1, by: p.by })),
+            ...w.minds.map((o, i) => ({ c: cam(o.x, o.y), i, by: undefined })),
         ].filter((t) => t.c[0] > NEAR * 3).sort((a, b) => b.c[0] - a.c[0]);
         for (const t of things) {
             const k = focal / t.c[0];
             if (t.i < 0) {
-                const [bx, by] = at(t.c, 0), [, top] = at(t.c, 90);
-                g.fillStyle = "#8a9cf0";
+                const [bx, by] = at(t.c, 0), [, top] = at(t.c, t.by === undefined ? 90 : 45);
+                g.fillStyle = t.by === undefined ? "#8a9cf0" : w.minds[t.by].hue;
+                g.globalAlpha = Math.max(0.3, Math.min(1, (t.c[0] / 110) ** 2));
                 g.fillRect(bx - 3 * k, top, 6 * k, by - top);
+                g.globalAlpha = 1;
                 continue;
             }
             const o = w.minds[t.i], shocked = w.t - o.shock < 1.5;
@@ -330,6 +347,12 @@ export function openHabitat() {
         for (const p of w.pulses) {
             ring(ox + p.x * k, oy + p.y * k, p.r * k, p.ghost ? "#ff4d6d" : p.talk ? hueOf(p.talk.who) : p.call !== undefined ? w.minds[p.call].hue : "#46569c", p.talk ? [2, 5] : []);
         }
+        for (const p of postsOf(w)) {
+            if (p.gone)
+                continue;
+            g.strokeStyle = p.by === undefined ? "#8a9cf0" : w.minds[p.by].hue;
+            g.strokeRect(ox + p.x * k - 4, oy + p.y * k - 4, 8, 8);
+        }
         for (const o of w.minds) {
             g.fillStyle = o.hue;
             g.fillRect(ox + o.x * k - 3, oy + o.y * k - 3, 6, 6);
@@ -355,6 +378,7 @@ export function openHabitat() {
             text("Beacons off: they learn only by calling and timing the echo. Try Q or E.", 16, 100, "#ffc46b", 14);
         if (w.pulses.some((p) => p.ghost))
             text("You rewrote the past. Red signals come from the future you erased.", 16, 122, "#ff4d6d", 14);
+        text(carry !== null ? "You carry a post. G sets it down." : `G lift a post   X break a raised stone   stone left: ${stoneLeft(w)}`, 16, 144, carry !== null ? "#ffffff" : "#7f8bb5");
         const px = cw - side + 16;
         text("The law of this world", px, 30, "#7f8bb5");
         text(`Signals travel ${w.speed}`, px, 55, "#eef2ff", 19);
@@ -396,7 +420,7 @@ export function openHabitat() {
             text(e.text, px, y + 14, "#c9d4ee", 12);
         });
         button("Esc  leave", px, ch - 46, 110, close);
-        button("Begin a new world", px + 120, ch - 46, 180, () => { w = createWorld(1 + (Date.now() % 100000)); past.length = 0; save(); });
+        button("Begin a new world", px + 120, ch - 46, 180, () => { w = createWorld(1 + (Date.now() % 100000)); past.length = 0; carry = null; save(); });
         if (closeOpen === close)
             raf = requestAnimationFrame(frame);
     }

@@ -1,4 +1,11 @@
-# STATUS — Dissonance-Lock v2.23
+# STATUS — Dissonance-Lock v2.24
+
+## v2.24: matter
+- Posts are objects: G carries one, minds spend stone (3) to raise their own, X breaks a raised stone.
+- A mind knows where a post stands only from signals that reached it: move one in the dark and its echo test misleads it.
+- A mind whose own stone disagrees with fresh light drops it (it can be wrong about that).
+- Moved: matter and energy. Not moved: higher dimensions (stale). Three-release review is due now.
+- Limits: matter does not block or collide; echo sharpness does not improve with distance (stones only make tests quicker).
 
 ## v2.23: the minds experiment
 - New: a mind with a doubt, only hearsay, or nothing to time calls to the nearest post and times the echo (`inquire`, `answer` in habitat.ts; on in the view via `World.curious`). With the beacons out they find a changed law themselves and test what you tell them.

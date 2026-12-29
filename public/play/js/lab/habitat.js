@@ -1,6 +1,10 @@
 /** The Inhabitants: a small world whose minds learn one law (how fast signals travel) only from what reaches them.
  *  Beacon signals carry their place and instant, so they can be timed. Talk carries only words: who, what, and how old. */
 export const W = 900, H = 640;
+export const STONE = 3, FAR = 230;
+export const stoneLeft = (w) => w.stone ?? STONE;
+export const postsOf = (w) => (w.posts ??= BEACONS.map(([x, y]) => ({ x, y })));
+export const mapOf = (m) => (m.map ??= BEACONS.map(([x, y]) => [x, y]));
 export const YOU = 3;
 /** seconds with nothing to time before a mind will take another's word, and the trust a speaker needs */
 export const QUIET = 6, TRUSTED = 0.5;
@@ -173,6 +177,18 @@ function lean(w, m) {
     }
     m.dated = n.asOf;
 }
+/** a mind spends stone to stand a post of its own close by, so that its tests come back sooner */
+function raise(w, m, i) {
+    const posts = postsOf(w);
+    if (stoneLeft(w) < 1 || posts.some((p) => p.by === i && !p.gone))
+        return null;
+    const a = Math.atan2(H / 2 - m.y, W / 2 - m.x), x = m.x + Math.cos(a) * 90, y = m.y + Math.sin(a) * 90;
+    posts.push({ x, y, by: i });
+    w.stone = stoneLeft(w) - 1;
+    mapOf(m)[posts.length - 1] = [x, y];
+    remember(w, m, "posts are far: I raise a stone");
+    return posts.length - 1;
+}
 /** with a doubt, someone else's word, or nothing to time, a curious mind calls to the nearest post and listens */
 function inquire(w, m, i) {
     if (!w.curious)
@@ -180,12 +196,21 @@ function inquire(w, m, i) {
     if (m.probe) {
         if (w.t - m.probe.t < 45)
             return;
+        if (postsOf(w)[m.probe.post]?.by === i) {
+            mapOf(m)[m.probe.post] = null;
+            remember(w, m, "my stone never answered");
+        }
         delete m.probe;
     }
     const why = m.doubt.length ? "doubt" : m.teller != null ? "hearsay" : w.t - (m.felt ?? 0) > QUIET ? "quiet" : null;
     if (!why || w.t - (m.tested ?? -99) < 3 + i)
         return;
-    const far = BEACONS.map(([x, y]) => Math.hypot(x - m.x, y - m.y)), post = far.indexOf(Math.min(...far));
+    const far = Array.from(mapOf(m), (s) => s ? Math.hypot(s[0] - m.x, s[1] - m.y) : Infinity);
+    let post = far.indexOf(Math.min(...far));
+    if (!(far[post] <= FAR))
+        post = raise(w, m, i) ?? post;
+    if (post < 0)
+        return;
     m.probe = { t: w.t, x: m.x, y: m.y, post, why };
     if (why !== "quiet")
         remember(w, m, why === "doubt" ? "not sure: I call and listen" : "only their word: I'll test it");
@@ -193,7 +218,9 @@ function inquire(w, m, i) {
 }
 /** a call bounces off its post; the caller times the round trip from where it stood to where it now stands */
 function answer(w, p, echoes) {
-    const i = p.call, m = w.minds[i], [bx, by] = BEACONS[p.post];
+    const i = p.call, m = w.minds[i], stone = postsOf(w)[p.post], { x: bx, y: by } = stone;
+    if (p.sent === undefined && stone.gone)
+        return;
     const leg = p.sent === undefined ? Math.hypot(bx - p.x, by - p.y) : Math.hypot(m.x - p.x, m.y - p.y);
     if (p.done || p.r < leg)
         return;
@@ -213,10 +240,20 @@ function answer(w, p, echoes) {
     delete m.probe;
     m.tested = w.t;
     m.tests = (m.tests ?? 0) + 1;
-    const d = Math.hypot(bx - q.x, by - q.y) + leg;
+    // it reckons with where it believes the post stands, not where the post is
+    const known = mapOf(m)[p.post];
+    if (!known)
+        return;
+    const d = Math.hypot(known[0] - q.x, known[1] - q.y) + Math.hypot(known[0] - m.x, known[1] - m.y);
     if (d < 60)
         return;
     const v = d / ((at - q.t) * (1 + (random(w) + random(w) + random(w) - 1.5) * 2 * m.blur));
+    // a stone of its own that disagrees with fresh light: it blames the stone before the law
+    if (stone.by === i && m.belief !== null && w.t - (m.felt ?? -99) <= QUIET && !fits(d / v, d, m.belief, m) && !(m.doubt.length && fits(d / v, d, m.doubt[0], m))) {
+        mapOf(m)[p.post] = null;
+        remember(w, m, "my stone is not where I left it");
+        return;
+    }
     if (q.why !== "quiet" || m.belief === null)
         remember(w, m, `my echo says ${v.toFixed(0)}`);
     observe(w, m, v, d);
@@ -231,10 +268,10 @@ export function send(w, x, y, yours = false) {
 export function step(w, dt) {
     w.t += dt;
     while (w.t >= w.next) {
-        const b = BEACONS[Math.round(w.next / 1.4) % BEACONS.length];
+        const k = Math.round(w.next / 1.4) % BEACONS.length, b = postsOf(w)[k];
         if (!w.dark) {
-            send(w, b[0], b[1]);
-            w.pulses[w.pulses.length - 1].n = w.next;
+            send(w, b.x, b.y);
+            Object.assign(w.pulses[w.pulses.length - 1], { n: w.next, from: k });
         }
         w.next += 1.4;
     }
@@ -264,6 +301,12 @@ export function step(w, dt) {
                 else
                     hear(w, m, p.talk);
                 return;
+            }
+            if (p.from !== undefined && !p.ghost) {
+                const old = mapOf(m)[p.from];
+                if (old && Math.hypot(old[0] - p.x, old[1] - p.y) > 40)
+                    remember(w, m, "a post has moved");
+                mapOf(m)[p.from] = [p.x, p.y];
             }
             const sent = p.t0 - (w.t - (p.r - d) / w.speed);
             const again = p.n !== undefined && (m.stamps ??= []).includes(p.n);
