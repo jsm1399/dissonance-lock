@@ -1,4 +1,10 @@
-# Dissonance-Lock status (v2.30)
+# Dissonance-Lock status (v2.31)
+
+## v2.31: the future you undo
+- A mind that feels a signal before it was sent concludes time runs back, walks to where the signal said its post would be, and counts down.
+- The real signal settles it: CAME TRUE, or WAS WRONG (it then stops acting on early signals). Violet marker on ground and chart.
+- Frontier: time and causality (also synthetic minds). Limits: one expectation at a time; the trust lost is never regained; a wall can make "nothing came".
+
 
 ## v2.30: minds ask whether someone is there
 - Deeds no mind can do (a post moved, something standing between, your voice) make a mind ask for a sign: a gold wall of light, and it stands still 40 s.

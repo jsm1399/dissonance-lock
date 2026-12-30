@@ -199,6 +199,27 @@ function tear(w, m, text) {
         remember(w, m, text);
     m.torn = w.t;
 }
+function foretell(w, m, p) {
+    if (p.from === undefined || p.n === undefined || p.n - w.t < 1.5)
+        return;
+    const old = mapOf(m)[p.from], moved = !!old && Math.hypot(old[0] - p.x, old[1] - p.y) > 40, f = m.ahead;
+    // one expectation at a time; news of a change outranks news that nothing changes
+    if (f && (f.got === undefined ? f.moved || !moved : w.t - f.end < 6))
+        return;
+    m.ahead = { k: p.from, n: p.n, at: [p.x, p.y], go: !m.forks, moved };
+    remember(w, m, m.forks ? "a future again. I will wait and see" : `time runs back: post due there in ${(p.n - w.t).toFixed(0)}s`);
+}
+/** the foretold signal itself arrives, and is held against what was heard early */
+function fulfil(w, m, p) {
+    const f = m.ahead;
+    if (!f || f.got !== undefined || p.from !== f.k || p.n !== f.n || p.thru || p.leak)
+        return;
+    f.got = Math.hypot(f.at[0] - p.x, f.at[1] - p.y) <= 40;
+    f.end = w.t;
+    if (!f.got)
+        m.forks = true;
+    remember(w, m, f.got ? "it came as I foretold" : "wrong. What I heard early need not happen");
+}
 /** words reach a mind: it keeps them, and notes where they clash with what it believes */
 function hear(w, m, k) {
     m.news ??= [null, null, null, null];
@@ -516,7 +537,13 @@ export function step(w, dt) {
     for (const m of w.minds) {
         const ox = m.x, oy = m.y;
         m.heading += (random(w) - 0.5) * dt * 2;
-        const pace = m.asked !== undefined && !m.hush ? 0 : 9 * dt; // it stands still to wait for an answer
+        let pace = m.asked !== undefined && !m.hush ? 0 : 9 * dt; // it stands still to wait for an answer
+        const f = m.ahead;
+        if (f && f.go && f.got === undefined) { // it hurries to where it expects the post to be
+            const far = Math.hypot(f.at[0] - m.x, f.at[1] - m.y);
+            m.heading = Math.atan2(f.at[1] - m.y, f.at[0] - m.x);
+            pace = far > 40 ? 40 * dt : 0;
+        }
         m.x += Math.cos(m.heading) * pace;
         m.y += Math.sin(m.heading) * pace;
         if (m.x < 60 || m.x > W - 60 || m.y < 60 || m.y > H - 60)
@@ -563,6 +590,8 @@ export function step(w, dt) {
                 }
                 return;
             }
+            if (!p.ghost)
+                fulfil(w, m, p);
             if (p.from !== undefined && !p.ghost) {
                 if (placed(w, m, i, p.from, p.x, p.y, echoes))
                     return;
@@ -580,6 +609,8 @@ export function step(w, dt) {
                 m.stamps = [...m.stamps.slice(-19), p.n];
             if (sent > 0) {
                 tear(w, m, `felt it ${sent.toFixed(0)}s before it was sent`);
+                if (p.ghost)
+                    foretell(w, m, p);
                 return;
             }
             if (again) {
@@ -603,6 +634,10 @@ export function step(w, dt) {
             remember(w, m, "no answer. Perhaps I imagined it");
         }
         listen(w, m);
+        if (m.ahead && m.ahead.got === undefined && w.t > m.ahead.n + 15) {
+            delete m.ahead;
+            remember(w, m, "the hour passed and nothing came");
+        }
         weigh(w, m);
         lean(w, m);
         inquire(w, m, i);

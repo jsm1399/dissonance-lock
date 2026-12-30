@@ -46,6 +46,8 @@ export function openHabitat(): void {
   let away: ReturnType<typeof live> = null;
   const undo = (): void => { carry = null; w = rewind(w, past) ?? w; };
   const hop = (): void => { if (!w.other) return; w = cross(w); carry = null; past.length = 0; away = null; hit = -9; };
+  const showing = (o: World["minds"][number]) => o.ahead && (o.ahead.got === undefined || w.t - o.ahead.end! < 8) ? o.ahead : null;
+  const fore = (o: World["minds"][number]): string => { const f = showing(o); return !f ? "" : f.got === undefined ? ` · foretells ${Math.max(0, f.n - w.t).toFixed(0)}s` : f.got ? " · CAME TRUE" : " · WAS WRONG"; };
   const hueOf = (who: number): string => who === YOU ? "#ffffff" : w.minds[who]!.hue;
   const close = (): void => {
     save(); cancelAnimationFrame(raf); canvas.remove();
@@ -213,6 +215,8 @@ export function openHabitat(): void {
       // the ghost: where the chosen mind believes this signal is
       if (m.belief !== null && !p.ghost) wall(p.x, p.y, m.belief * (w.t - p.t0), 9, m.hue, fade * 0.9, [6, 8]);
     }
+    // foretellings: a violet ghost of the post where a mind expects it, tied to that mind's colour
+    for (const o of w.minds) { const f = showing(o); if (!f) continue; const c = f.got === undefined ? "#c77dff" : f.got ? "#7dff9b" : "#ff4d6d"; wall(f.at[0], f.at[1], 14, 60, c, 0.9, [4, 4]); wall(f.at[0], f.at[1], 26, 6, o.hue, 0.8, [3, 5]); }
     // the other reality shows through: its signals, posts and minds, faint and dashed
     if (w.other) {
       const o = w.other;
@@ -271,7 +275,7 @@ export function openHabitat(): void {
       g.lineWidth = 1;
       const label = head - 6 * k - 30;
       g.textAlign = "center";
-      text(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}${o.asked !== undefined ? " · SIGN?" : o.knows ? " · knows someone" : ""}`, x, label, o.hue, 15);
+      text(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}${o.asked !== undefined ? " · SIGN?" : o.knows ? " · knows someone" : ""}${fore(o)}`, x, label - (showing(o) ? t.i * 34 : 0), o.hue, 15);
       if (o.hush) text("one post is silent", x, label + 16, "#ffc46b", 12);
       else if (o.ear && w.t - o.ear.t < 2) text(`hears ${speaker(w, o.ear.who)}: ${o.ear.v.toFixed(0)}`, x, label + 16, hueOf(o.ear.who), 12);
       else if (o.probe) text("listening for its echo", x, label + 16, o.hue, 12);
@@ -293,6 +297,7 @@ export function openHabitat(): void {
     for (const s of shadows) { g.fillStyle = "rgba(120,130,190,0.14)"; g.beginPath(); s.forEach(([x, y], i) => { if (i) g.lineTo(ox + x * k, oy + y * k); else g.moveTo(ox + x * k, oy + y * k); }); g.fill(); }
     for (const q of standing(w)) { g.strokeStyle = "#ffffff"; g.lineWidth = 3; line([ox + q.x1 * k, oy + q.y1 * k], [ox + q.x2 * k, oy + q.y2 * k]); g.lineWidth = 1; }
     for (const p of postsOf(w)) { if (p.gone) continue; g.strokeStyle = p.by === undefined ? "#8a9cf0" : w.minds[p.by]!.hue; g.setLineDash(p.w ? [2, 2] : []); g.strokeRect(ox + p.x * k - 4, oy + p.y * k - 4, 8, 8); g.setLineDash([]); if (p.w) text("unseen", ox + p.x * k + 7, oy + p.y * k + 3, "#ffd166", 10); }
+    for (const o of w.minds) { const f = showing(o); if (!f) continue; g.strokeStyle = "#c77dff"; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(ox + o.x * k, oy + o.y * k); g.lineTo(ox + f.at[0] * k, oy + f.at[1] * k); g.stroke(); g.strokeRect(ox + f.at[0] * k - 6, oy + f.at[1] * k - 6, 12, 12); g.setLineDash([]); }
     for (const o of w.minds) { g.fillStyle = o.hue; g.fillRect(ox + o.x * k - 3, oy + o.y * k - 3, 6, 6); }
     for (const o of w.other?.minds ?? []) { g.strokeStyle = o.hue; g.setLineDash([2, 2]); g.strokeRect(ox + o.x * k - 4, oy + o.y * k - 4, 8, 8); g.setLineDash([]); }
     g.strokeStyle = "#ffffff";
@@ -320,7 +325,7 @@ export function openHabitat(): void {
       const deep = [w, w.other].some((r) => postsOf(r).slice(0, 3).some((p) => p.w && !p.gone));
       text(found ? `Minds that know of another world: ${found}` : deep ? "A deep post is heard in both realities. Give minds a minute." : "Cross, move a lit post (G), push it deep (P), cross back.", 156, 212, "#3cf2d0", 13);
       button("V  cross over", 16, 194, 130, hop);
-    } else text("Z rewinds and leaves this future running as a second reality.", 16, 166, "#7f8bb5");
+    } else text("Move a post (G), wait 6s, rewind (Z): a mind acts on the future you undo.", 16, 166, "#7f8bb5");
     const ly = w.other ? 244 : 190;
     text(`F raise or take down a wall (${WALL})   energy ${energyOf(w).toFixed(0)}`, 16, ly, "#eef2ff");
     g.fillStyle = "#1a2250"; g.fillRect(16, ly + 8, FULL * 2, 6);

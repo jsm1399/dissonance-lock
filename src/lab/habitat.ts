@@ -41,6 +41,9 @@ export interface Mind {
 /** signs: events none of them could have caused (k: the post, -1 for a wall, -2 for a voice). asked: waiting for an answer. */
 export interface Mind { signs?: { t: number; k: number }[]; asked?: number; knows?: boolean; told?: boolean }
 export const WAIT = 40;
+/** what an early signal told a mind: post k will speak from `at` in the signal of time n. forks: it has learned that a heard future need not happen */
+export interface Foretold { k: number; n: number; at: [number, number]; go: boolean; moved: boolean; got?: boolean; end?: number }
+export interface Mind { ahead?: Foretold; forks?: boolean }
 export interface World { stamp?: number; t: number; speed: number; next: number; seed: number; pulses: Pulse[]; minds: Mind[]; dark?: boolean; curious?: boolean; posts?: Post[]; stone?: number; side?: number; other?: World; walls?: Wall[]; energy?: number }
 /** solid matter on the ground: no signal passes through it while it stands */
 export interface Wall { x1: number; y1: number; x2: number; y2: number; up: number; down?: number }
@@ -227,6 +230,24 @@ export const otherLine = (o: World): string =>
 function tear(w: World, m: Mind, text: string): void {
   if (w.t - (m.torn ?? -99) > 1) remember(w, m, text);
   m.torn = w.t;
+}
+
+function foretell(w: World, m: Mind, p: Pulse): void {
+  if (p.from === undefined || p.n === undefined || p.n - w.t < 1.5) return;
+  const old = mapOf(m)[p.from], moved = !!old && Math.hypot(old[0] - p.x, old[1] - p.y) > 40, f = m.ahead;
+  // one expectation at a time; news of a change outranks news that nothing changes
+  if (f && (f.got === undefined ? f.moved || !moved : w.t - f.end! < 6)) return;
+  m.ahead = { k: p.from, n: p.n, at: [p.x, p.y], go: !m.forks, moved };
+  remember(w, m, m.forks ? "a future again. I will wait and see" : `time runs back: post due there in ${(p.n - w.t).toFixed(0)}s`);
+}
+/** the foretold signal itself arrives, and is held against what was heard early */
+function fulfil(w: World, m: Mind, p: Pulse): void {
+  const f = m.ahead;
+  if (!f || f.got !== undefined || p.from !== f.k || p.n !== f.n || p.thru || p.leak) return;
+  f.got = Math.hypot(f.at[0] - p.x, f.at[1] - p.y) <= 40;
+  f.end = w.t;
+  if (!f.got) m.forks = true;
+  remember(w, m, f.got ? "it came as I foretold" : "wrong. What I heard early need not happen");
 }
 
 /** words reach a mind: it keeps them, and notes where they clash with what it believes */
@@ -487,7 +508,13 @@ export function step(w: World, dt: number): void {
   for (const m of w.minds) {
     const ox = m.x, oy = m.y;
     m.heading += (random(w) - 0.5) * dt * 2;
-    const pace = m.asked !== undefined && !m.hush ? 0 : 9 * dt; // it stands still to wait for an answer
+    let pace = m.asked !== undefined && !m.hush ? 0 : 9 * dt; // it stands still to wait for an answer
+    const f = m.ahead;
+    if (f && f.go && f.got === undefined) { // it hurries to where it expects the post to be
+      const far = Math.hypot(f.at[0] - m.x, f.at[1] - m.y);
+      m.heading = Math.atan2(f.at[1] - m.y, f.at[0] - m.x);
+      pace = far > 40 ? 40 * dt : 0;
+    }
     m.x += Math.cos(m.heading) * pace;
     m.y += Math.sin(m.heading) * pace;
     if (m.x < 60 || m.x > W - 60 || m.y < 60 || m.y > H - 60) m.heading = Math.atan2(H / 2 - m.y, W / 2 - m.x);
@@ -511,6 +538,7 @@ export function step(w: World, dt: number): void {
         else { hear(w, m, p.talk); if (p.talk.who === YOU) sign(w, m, -2); }
         return;
       }
+      if (!p.ghost) fulfil(w, m, p);
       if (p.from !== undefined && !p.ghost) {
         if (placed(w, m, i, p.from, p.x, p.y, echoes)) return;
         const old = mapOf(m)[p.from];
@@ -522,7 +550,7 @@ export function step(w: World, dt: number): void {
       const sent = p.t0 - (w.t - (p.r - d) / w.speed);
       const again = p.n !== undefined && (m.stamps ??= []).includes(p.n);
       if (p.n !== undefined && !again) m.stamps = [...m.stamps!.slice(-19), p.n];
-      if (sent > 0) { tear(w, m, `felt it ${sent.toFixed(0)}s before it was sent`); return; }
+      if (sent > 0) { tear(w, m, `felt it ${sent.toFixed(0)}s before it was sent`); if (p.ghost) foretell(w, m, p); return; }
       if (again) { tear(w, m, "that same signal, a second time"); return; }
       if (d < 60) return; // too close to time
       const took = w.t - (p.r - d) / w.speed - p.t0;
@@ -540,6 +568,7 @@ export function step(w: World, dt: number): void {
       remember(w, m, "no answer. Perhaps I imagined it");
     }
     listen(w, m);
+    if (m.ahead && m.ahead.got === undefined && w.t > m.ahead.n + 15) { delete m.ahead; remember(w, m, "the hour passed and nothing came"); }
     weigh(w, m);
     lean(w, m);
     inquire(w, m, i);
