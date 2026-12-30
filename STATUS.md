@@ -1,4 +1,12 @@
-# Dissonance-Lock status: v2.28
+# Dissonance-Lock status (v2.29)
+
+## v2.29: leaks between realities
+- A post pushed into the fourth direction is also heard in the other reality (teal walls of light). Signals cross; matter does not.
+- A mind that hears one post swap between two places calls to both. If one answers and one is silent, it concludes there is another world and stops trusting signals from the empty place.
+- To see it: Z, carry a lit post far (G), push it (P), V back, wait about a minute.
+- Limits: the moved post must differ in place between realities; a wall can spoil the test; a ruled-out place stays ruled out (last 4); minds do not yet tell each other; never notices you.
+- Frontiers moved: alternate realities, higher dimensions, synthetic minds.
+- Browser-checked from a prepared save at 1366x768 and 1000x760; carrying and pushing the post by hand was not tried.
 
 ## v2.28: matter blocks signals
 F raises or takes down a wall (40 energy, half back; energy regrows 1/s; a mind's stone costs 20). Walls stop signals, talk, calls and echoes, cast shadows, and stop walkers. A mind that loses one post while others speak walks sideways to find out, and can conclude something stood between, or admit it cannot tell. A post in the fourth direction is heard past walls.

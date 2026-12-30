@@ -316,7 +316,7 @@ export function openHabitat() {
                 wall(p.x, p.y, p.r, p.sent === undefined ? 10 : 28, p.ghost ? "#ff4d6d" : w.minds[p.call].hue, fade, [], p);
                 continue;
             }
-            wall(p.x, p.y, p.r, 20, p.ghost ? "#ff4d6d" : p.yours ? "#ffffff" : "#8ea2ff", fade, [], p);
+            wall(p.x, p.y, p.r, 20, p.ghost ? "#ff4d6d" : p.leak ? "#3cf2d0" : p.yours ? "#ffffff" : "#8ea2ff", fade, [], p);
             // the ghost: where the chosen mind believes this signal is
             if (m.belief !== null && !p.ghost)
                 wall(p.x, p.y, m.belief * (w.t - p.t0), 9, m.hue, fade * 0.9, [6, 8]);
@@ -499,6 +499,9 @@ export function openHabitat() {
         if (w.other) {
             text(`You are in reality ${realityName(w.side)}. Dashed shapes are the other one.`, 16, 166, "#d9a6ff", 13);
             text(otherLine(w.other), 16, 184, "#d9a6ff", 13);
+            const found = [...w.minds, ...w.other.minds].filter((m) => m.beyond).length;
+            const deep = [w, w.other].some((r) => postsOf(r).slice(0, 3).some((p) => p.w && !p.gone));
+            text(found ? `Minds that know of another world: ${found}` : deep ? "A deep post is heard in both realities. Give minds a minute." : "Cross, move a lit post (G), push it deep (P), cross back.", 156, 212, "#3cf2d0", 13);
             button("V  cross over", 16, 194, 130, hop);
         }
         else
@@ -527,7 +530,7 @@ export function openHabitat() {
             }
             button(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}`, px + i * 98, 204, 92, () => { sel = i; });
         });
-        text(`${m.name} senses ${m.blur < 0.02 ? "sharply" : m.blur < 0.05 ? "fairly well" : "dimly"}`, px, 258, m.hue, 15);
+        text(`${m.name} ${m.beyond ? "knows of another world" : m.blur < 0.02 ? "senses sharply" : m.blur < 0.05 ? "senses fairly well" : "senses dimly"}`, px, 258, m.hue, 15);
         text(m.belief === null ? "Nothing has reached it yet." : `It believes signals travel ${m.belief.toFixed(0)}.`, px, 280);
         const ageOf = Math.max(0, w.t - (m.dated ?? w.t)).toFixed(0);
         text(m.belief === null ? "" : m.teller != null ? `On ${m.teller === YOU ? "your" : `${speaker(w, m.teller)}'s`} word, measured ${ageOf}s ago.` : inDark(w, m) ? `Its own measurement, ${ageOf}s old.` : "Its own measurement.", px, 298, m.teller != null ? hueOf(m.teller) : "#c9d4ee", 12);

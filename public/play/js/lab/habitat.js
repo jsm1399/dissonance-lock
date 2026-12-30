@@ -388,6 +388,74 @@ function listen(w, m) {
     m.heading = Math.atan2(at[1] - m.y, at[0] - m.x) + Math.PI / 2;
     remember(w, m, "one post fell silent, not the others. I move to look");
 }
+const near = (a, x, y) => Math.hypot(a[0] - x, a[1] - y) < 40;
+/** a signal says where it set out. One post that keeps swapping between two places is not one post: true if it won't trust this arrival */
+function placed(w, m, i, k, x, y, out) {
+    if (m.beyond?.some((a) => near(a, x, y)))
+        return true;
+    const s = ((m.spots ??= [])[k] ??= { at: [x, y], flips: 0, t: w.t });
+    if (near(s.at, x, y))
+        return m.two?.k === k;
+    s.flips = s.was && near(s.was, x, y) && w.t - s.t < 20 ? s.flips + 1 : 0;
+    s.was = s.at;
+    s.at = [x, y];
+    s.t = w.t;
+    if (m.two || s.flips < 2)
+        return m.two?.k === k;
+    m.two = { k, t: w.t, at: [s.was, s.at], got: [false, false] };
+    remember(w, m, "one post in two places? I call to both");
+    for (const aim of m.two.at)
+        out.push({ x: m.x, y: m.y, t0: w.t, r: 0, yours: false, heard: [i], call: i, post: k, aim });
+    return true;
+}
+/** only matter returns a call: signals cross between realities, posts do not */
+function aimed(w, p, echoes) {
+    const m = w.minds[p.call], aim = p.aim;
+    if (p.done)
+        return;
+    if (p.sent === undefined) {
+        const s = postsOf(w).find((q) => !q.gone && near(aim, q.x, q.y));
+        if (!s)
+            return;
+        const leg = reach(s, p.x, p.y);
+        if (p.r < leg)
+            return;
+        p.done = true;
+        if (!blocked(w, p, s.x, s.y))
+            echoes.push({ x: s.x, y: s.y, t0: w.t, r: p.r - leg, yours: false, heard: [], call: p.call, post: p.post, aim, sent: p.t0, w: s.w ?? 0 });
+        return;
+    }
+    if (p.r < reach(p, m.x, m.y))
+        return;
+    p.done = true;
+    const q = m.two;
+    if (q && q.t === p.sent && !blocked(w, p, m.x, m.y))
+        q.got[near(q.at[0], aim[0], aim[1]) ? 0 : 1] = true;
+}
+function weigh(w, m) {
+    const q = m.two;
+    if (!q || w.t - q.t < SEARCH)
+        return;
+    delete m.two;
+    m.spots[q.k] = null;
+    const [a, b] = q.got;
+    if (a === b) {
+        remember(w, m, a ? "both answer. Two posts after all" : "neither answers. I can't tell");
+        return;
+    }
+    m.beyond = [...(m.beyond ?? []), q.at[a ? 1 : 0]].slice(-4);
+    mapOf(m)[q.k] = q.at[a ? 0 : 1];
+    remember(w, m, "an empty voice: there is another world");
+}
+/** a post pushed deep enough into the fourth direction is heard in the reality alongside */
+function spill(from, to) {
+    for (const p of from.pulses) {
+        if (p.from === undefined || !p.w || p.ghost || p.thru || p.leak)
+            continue;
+        p.thru = true;
+        to.pulses.push({ ...p, t0: to.t - (from.t - p.t0), heard: [], n: undefined, thru: false, leak: true });
+    }
+}
 /** you say what the speed is, true or not; it travels like any signal */
 export function tell(w, x, y, v) {
     w.pulses.push({ x, y, t0: w.t, r: 0, yours: true, heard: [], talk: { who: YOU, v, asOf: w.t } });
@@ -425,6 +493,10 @@ export function step(w, dt) {
     const echoes = [];
     for (const p of w.pulses) {
         p.r += w.speed * dt;
+        if (p.aim) {
+            aimed(w, p, echoes);
+            continue;
+        }
         if (p.call !== undefined) {
             answer(w, p, echoes);
             continue;
@@ -447,6 +519,8 @@ export function step(w, dt) {
                 return;
             }
             if (p.from !== undefined && !p.ghost) {
+                if (placed(w, m, i, p.from, p.x, p.y, echoes))
+                    return;
                 const old = mapOf(m)[p.from];
                 if (old && Math.hypot(old[0] - p.x, old[1] - p.y) > 40)
                     remember(w, m, "a post has moved");
@@ -475,6 +549,7 @@ export function step(w, dt) {
     }
     w.minds.forEach((m, i) => {
         listen(w, m);
+        weigh(w, m);
         lean(w, m);
         inquire(w, m, i);
         if (m.belief === null)
@@ -489,8 +564,11 @@ export function step(w, dt) {
     });
     w.pulses.push(...echoes);
     w.pulses = w.pulses.filter((p) => p.r < 1150);
-    if (w.other)
+    if (w.other) {
         step(w.other, dt);
+        spill(w, w.other);
+        spill(w.other, w);
+    }
 }
 /** the longest stretch of an absence that is actually lived through, and the shortest that counts */
 export const AWAY = 1800, BRIEF = 20;
@@ -518,7 +596,7 @@ export function live(w, gone) {
     w.minds.forEach((m, k) => {
         const did = (m.tests ?? 0) - ran[k];
         const view = m.belief === null ? "has no law yet" : `holds ${say(m.belief)}, ${agree(m.belief, w.speed) ? "which is right" : "which is wrong"}`;
-        lines.push(`${m.name} ${view}${did ? ` (${did} experiment${did > 1 ? "s" : ""})` : ""}`);
+        lines.push(`${m.name} ${view}${m.beyond ? ", knows of another world" : ""}${did ? ` (${did} experiment${did > 1 ? "s" : ""})` : ""}`);
     });
     if (w.other)
         lines.push(otherLine(w.other));
