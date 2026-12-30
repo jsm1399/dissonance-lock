@@ -1,4 +1,9 @@
-# Dissonance-Lock status (v2.29)
+# Dissonance-Lock status (v2.30)
+
+## v2.30: minds ask whether someone is there
+- Deeds no mind can do (a post moved, something standing between, your voice) make a mind ask for a sign: a gold wall of light, and it stands still 40 s.
+- A fresh deed in time and it holds that someone is there; silence and it doubts itself. Concluding "another world" withdraws what that post had suggested.
+- Limits: it can be wrong (a leaked or noisy post looks like a deed; any fresh deed counts as the answer). It knows of someone, not who or where. Law changes are not counted as deeds.
 
 ## v2.29: leaks between realities
 - A post pushed into the fourth direction is also heard in the other reality (teal walls of light). Signals cross; matter does not.

@@ -117,7 +117,7 @@ export function openHabitat(): void {
     you.y = Math.max(10, Math.min(H - 10, you.y + Math.sin(you.yaw) * go));
     if (standing(w).some((q) => crossing(q, before.x, before.y, you.x, you.y) !== null)) { you.x = before.x; you.y = before.y; }
     const gap = (p: { x: number; y: number; r: number }, at: { x: number; y: number }): number => Math.hypot(at.x - p.x, at.y - p.y) - p.r;
-    const ahead = onGround().filter((p) => !p.yours && !p.talk && gap(p, before) > 0);
+    const ahead = onGround().filter((p) => !p.yours && !p.talk && p.plea === undefined && gap(p, before) > 0);
     const held1 = carry === null ? undefined : postsOf(w)[carry];
     if (held1) { held1.x = Math.max(10, Math.min(W - 10, you.x + Math.cos(you.yaw) * 30)); held1.y = Math.max(10, Math.min(H - 10, you.y + Math.sin(you.yaw) * 30)); }
     w.curious = true;
@@ -208,6 +208,7 @@ export function openHabitat(): void {
       if (p.talk) continue;
       // a mind's call goes out low in its colour; the echo stands taller
       if (p.call !== undefined) { wall(p.x, p.y, p.r, p.sent === undefined ? 10 : 28, p.ghost ? "#ff4d6d" : w.minds[p.call]!.hue, fade, [], p); continue; }
+      if (p.plea !== undefined) { wall(p.x, p.y, p.r, 44, "#ffd93d", fade, [], p); continue; }
       wall(p.x, p.y, p.r, 20, p.ghost ? "#ff4d6d" : p.leak ? "#3cf2d0" : p.yours ? "#ffffff" : "#8ea2ff", fade, [], p);
       // the ghost: where the chosen mind believes this signal is
       if (m.belief !== null && !p.ghost) wall(p.x, p.y, m.belief * (w.t - p.t0), 9, m.hue, fade * 0.9, [6, 8]);
@@ -270,7 +271,7 @@ export function openHabitat(): void {
       g.lineWidth = 1;
       const label = head - 6 * k - 30;
       g.textAlign = "center";
-      text(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}`, x, label, o.hue, 15);
+      text(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}${o.asked !== undefined ? " · SIGN?" : o.knows ? " · knows someone" : ""}`, x, label, o.hue, 15);
       if (o.hush) text("one post is silent", x, label + 16, "#ffc46b", 12);
       else if (o.ear && w.t - o.ear.t < 2) text(`hears ${speaker(w, o.ear.who)}: ${o.ear.v.toFixed(0)}`, x, label + 16, hueOf(o.ear.who), 12);
       else if (o.probe) text("listening for its echo", x, label + 16, o.hue, 12);
@@ -287,7 +288,7 @@ export function openHabitat(): void {
     g.fillStyle = "rgba(5,6,15,0.85)"; g.fillRect(ox, oy, W * k, H * k);
     g.save(); g.beginPath(); g.rect(ox, oy, W * k, H * k); g.clip();
     for (const p of onGround()) {
-      ring(ox + p.x * k, oy + p.y * k, p.r * k, p.ghost ? "#ff4d6d" : p.talk ? hueOf(p.talk.who) : p.call !== undefined ? w.minds[p.call]!.hue : "#46569c", p.talk ? [2, 5] : []);
+      ring(ox + p.x * k, oy + p.y * k, p.r * k, p.ghost ? "#ff4d6d" : p.plea !== undefined ? "#ffd93d" : p.talk ? hueOf(p.talk.who) : p.call !== undefined ? w.minds[p.call]!.hue : "#46569c", p.talk ? [2, 5] : []);
     }
     for (const s of shadows) { g.fillStyle = "rgba(120,130,190,0.14)"; g.beginPath(); s.forEach(([x, y], i) => { if (i) g.lineTo(ox + x * k, oy + y * k); else g.moveTo(ox + x * k, oy + y * k); }); g.fill(); }
     for (const q of standing(w)) { g.strokeStyle = "#ffffff"; g.lineWidth = 3; line([ox + q.x1 * k, oy + q.y1 * k], [ox + q.x2 * k, oy + q.y2 * k]); g.lineWidth = 1; }
@@ -338,7 +339,7 @@ export function openHabitat(): void {
       if (i === sel) { g.fillStyle = "#1a2250"; g.fillRect(px + i * 98, 204, 92, 30); }
       button(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}`, px + i * 98, 204, 92, () => { sel = i; });
     });
-    text(`${m.name} ${m.beyond ? "knows of another world" : m.blur < 0.02 ? "senses sharply" : m.blur < 0.05 ? "senses fairly well" : "senses dimly"}`, px, 258, m.hue, 15);
+    text(`${m.name} ${m.asked !== undefined ? "waits: move a post or speak" : m.knows ? "knows someone is there" : m.beyond ? "knows of another world" : m.blur < 0.02 ? "senses sharply" : m.blur < 0.05 ? "senses fairly well" : "senses dimly"}`, px, 258, m.hue, 15);
     text(m.belief === null ? "Nothing has reached it yet." : `It believes signals travel ${m.belief.toFixed(0)}.`, px, 280);
     const ageOf = Math.max(0, w.t - (m.dated ?? w.t)).toFixed(0);
     text(m.belief === null ? "" : m.teller != null ? `On ${m.teller === YOU ? "your" : `${speaker(w, m.teller)}'s`} word, measured ${ageOf}s ago.` : inDark(w, m) ? `Its own measurement, ${ageOf}s old.` : "Its own measurement.", px, 298, m.teller != null ? hueOf(m.teller) : "#c9d4ee", 12);

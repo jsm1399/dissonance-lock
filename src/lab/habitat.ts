@@ -10,7 +10,7 @@ export interface Pulse { x: number; y: number; t0: number; r: number; yours: boo
   /** how far along the unseen fourth direction it set out from */
   w?: number;
   /** a call aimed at a place; `thru` has crossed between realities, `leak` arrived from the other one (read by the view, never by a mind) */
-  aim?: [number, number]; thru?: boolean; leak?: boolean }
+  aim?: [number, number]; thru?: boolean; leak?: boolean; plea?: number }
 export interface Memory { t: number; text: string }
 export interface Mind {
   name: string; hue: string; blur: number; x: number; y: number; heading: number;
@@ -38,6 +38,9 @@ export interface Mind {
   two?: { k: number; t: number; at: [number, number][]; got: boolean[] }; beyond?: [number, number][];
   said?: number; saidAt?: number; noted?: string; ear?: { t: number; who: number; v: number; age: number };
 }
+/** signs: events none of them could have caused (k: the post, -1 for a wall, -2 for a voice). asked: waiting for an answer. */
+export interface Mind { signs?: { t: number; k: number }[]; asked?: number; knows?: boolean; told?: boolean }
+export const WAIT = 40;
 export interface World { stamp?: number; t: number; speed: number; next: number; seed: number; pulses: Pulse[]; minds: Mind[]; dark?: boolean; curious?: boolean; posts?: Post[]; stone?: number; side?: number; other?: World; walls?: Wall[]; energy?: number }
 /** solid matter on the ground: no signal passes through it while it stands */
 export interface Wall { x1: number; y1: number; x2: number; y2: number; up: number; down?: number }
@@ -116,7 +119,7 @@ const fits = (took: number, d: number, to: number, m: Mind): boolean => off(took
 export function expected(w: World, m: Mind): number | null {
   if (m.belief === null) return null;
   const i = w.minds.indexOf(m);
-  const due = w.pulses.filter((p) => !p.yours && !p.talk && p.call === undefined && !p.ghost && !p.heard.includes(i))
+  const due = w.pulses.filter((p) => !p.yours && !p.talk && p.call === undefined && p.plea === undefined && !p.ghost && !p.heard.includes(i))
     .map((p) => p.t0 + Math.hypot(m.x - p.x, m.y - p.y) / m.belief!);
   return due.length ? Math.min(...due) : null;
 }
@@ -257,6 +260,24 @@ function lean(w: World, m: Mind): void {
   m.dated = n.asOf;
 }
 
+/** something no mind could have done: enough of it and a mind asks whoever it was; a fresh one in time is the answer */
+function sign(w: World, m: Mind, k: number): void {
+  const s = (m.signs ??= []), last = s[s.length - 1];
+  if (last && last.k === k && w.t - last.t < 8) { last.t = w.t; return; } // still the same event
+  s.push({ t: w.t, k });
+  if (s.length > 4) s.shift();
+  if (m.asked !== undefined) {
+    delete m.asked;
+    m.knows = true;
+    remember(w, m, "an answer. Someone is there");
+  } else if (!m.knows && (s.length > 1 || m.told)) {
+    const i = w.minds.indexOf(m);
+    m.asked = w.t;
+    remember(w, m, "none of us did that. Give me a sign");
+    w.pulses.push({ x: m.x, y: m.y, t0: w.t, r: 0, yours: false, heard: [i], plea: i });
+  }
+}
+
 /** a mind spends stone to stand a post of its own close by, so that its tests come back sooner */
 function raise(w: World, m: Mind, i: number): number | null {
   const posts = postsOf(w);
@@ -321,6 +342,7 @@ function answer(w: World, p: Pulse, echoes: Pulse[]): void {
   if (stone.by === i && m.belief !== null && w.t - (m.felt ?? -99) <= QUIET && !fits(d / v, d, m.belief, m) && !(m.doubt.length && fits(d / v, d, m.doubt[0]!, m))) {
     mapOf(m)[p.post!] = null;
     remember(w, m, "my stone is not where I left it");
+    sign(w, m, k);
     return;
   }
   if (q.why !== "quiet" || m.belief === null) remember(w, m, `my echo says ${v.toFixed(0)}`);
@@ -340,6 +362,7 @@ function answer(w: World, p: Pulse, echoes: Pulse[]): void {
       if (out >= 90) remember(w, m, `the law holds. That post is ${out.toFixed(0)} away where I can't see`);
       else if (was) remember(w, m, "the hidden post has come back");
       else { mapOf(m)[odd.post] = null; remember(w, m, "the law holds: that post is not where I thought"); }
+      if (out >= 90 || !was) sign(w, m, odd.post);
     } else observe(w, m, odd.v, odd.d);
   }
   observe(w, m, v, d);
@@ -354,6 +377,7 @@ function heardPost(w: World, m: Mind, k: number): void {
   if (Math.hypot(m.x - h.x, m.y - h.y) > 25) {
     m.walled = (m.walled ?? 0) + 1;
     remember(w, m, "I hear it from here: something stood between");
+    sign(w, m, -1);
   } else remember(w, m, "that post speaks again. Whatever hid it has gone");
 }
 
@@ -423,6 +447,14 @@ function weigh(w: World, m: Mind): void {
   m.beyond = [...(m.beyond ?? []), q.at[a ? 1 : 0]!].slice(-4);
   mapOf(m)[q.k] = q.at[a ? 0 : 1]!;
   remember(w, m, "an empty voice: there is another world");
+  // what it took for a hand at that post has a better explanation now
+  if (m.signs?.some((s) => s.k === q.k)) {
+    m.signs = m.signs.filter((s) => s.k !== q.k);
+    if (m.asked === undefined && !m.knows) return;
+    delete m.asked;
+    delete m.knows;
+    remember(w, m, "that was the other world, not a hand");
+  }
 }
 
 /** a post pushed deep enough into the fourth direction is heard in the reality alongside */
@@ -455,8 +487,9 @@ export function step(w: World, dt: number): void {
   for (const m of w.minds) {
     const ox = m.x, oy = m.y;
     m.heading += (random(w) - 0.5) * dt * 2;
-    m.x += Math.cos(m.heading) * 9 * dt;
-    m.y += Math.sin(m.heading) * 9 * dt;
+    const pace = m.asked !== undefined && !m.hush ? 0 : 9 * dt; // it stands still to wait for an answer
+    m.x += Math.cos(m.heading) * pace;
+    m.y += Math.sin(m.heading) * pace;
     if (m.x < 60 || m.x > W - 60 || m.y < 60 || m.y > H - 60) m.heading = Math.atan2(H / 2 - m.y, W / 2 - m.x);
     if (standing(w).some((q) => crossing(q, ox, oy, m.x, m.y) !== null)) { m.x = ox; m.y = oy; m.heading += Math.PI; }
   }
@@ -470,18 +503,21 @@ export function step(w: World, dt: number): void {
       if (p.heard.includes(i) || p.r < d) return;
       p.heard.push(i);
       if (blocked(w, p, m.x, m.y)) return;
+      if (p.plea !== undefined) { if (!p.ghost && !m.knows) m.told = true; return; }
       if (p.from !== undefined && !p.ghost) heardPost(w, m, p.from);
       if (p.talk) {
         const ahead = p.talk.asOf - w.t;
         if (ahead > 0) tear(w, m, `${speaker(w, p.talk.who)} cites a time ${ahead.toFixed(0)}s from now`);
-        else hear(w, m, p.talk);
+        else { hear(w, m, p.talk); if (p.talk.who === YOU) sign(w, m, -2); }
         return;
       }
       if (p.from !== undefined && !p.ghost) {
         if (placed(w, m, i, p.from, p.x, p.y, echoes)) return;
         const old = mapOf(m)[p.from];
-        if (old && Math.hypot(old[0] - p.x, old[1] - p.y) > 40) remember(w, m, "a post has moved");
+        const moved = old && Math.hypot(old[0] - p.x, old[1] - p.y) > 40;
+        if (moved) remember(w, m, "a post has moved");
         mapOf(m)[p.from] = [p.x, p.y];
+        if (moved) sign(w, m, p.from);
       }
       const sent = p.t0 - (w.t - (p.r - d) / w.speed);
       const again = p.n !== undefined && (m.stamps ??= []).includes(p.n);
@@ -497,6 +533,12 @@ export function step(w: World, dt: number): void {
     });
   }
   w.minds.forEach((m, i) => {
+    if (m.asked !== undefined && w.t - m.asked > WAIT) {
+      delete m.asked;
+      m.signs = [];
+      m.told = false;
+      remember(w, m, "no answer. Perhaps I imagined it");
+    }
     listen(w, m);
     weigh(w, m);
     lean(w, m);
@@ -538,7 +580,7 @@ export function live(w: World, gone: number): Away | null {
   w.minds.forEach((m, k) => {
     const did = (m.tests ?? 0) - ran[k]!;
     const view = m.belief === null ? "has no law yet" : `holds ${say(m.belief)}, ${agree(m.belief, w.speed) ? "which is right" : "which is wrong"}`;
-    lines.push(`${m.name} ${view}${m.beyond ? ", knows of another world" : ""}${did ? ` (${did} experiment${did > 1 ? "s" : ""})` : ""}`);
+    lines.push(`${m.name} ${view}${m.beyond ? ", knows of another world" : ""}${m.knows ? ", knows someone is there" : ""}${did ? ` (${did} experiment${did > 1 ? "s" : ""})` : ""}`);
   });
   if (w.other) lines.push(otherLine(w.other));
   return { gone, lived, lines };

@@ -166,7 +166,7 @@ export function openHabitat() {
             you.y = before.y;
         }
         const gap = (p, at) => Math.hypot(at.x - p.x, at.y - p.y) - p.r;
-        const ahead = onGround().filter((p) => !p.yours && !p.talk && gap(p, before) > 0);
+        const ahead = onGround().filter((p) => !p.yours && !p.talk && p.plea === undefined && gap(p, before) > 0);
         const held1 = carry === null ? undefined : postsOf(w)[carry];
         if (held1) {
             held1.x = Math.max(10, Math.min(W - 10, you.x + Math.cos(you.yaw) * 30));
@@ -316,6 +316,10 @@ export function openHabitat() {
                 wall(p.x, p.y, p.r, p.sent === undefined ? 10 : 28, p.ghost ? "#ff4d6d" : w.minds[p.call].hue, fade, [], p);
                 continue;
             }
+            if (p.plea !== undefined) {
+                wall(p.x, p.y, p.r, 44, "#ffd93d", fade, [], p);
+                continue;
+            }
             wall(p.x, p.y, p.r, 20, p.ghost ? "#ff4d6d" : p.leak ? "#3cf2d0" : p.yours ? "#ffffff" : "#8ea2ff", fade, [], p);
             // the ghost: where the chosen mind believes this signal is
             if (m.belief !== null && !p.ghost)
@@ -405,7 +409,7 @@ export function openHabitat() {
             g.lineWidth = 1;
             const label = head - 6 * k - 30;
             g.textAlign = "center";
-            text(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}`, x, label, o.hue, 15);
+            text(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}${o.asked !== undefined ? " · SIGN?" : o.knows ? " · knows someone" : ""}`, x, label, o.hue, 15);
             if (o.hush)
                 text("one post is silent", x, label + 16, "#ffc46b", 12);
             else if (o.ear && w.t - o.ear.t < 2)
@@ -437,7 +441,7 @@ export function openHabitat() {
         g.rect(ox, oy, W * k, H * k);
         g.clip();
         for (const p of onGround()) {
-            ring(ox + p.x * k, oy + p.y * k, p.r * k, p.ghost ? "#ff4d6d" : p.talk ? hueOf(p.talk.who) : p.call !== undefined ? w.minds[p.call].hue : "#46569c", p.talk ? [2, 5] : []);
+            ring(ox + p.x * k, oy + p.y * k, p.r * k, p.ghost ? "#ff4d6d" : p.plea !== undefined ? "#ffd93d" : p.talk ? hueOf(p.talk.who) : p.call !== undefined ? w.minds[p.call].hue : "#46569c", p.talk ? [2, 5] : []);
         }
         for (const s of shadows) {
             g.fillStyle = "rgba(120,130,190,0.14)";
@@ -530,7 +534,7 @@ export function openHabitat() {
             }
             button(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}`, px + i * 98, 204, 92, () => { sel = i; });
         });
-        text(`${m.name} ${m.beyond ? "knows of another world" : m.blur < 0.02 ? "senses sharply" : m.blur < 0.05 ? "senses fairly well" : "senses dimly"}`, px, 258, m.hue, 15);
+        text(`${m.name} ${m.asked !== undefined ? "waits: move a post or speak" : m.knows ? "knows someone is there" : m.beyond ? "knows of another world" : m.blur < 0.02 ? "senses sharply" : m.blur < 0.05 ? "senses fairly well" : "senses dimly"}`, px, 258, m.hue, 15);
         text(m.belief === null ? "Nothing has reached it yet." : `It believes signals travel ${m.belief.toFixed(0)}.`, px, 280);
         const ageOf = Math.max(0, w.t - (m.dated ?? w.t)).toFixed(0);
         text(m.belief === null ? "" : m.teller != null ? `On ${m.teller === YOU ? "your" : `${speaker(w, m.teller)}'s`} word, measured ${ageOf}s ago.` : inDark(w, m) ? `Its own measurement, ${ageOf}s old.` : "Its own measurement.", px, 298, m.teller != null ? hueOf(m.teller) : "#c9d4ee", 12);
