@@ -1,5 +1,5 @@
 /** The view from inside: you walk the field, the minds go on whether you watch or not. */
-import { DEPTH, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, cross, keep, live, otherLine, realityName, postsOf, stoneLeft, rewind, send, speaker, step, tell, trustIn, FULL, WALL, blocked, build, crossing, energyOf, standing } from "./habitat.js";
+import { DEPTH, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, cross, ferry, keep, live, otherLine, realityName, postsOf, stoneLeft, rewind, send, speaker, step, tell, trustIn, FULL, WALL, blocked, build, crossing, energyOf, standing } from "./habitat.js";
 const KEY = "dissonance-lock-habitat";
 const EYE = 30, NEAR = 4;
 let closeOpen = null;
@@ -57,7 +57,12 @@ export function openHabitat() {
     let away = null;
     const undo = () => { carry = null; w = rewind(w, past) ?? w; };
     const hop = () => { if (!w.other)
-        return; w = cross(w); carry = null; past.length = 0; away = null; hit = -9; };
+        return; if (carry === null)
+        w = cross(w);
+    else {
+        w = ferry(w, carry, you.x + Math.cos(you.yaw) * 30, you.y + Math.sin(you.yaw) * 30);
+        carry = postsOf(w).length - 1;
+    } past.length = 0; away = null; hit = -9; };
     const showing = (o) => o.ahead && (o.ahead.got === undefined || w.t - o.ahead.end < 8) ? o.ahead : null;
     const fore = (o) => { const f = showing(o); return !f ? "" : f.got === undefined ? ` · foretells ${Math.max(0, f.n - w.t).toFixed(0)}s` : f.got ? " · CAME TRUE" : " · WAS WRONG"; };
     const hueOf = (who) => who === YOU ? "#ffffff" : w.minds[who].hue;
@@ -336,6 +341,14 @@ export function openHabitat() {
             wall(f.at[0], f.at[1], 14, 60, c, 0.9, [4, 4]);
             wall(f.at[0], f.at[1], 26, 6, o.hue, 0.8, [3, 5]);
         }
+        // ferried matter: an orange socket where a post was taken, a teal column where one arrived
+        for (const p of postsOf(w)) {
+            if (p.left !== undefined && w.t - p.left < 60)
+                wall(p.x, p.y, 14, 8, "#ff9f43", 0.8, [3, 4]);
+            if (p.came !== undefined && !p.gone && w.t - p.came < 8) {
+                wall(p.x, p.y, 14 + (w.t - p.came) * 6, 70, "#2ee6c9", 0.7 * (1 - (w.t - p.came) / 8), [4, 4]);
+            }
+        }
         // the other reality shows through: its signals, posts and minds, faint and dashed
         if (w.other) {
             const o = w.other;
@@ -472,7 +485,7 @@ export function openHabitat() {
         for (const p of postsOf(w)) {
             if (p.gone)
                 continue;
-            g.strokeStyle = p.by === undefined ? "#8a9cf0" : w.minds[p.by].hue;
+            g.strokeStyle = p.came !== undefined ? "#2ee6c9" : p.by === undefined ? "#8a9cf0" : w.minds[p.by].hue;
             g.setLineDash(p.w ? [2, 2] : []);
             g.strokeRect(ox + p.x * k - 4, oy + p.y * k - 4, 8, 8);
             g.setLineDash([]);
@@ -523,7 +536,7 @@ export function openHabitat() {
             text("Beacons off: they learn only by calling and timing the echo. Try Q or E.", 16, 100, "#ffc46b", 14);
         if (w.pulses.some((p) => p.ghost))
             text("You rewrote the past. Red signals come from the future you left behind.", 16, 122, "#ff4d6d", 14);
-        text(carry !== null ? "You carry a post. G sets it down." : `G lift a post   P push it out of sight   X break a raised stone   stone left: ${stoneLeft(w)}`, 16, 144, carry !== null ? "#ffffff" : "#7f8bb5");
+        text(carry !== null ? `You carry a post. G sets it down${w.other ? ", V takes it into the other reality" : ""}.` : `G lift a post   P push it out of sight   X break a raised stone   stone left: ${stoneLeft(w)}`, 16, 144, carry !== null ? "#ffffff" : "#7f8bb5");
         if (w.other) {
             text(`You are in reality ${realityName(w.side)}. Dashed shapes are the other one.`, 16, 166, "#d9a6ff", 13);
             text(otherLine(w.other), 16, 184, "#d9a6ff", 13);

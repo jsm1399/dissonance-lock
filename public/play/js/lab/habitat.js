@@ -190,6 +190,26 @@ export function cross(w) {
     o.stamp = w.stamp;
     return o;
 }
+/** carry post k out of this reality and into the other: matter leaves one world and is added to the other */
+export function ferry(w, k, x, y) {
+    const o = w.other, p = postsOf(w)[k];
+    if (!o || !p || p.gone)
+        return w;
+    p.gone = true;
+    p.left = w.t;
+    const tick = k < BEACONS.length ? k : p.tick;
+    postsOf(o).push({ x, y, came: o.t, ...(p.w ? { w: p.w } : {}), ...(p.by === undefined ? {} : { by: p.by }), ...(tick === undefined ? {} : { tick }) });
+    return cross(w);
+}
+/** a post reaches a mind that has no place for it, by its voice or by touch */
+function found(w, m, k, x, y) {
+    if (postsOf(w)[k]?.came === undefined || mapOf(m)[k])
+        return;
+    mapOf(m)[k] = [x, y];
+    m.seek = [x, y];
+    remember(w, m, m.beyond ? "a post from nowhere: the other world sent it" : "a post from nowhere. None of us set it");
+    sign(w, m, k);
+}
 export const realityName = (side = 0) => side ? "B" : "A";
 /** what the reality you are not in currently holds */
 export const otherLine = (o) => `Reality ${realityName(o.side)}: signals ${o.speed}; ${o.minds.map((m) => `${m.name} ${m.belief === null ? "?" : m.belief.toFixed(0)}`).join(", ")}`;
@@ -420,7 +440,15 @@ function listen(w, m) {
             return;
         delete m.hush;
         m.last[h.k] = null;
-        remember(w, m, "still silent. Hidden or gone? I can't tell");
+        const spot = mapOf(m)[h.k];
+        if (!spot || m.two) {
+            remember(w, m, "still silent. Hidden or gone? I can't tell");
+            return;
+        }
+        m.two = { k: h.k, t: w.t, at: [spot, spot], got: [false, false] };
+        m.missing = true;
+        w.pulses.push({ x: m.x, y: m.y, t0: w.t, r: 0, yours: false, heard: [w.minds.indexOf(m)], call: w.minds.indexOf(m), post: h.k, aim: spot });
+        remember(w, m, "still silent. I call to where it stood");
         return;
     }
     const last = m.last;
@@ -485,8 +513,16 @@ function weigh(w, m) {
     if (!q || w.t - q.t < SEARCH)
         return;
     delete m.two;
-    m.spots[q.k] = null;
+    if (m.spots)
+        m.spots[q.k] = null;
     const [a, b] = q.got;
+    if (m.missing) {
+        delete m.missing;
+        if (!a && !b)
+            mapOf(m)[q.k] = null;
+        remember(w, m, a || b ? "it still stands: only its voice was lost" : "no echo where it stood. It left the world");
+        return;
+    }
     if (a === b) {
         remember(w, m, a ? "both answer. Two posts after all" : "neither answers. I can't tell");
         return;
@@ -523,11 +559,14 @@ export function send(w, x, y, yours = false) {
 export function step(w, dt) {
     w.t += dt;
     while (w.t >= w.next) {
-        const k = Math.round(w.next / 1.4) % BEACONS.length, b = postsOf(w)[k];
-        if (!w.dark) {
-            send(w, b.x, b.y);
-            Object.assign(w.pulses[w.pulses.length - 1], { n: w.next, from: k, w: b.w ?? 0 });
-        }
+        const k = Math.round(w.next / 1.4) % BEACONS.length;
+        if (!w.dark)
+            postsOf(w).forEach((b, j) => {
+                if (b.gone || (j !== k && b.tick !== k))
+                    return;
+                send(w, b.x, b.y);
+                Object.assign(w.pulses[w.pulses.length - 1], { n: w.next, from: j, w: b.w ?? 0 });
+            });
         w.next += 1.4;
     }
     if (w.energy !== undefined)
@@ -544,6 +583,17 @@ export function step(w, dt) {
             m.heading = Math.atan2(f.at[1] - m.y, f.at[0] - m.x);
             pace = far > 40 ? 40 * dt : 0;
         }
+        if (m.seek) { // it goes to see the new matter for itself
+            const far = Math.hypot(m.seek[0] - m.x, m.seek[1] - m.y);
+            m.heading = Math.atan2(m.seek[1] - m.y, m.seek[0] - m.x);
+            pace = far > 45 ? 40 * dt : 0;
+            if (!pace) {
+                delete m.seek;
+                remember(w, m, "I stand beside it. It is solid");
+            }
+        }
+        postsOf(w).forEach((p, j) => { if (!p.gone && !p.w && Math.hypot(p.x - m.x, p.y - m.y) < 60)
+            found(w, m, j, p.x, p.y); });
         m.x += Math.cos(m.heading) * pace;
         m.y += Math.sin(m.heading) * pace;
         if (m.x < 60 || m.x > W - 60 || m.y < 60 || m.y > H - 60)
@@ -595,6 +645,7 @@ export function step(w, dt) {
             if (p.from !== undefined && !p.ghost) {
                 if (placed(w, m, i, p.from, p.x, p.y, echoes))
                     return;
+                found(w, m, p.from, p.x, p.y);
                 const old = mapOf(m)[p.from];
                 const moved = old && Math.hypot(old[0] - p.x, old[1] - p.y) > 40;
                 if (moved)

@@ -1,5 +1,5 @@
 /** The view from inside: you walk the field, the minds go on whether you watch or not. */
-import { DEPTH, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, cross, keep, live, otherLine, realityName, postsOf, stoneLeft, rewind, send, speaker, step, tell, trustIn, type World, FULL, WALL, blocked, build, crossing, energyOf, standing } from "./habitat.js";
+import { DEPTH, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, cross, ferry, keep, live, otherLine, realityName, postsOf, stoneLeft, rewind, send, speaker, step, tell, trustIn, type World, FULL, WALL, blocked, build, crossing, energyOf, standing } from "./habitat.js";
 
 const KEY = "dissonance-lock-habitat";
 const EYE = 30, NEAR = 4;
@@ -45,7 +45,7 @@ export function openHabitat(): void {
   const past: World[] = [];
   let away: ReturnType<typeof live> = null;
   const undo = (): void => { carry = null; w = rewind(w, past) ?? w; };
-  const hop = (): void => { if (!w.other) return; w = cross(w); carry = null; past.length = 0; away = null; hit = -9; };
+  const hop = (): void => { if (!w.other) return; if (carry === null) w = cross(w); else { w = ferry(w, carry, you.x + Math.cos(you.yaw) * 30, you.y + Math.sin(you.yaw) * 30); carry = postsOf(w).length - 1; } past.length = 0; away = null; hit = -9; };
   const showing = (o: World["minds"][number]) => o.ahead && (o.ahead.got === undefined || w.t - o.ahead.end! < 8) ? o.ahead : null;
   const fore = (o: World["minds"][number]): string => { const f = showing(o); return !f ? "" : f.got === undefined ? ` · foretells ${Math.max(0, f.n - w.t).toFixed(0)}s` : f.got ? " · CAME TRUE" : " · WAS WRONG"; };
   const hueOf = (who: number): string => who === YOU ? "#ffffff" : w.minds[who]!.hue;
@@ -217,6 +217,11 @@ export function openHabitat(): void {
     }
     // foretellings: a violet ghost of the post where a mind expects it, tied to that mind's colour
     for (const o of w.minds) { const f = showing(o); if (!f) continue; const c = f.got === undefined ? "#c77dff" : f.got ? "#7dff9b" : "#ff4d6d"; wall(f.at[0], f.at[1], 14, 60, c, 0.9, [4, 4]); wall(f.at[0], f.at[1], 26, 6, o.hue, 0.8, [3, 5]); }
+    // ferried matter: an orange socket where a post was taken, a teal column where one arrived
+    for (const p of postsOf(w)) {
+      if (p.left !== undefined && w.t - p.left < 60) wall(p.x, p.y, 14, 8, "#ff9f43", 0.8, [3, 4]);
+      if (p.came !== undefined && !p.gone && w.t - p.came < 8) { wall(p.x, p.y, 14 + (w.t - p.came) * 6, 70, "#2ee6c9", 0.7 * (1 - (w.t - p.came) / 8), [4, 4]); }
+    }
     // the other reality shows through: its signals, posts and minds, faint and dashed
     if (w.other) {
       const o = w.other;
@@ -296,7 +301,7 @@ export function openHabitat(): void {
     }
     for (const s of shadows) { g.fillStyle = "rgba(120,130,190,0.14)"; g.beginPath(); s.forEach(([x, y], i) => { if (i) g.lineTo(ox + x * k, oy + y * k); else g.moveTo(ox + x * k, oy + y * k); }); g.fill(); }
     for (const q of standing(w)) { g.strokeStyle = "#ffffff"; g.lineWidth = 3; line([ox + q.x1 * k, oy + q.y1 * k], [ox + q.x2 * k, oy + q.y2 * k]); g.lineWidth = 1; }
-    for (const p of postsOf(w)) { if (p.gone) continue; g.strokeStyle = p.by === undefined ? "#8a9cf0" : w.minds[p.by]!.hue; g.setLineDash(p.w ? [2, 2] : []); g.strokeRect(ox + p.x * k - 4, oy + p.y * k - 4, 8, 8); g.setLineDash([]); if (p.w) text("unseen", ox + p.x * k + 7, oy + p.y * k + 3, "#ffd166", 10); }
+    for (const p of postsOf(w)) { if (p.gone) continue; g.strokeStyle = p.came !== undefined ? "#2ee6c9" : p.by === undefined ? "#8a9cf0" : w.minds[p.by]!.hue; g.setLineDash(p.w ? [2, 2] : []); g.strokeRect(ox + p.x * k - 4, oy + p.y * k - 4, 8, 8); g.setLineDash([]); if (p.w) text("unseen", ox + p.x * k + 7, oy + p.y * k + 3, "#ffd166", 10); }
     for (const o of w.minds) { const f = showing(o); if (!f) continue; g.strokeStyle = "#c77dff"; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(ox + o.x * k, oy + o.y * k); g.lineTo(ox + f.at[0] * k, oy + f.at[1] * k); g.stroke(); g.strokeRect(ox + f.at[0] * k - 6, oy + f.at[1] * k - 6, 12, 12); g.setLineDash([]); }
     for (const o of w.minds) { g.fillStyle = o.hue; g.fillRect(ox + o.x * k - 3, oy + o.y * k - 3, 6, 6); }
     for (const o of w.other?.minds ?? []) { g.strokeStyle = o.hue; g.setLineDash([2, 2]); g.strokeRect(ox + o.x * k - 4, oy + o.y * k - 4, 8, 8); g.setLineDash([]); }
@@ -317,7 +322,7 @@ export function openHabitat(): void {
     }
     if (w.dark) text("Beacons off: they learn only by calling and timing the echo. Try Q or E.", 16, 100, "#ffc46b", 14);
     if (w.pulses.some((p) => p.ghost)) text("You rewrote the past. Red signals come from the future you left behind.", 16, 122, "#ff4d6d", 14);
-    text(carry !== null ? "You carry a post. G sets it down." : `G lift a post   P push it out of sight   X break a raised stone   stone left: ${stoneLeft(w)}`, 16, 144, carry !== null ? "#ffffff" : "#7f8bb5");
+    text(carry !== null ? `You carry a post. G sets it down${w.other ? ", V takes it into the other reality" : ""}.` : `G lift a post   P push it out of sight   X break a raised stone   stone left: ${stoneLeft(w)}`, 16, 144, carry !== null ? "#ffffff" : "#7f8bb5");
     if (w.other) {
       text(`You are in reality ${realityName(w.side)}. Dashed shapes are the other one.`, 16, 166, "#d9a6ff", 13);
       text(otherLine(w.other), 16, 184, "#d9a6ff", 13);

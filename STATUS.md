@@ -1,4 +1,10 @@
-# Dissonance-Lock status (v2.31)
+# Dissonance-Lock status (v2.32)
+
+## v2.32: matter passes between realities
+- After Z, lift a post (G) and press V: it goes with you, leaves one reality and is added to the other.
+- Minds left behind lose its voice, call to where it stood and conclude it left. Minds that hear or touch the arrival walk up to it.
+- Limits: a raised stone is silent, so it is noticed only by touch; a wall can make 'it left the world' wrong; G then V checked by scripted keys at 1366x768 only.
+
 
 ## v2.31: the future you undo
 - A mind that feels a signal before it was sent concludes time runs back, walks to where the signal said its post would be, and counts down.
