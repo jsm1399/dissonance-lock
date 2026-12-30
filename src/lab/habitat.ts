@@ -29,9 +29,49 @@ export interface Mind {
   map?: ([number, number] | null)[];
   /** how far out of sight it has inferred each post to lie, and an echo it cannot yet explain */
   deep?: number[]; odd?: { post: number; v: number; d: number; took: number };
+  /** when each post was last heard, the silence it is looking into, and how often it has concluded something was in the way */
+  last?: (number | null)[]; hush?: { k: number; t: number; x: number; y: number }; walled?: number;
   said?: number; saidAt?: number; noted?: string; ear?: { t: number; who: number; v: number; age: number };
 }
-export interface World { stamp?: number; t: number; speed: number; next: number; seed: number; pulses: Pulse[]; minds: Mind[]; dark?: boolean; curious?: boolean; posts?: Post[]; stone?: number; side?: number; other?: World }
+export interface World { stamp?: number; t: number; speed: number; next: number; seed: number; pulses: Pulse[]; minds: Mind[]; dark?: boolean; curious?: boolean; posts?: Post[]; stone?: number; side?: number; other?: World; walls?: Wall[]; energy?: number }
+/** solid matter on the ground: no signal passes through it while it stands */
+export interface Wall { x1: number; y1: number; x2: number; y2: number; up: number; down?: number }
+export const FULL = 100, WALL = 40, STONE_COST = 20, SPAN = 180, SILENT = 12, SEARCH = 30;
+export const energyOf = (w: World): number => w.energy ?? FULL;
+export const standing = (w: World): Wall[] => (w.walls ?? []).filter((q) => q.down === undefined);
+/** how far along the way from a to b the wall is crossed (0 to 1), or null */
+export function crossing(q: Wall, ax: number, ay: number, bx: number, by: number): number | null {
+  const dx = bx - ax, dy = by - ay, ex = q.x2 - q.x1, ey = q.y2 - q.y1, n = dx * ey - dy * ex;
+  if (!n) return null;
+  const u = ((q.x1 - ax) * ey - (q.y1 - ay) * ex) / n, v = ((q.x1 - ax) * dy - (q.y1 - ay) * dx) / n;
+  return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? u : null;
+}
+/** did a wall stand in the way when the front got there? A signal from off the ground (fourth direction) passes by. */
+export function blocked(w: World, p: { x: number; y: number; t0: number; w?: number }, x: number, y: number): boolean {
+  if (p.w) return false;
+  return !!w.walls?.some((q) => {
+    const u = crossing(q, p.x, p.y, x, y);
+    if (u === null) return false;
+    const t = p.t0 + u * Math.hypot(x - p.x, y - p.y) / w.speed;
+    return t >= q.up && t < (q.down ?? Infinity);
+  });
+}
+/** raise a wall across your path, or take down the one you stand by; says what happened */
+export function build(w: World, x: number, y: number, heading: number): string {
+  const near = standing(w).find((q) => Math.hypot((q.x1 + q.x2) / 2 - x, (q.y1 + q.y2) / 2 - y) < 135);
+  if (near) {
+    near.down = w.t;
+    w.energy = Math.min(FULL, energyOf(w) + WALL / 2);
+    return "wall taken down";
+  }
+  if (energyOf(w) < WALL) return `not enough energy (${energyOf(w).toFixed(0)} of ${WALL})`;
+  const cx = x + Math.cos(heading) * 105, cy = y + Math.sin(heading) * 105;
+  const sx = -Math.sin(heading) * SPAN / 2, sy = Math.cos(heading) * SPAN / 2;
+  (w.walls ??= []).push({ x1: cx - sx, y1: cy - sy, x2: cx + sx, y2: cy + sy, up: w.t });
+  w.energy = energyOf(w) - WALL;
+  return "wall raised";
+}
+
 /** matter: a post stands where it was last put; `by` marks a stone a mind raised, which sends no beacon */
 export interface Post { x: number; y: number; by?: number; gone?: boolean; w?: number }
 /** how far a signal must travel from where it set out to a point on the ground */
@@ -215,10 +255,11 @@ function lean(w: World, m: Mind): void {
 /** a mind spends stone to stand a post of its own close by, so that its tests come back sooner */
 function raise(w: World, m: Mind, i: number): number | null {
   const posts = postsOf(w);
-  if (stoneLeft(w) < 1 || posts.some((p) => p.by === i && !p.gone)) return null;
+  if (stoneLeft(w) < 1 || energyOf(w) < STONE_COST || posts.some((p) => p.by === i && !p.gone)) return null;
   const a = Math.atan2(H / 2 - m.y, W / 2 - m.x), x = m.x + Math.cos(a) * 90, y = m.y + Math.sin(a) * 90;
   posts.push({ x, y, by: i });
   w.stone = stoneLeft(w) - 1;
+  w.energy = energyOf(w) - STONE_COST;
   mapOf(m)[posts.length - 1] = [x, y];
   remember(w, m, "posts are far: I raise a stone");
   return posts.length - 1;
@@ -252,6 +293,7 @@ function answer(w: World, p: Pulse, echoes: Pulse[]): void {
   const leg = p.sent === undefined ? reach({ x: bx, y: by, w: stone.w ?? 0 }, p.x, p.y) : reach(p, m.x, m.y);
   if (p.done || p.r < leg) return;
   p.done = true;
+  if (p.sent === undefined ? blocked(w, p, bx, by) : blocked(w, p, m.x, m.y)) return;
   const at = w.t - (p.r - leg) / w.speed;
   if (p.sent === undefined) {
     echoes.push({ x: bx, y: by, t0: at, r: p.r - leg, yours: false, heard: [], call: i, post: p.post!, sent: p.t0, w: stone.w ?? 0 });
@@ -298,6 +340,39 @@ function answer(w: World, p: Pulse, echoes: Pulse[]): void {
   observe(w, m, v, d);
 }
 
+/** a post it was silent about speaks again: moving having helped points to something in the way */
+function heardPost(w: World, m: Mind, k: number): void {
+  (m.last ??= [])[k] = w.t;
+  const h = m.hush;
+  if (!h || h.k !== k) return;
+  delete m.hush;
+  if (Math.hypot(m.x - h.x, m.y - h.y) > 25) {
+    m.walled = (m.walled ?? 0) + 1;
+    remember(w, m, "I hear it from here: something stood between");
+  } else remember(w, m, "that post speaks again. Whatever hid it has gone");
+}
+
+/** one post silent while others speak needs explaining, so it walks sideways to find out */
+function listen(w: World, m: Mind): void {
+  const h = m.hush;
+  if (h) {
+    if (w.t - h.t <= SEARCH) return;
+    delete m.hush;
+    m.last![h.k] = null;
+    remember(w, m, "still silent. Hidden or gone? I can't tell");
+    return;
+  }
+  const last = m.last;
+  if (!last) return;
+  const k = last.findIndex((t) => t != null && w.t - t > SILENT);
+  if (k < 0 || !last.some((t) => t != null && w.t - t < 6)) return;
+  const at = mapOf(m)[k];
+  if (!at) return;
+  m.hush = { k, t: w.t, x: m.x, y: m.y };
+  m.heading = Math.atan2(at[1] - m.y, at[0] - m.x) + Math.PI / 2;
+  remember(w, m, "one post fell silent, not the others. I move to look");
+}
+
 /** you say what the speed is, true or not; it travels like any signal */
 export function tell(w: World, x: number, y: number, v: number): void {
   w.pulses.push({ x, y, t0: w.t, r: 0, yours: true, heard: [], talk: { who: YOU, v, asOf: w.t } });
@@ -314,11 +389,15 @@ export function step(w: World, dt: number): void {
     if (!w.dark) { send(w, b.x, b.y); Object.assign(w.pulses[w.pulses.length - 1]!, { n: w.next, from: k, w: b.w ?? 0 }); }
     w.next += 1.4;
   }
+  if (w.energy !== undefined) w.energy = Math.min(FULL, w.energy + dt);
+  if (w.walls) w.walls = w.walls.filter((q) => q.down === undefined || w.t - q.down < 30);
   for (const m of w.minds) {
+    const ox = m.x, oy = m.y;
     m.heading += (random(w) - 0.5) * dt * 2;
     m.x += Math.cos(m.heading) * 9 * dt;
     m.y += Math.sin(m.heading) * 9 * dt;
     if (m.x < 60 || m.x > W - 60 || m.y < 60 || m.y > H - 60) m.heading = Math.atan2(H / 2 - m.y, W / 2 - m.x);
+    if (standing(w).some((q) => crossing(q, ox, oy, m.x, m.y) !== null)) { m.x = ox; m.y = oy; m.heading += Math.PI; }
   }
   const echoes: Pulse[] = [];
   for (const p of w.pulses) {
@@ -328,6 +407,8 @@ export function step(w: World, dt: number): void {
       const d = reach(p, m.x, m.y);
       if (p.heard.includes(i) || p.r < d) return;
       p.heard.push(i);
+      if (blocked(w, p, m.x, m.y)) return;
+      if (p.from !== undefined && !p.ghost) heardPost(w, m, p.from);
       if (p.talk) {
         const ahead = p.talk.asOf - w.t;
         if (ahead > 0) tear(w, m, `${speaker(w, p.talk.who)} cites a time ${ahead.toFixed(0)}s from now`);
@@ -353,6 +434,7 @@ export function step(w: World, dt: number): void {
     });
   }
   w.minds.forEach((m, i) => {
+    listen(w, m);
     lean(w, m);
     inquire(w, m, i);
     if (m.belief === null) return;

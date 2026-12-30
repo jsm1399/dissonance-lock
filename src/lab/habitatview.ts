@@ -1,5 +1,5 @@
 /** The view from inside: you walk the field, the minds go on whether you watch or not. */
-import { DEPTH, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, cross, keep, live, otherLine, realityName, postsOf, stoneLeft, rewind, send, speaker, step, tell, trustIn, type World } from "./habitat.js";
+import { DEPTH, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, cross, keep, live, otherLine, realityName, postsOf, stoneLeft, rewind, send, speaker, step, tell, trustIn, type World, FULL, WALL, blocked, build, crossing, energyOf, standing } from "./habitat.js";
 
 const KEY = "dissonance-lock-habitat";
 const EYE = 30, NEAR = 4;
@@ -35,6 +35,8 @@ export function openHabitat(): void {
   const claim = (v: number): void => { if (w.t < toldAt || w.t - toldAt > 0.6) { toldAt = w.t; tell(w, you.x, you.y, v); } };
   const beacons = (): void => { w.dark = !w.dark; };
   let carry: number | null = null;
+  let said = "", saidTill = 0;
+  const fence = (): void => { said = build(w, you.x, you.y, you.yaw); saidTill = performance.now() + 2500; };
   const onGround = (): World["pulses"] => w.pulses.flatMap((p) => !p.w ? [p] : p.r > p.w ? [{ ...p, r: Math.sqrt(p.r * p.r - p.w * p.w) }] : []);
   const nearest = (stonesOnly: boolean): number => postsOf(w).findIndex((p) => !p.gone && (!stonesOnly || p.by !== undefined) && Math.hypot(p.x - you.x, p.y - you.y) < 55);
   const lift = (): void => { const n = nearest(false); carry = carry !== null || n < 0 ? null : n; };
@@ -66,6 +68,7 @@ export function openHabitat(): void {
     else if (k === "g") lift();
     else if (k === "x") smash();
     else if (k === "p") push();
+    else if (k === "f") fence();
     else if (k >= "1" && k <= "3") sel = Number(k) - 1;
   };
   const up = (e: KeyboardEvent): void => { held.delete(e.key.toLowerCase()); };
@@ -112,6 +115,7 @@ export function openHabitat(): void {
     const before = { x: you.x, y: you.y };
     you.x = Math.max(10, Math.min(W - 10, you.x + Math.cos(you.yaw) * go));
     you.y = Math.max(10, Math.min(H - 10, you.y + Math.sin(you.yaw) * go));
+    if (standing(w).some((q) => crossing(q, before.x, before.y, you.x, you.y) !== null)) { you.x = before.x; you.y = before.y; }
     const gap = (p: { x: number; y: number; r: number }, at: { x: number; y: number }): number => Math.hypot(at.x - p.x, at.y - p.y) - p.r;
     const ahead = onGround().filter((p) => !p.yours && !p.talk && gap(p, before) > 0);
     const held1 = carry === null ? undefined : postsOf(w)[carry];
@@ -119,7 +123,7 @@ export function openHabitat(): void {
     w.curious = true;
     step(w, dt);
     keep(past, w);
-    if (ahead.some((p) => gap(p, you) <= 0)) hit = now;
+    if (ahead.some((p) => gap(p, you) <= 0 && !blocked(w, p, you.x, you.y))) hit = now;
     if (now - saved > 3000) { saved = now; save(); }
 
     const ratio = devicePixelRatio || 1, cw = innerWidth, ch = innerHeight, side = 320;
@@ -147,7 +151,7 @@ export function openHabitat(): void {
       return [cut(a, b), cut(b, a)];
     };
     /** a signal front, drawn as a wall of light standing on the ground */
-    const wall = (x: number, y: number, r: number, height: number, color: string, alpha: number, dash: number[] = []): void => {
+    const wall = (x: number, y: number, r: number, height: number, color: string, alpha: number, dash: number[] = [], from?: World["pulses"][number]): void => {
       g.fillStyle = color; g.strokeStyle = color; g.lineWidth = 2;
       let prev = cam(x + r, y);
       for (let i = 1; i <= 180; i++) {
@@ -155,7 +159,8 @@ export function openHabitat(): void {
         const next = cam(x + r * Math.cos(a), y + r * Math.sin(a));
         const seg = clip(prev, next);
         prev = next;
-        if (!seg) continue;
+        // where matter stopped it, the front has a hole
+        if (!seg || (from && blocked(w, from, x + r * Math.cos(a), y + r * Math.sin(a)))) continue;
         const [p, q] = seg;
         const p0 = at(p, 0), p1 = at(p, height), q0 = at(q, 0), q1 = at(q, height);
         g.globalAlpha = alpha * 0.22;
@@ -172,12 +177,38 @@ export function openHabitat(): void {
     g.strokeStyle = "#232c58";
     for (let x = 0; x <= W; x += 50) { const s = clip(cam(x, 0), cam(x, H)); if (s) line(at(s[0], 0), at(s[1], 0)); }
     for (let y = 0; y <= H; y += 40) { const s = clip(cam(0, y), cam(W, y)); if (s) line(at(s[0], 0), at(s[1], 0)); }
+    /** the ground each post cannot reach past a wall */
+    const shadows = standing(w).flatMap((q) => postsOf(w).filter((p) => !p.gone && !p.w).map((p) => {
+      const far = (x: number, y: number): [number, number] => { const k = 420 / Math.max(1, Math.hypot(x - p.x, y - p.y)); return [x + (x - p.x) * k, y + (y - p.y) * k]; };
+      return [[q.x1, q.y1], [q.x2, q.y2], far(q.x2, q.y2), far(q.x1, q.y1)] as [number, number][];
+    }));
+    for (const s of shadows) {
+      const c = s.map(([x, y]) => cam(x, y)), seen: [number, number][] = [];
+      c.forEach((a, i) => {
+        const b = c[(i + 1) % c.length]!;
+        if (a[0] >= NEAR) seen.push(a);
+        if ((a[0] >= NEAR) !== (b[0] >= NEAR)) seen.push([NEAR, a[1] + (b[1] - a[1]) * ((NEAR - a[0]) / (b[0] - a[0]))]);
+      });
+      if (seen.length < 3) continue;
+      g.fillStyle = "rgba(0,0,0,0.3)"; g.beginPath();
+      seen.forEach((v, i) => { const [x, y] = at(v, 0); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+      g.fill();
+    }
+    /** solid matter: a slab you cannot see signals or walk through */
+    const slab = (q: { x1: number; y1: number; x2: number; y2: number }, faint: boolean): void => {
+      const seg = clip(cam(q.x1, q.y1), cam(q.x2, q.y2));
+      if (!seg) return;
+      const [a, b] = seg, a0 = at(a, 0), a1 = at(a, 22), b0 = at(b, 0), b1 = at(b, 22);
+      g.beginPath(); g.moveTo(...a0); g.lineTo(...a1); g.lineTo(...b1); g.lineTo(...b0); g.closePath();
+      if (faint) { g.strokeStyle = "#c77dff"; g.setLineDash([4, 4]); g.stroke(); g.setLineDash([]); return; }
+      g.fillStyle = "rgba(58,66,104,0.92)"; g.fill(); g.strokeStyle = "#aab6e8"; g.stroke();
+    };
     for (const p of onGround()) {
       const fade = Math.max(0.35, 1 - p.r / 1400);
       if (p.talk) continue;
       // a mind's call goes out low in its colour; the echo stands taller
-      if (p.call !== undefined) { wall(p.x, p.y, p.r, p.sent === undefined ? 10 : 28, p.ghost ? "#ff4d6d" : w.minds[p.call]!.hue, fade); continue; }
-      wall(p.x, p.y, p.r, 20, p.ghost ? "#ff4d6d" : p.yours ? "#ffffff" : "#8ea2ff", fade);
+      if (p.call !== undefined) { wall(p.x, p.y, p.r, p.sent === undefined ? 10 : 28, p.ghost ? "#ff4d6d" : w.minds[p.call]!.hue, fade, [], p); continue; }
+      wall(p.x, p.y, p.r, 20, p.ghost ? "#ff4d6d" : p.yours ? "#ffffff" : "#8ea2ff", fade, [], p);
       // the ghost: where the chosen mind believes this signal is
       if (m.belief !== null && !p.ghost) wall(p.x, p.y, m.belief * (w.t - p.t0), 9, m.hue, fade * 0.9, [6, 8]);
     }
@@ -188,6 +219,8 @@ export function openHabitat(): void {
       for (const p of postsOf(o)) if (!p.gone && !p.w) wall(p.x, p.y, 9, 34, "#c77dff", 0.4, [4, 4]);
       for (const n of o.minds) wall(n.x, n.y, 6, 26, n.hue, 0.45, [3, 4]);
     }
+    for (const q of standing(w)) slab(q, false);
+    for (const q of w.other ? standing(w.other) : []) slab(q, true);
     // words in flight: beads of light in the speaker's colour, each carrying its number and its age
     for (const p of onGround()) {
       const k = p.talk;
@@ -238,7 +271,8 @@ export function openHabitat(): void {
       const label = head - 6 * k - 30;
       g.textAlign = "center";
       text(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}`, x, label, o.hue, 15);
-      if (o.ear && w.t - o.ear.t < 2) text(`hears ${speaker(w, o.ear.who)}: ${o.ear.v.toFixed(0)}`, x, label + 16, hueOf(o.ear.who), 12);
+      if (o.hush) text("one post is silent", x, label + 16, "#ffc46b", 12);
+      else if (o.ear && w.t - o.ear.t < 2) text(`hears ${speaker(w, o.ear.who)}: ${o.ear.v.toFixed(0)}`, x, label + 16, hueOf(o.ear.who), 12);
       else if (o.probe) text("listening for its echo", x, label + 16, o.hue, 12);
       else if (o.teller != null) text(o.teller === YOU ? "on your word" : `on ${speaker(w, o.teller)}'s word`, x, label + 16, hueOf(o.teller), 12);
       if (w.t - (o.torn ?? -99) < 2.5) text("effect before cause", x, label - 36, "#ff4d6d", 14);
@@ -255,6 +289,8 @@ export function openHabitat(): void {
     for (const p of onGround()) {
       ring(ox + p.x * k, oy + p.y * k, p.r * k, p.ghost ? "#ff4d6d" : p.talk ? hueOf(p.talk.who) : p.call !== undefined ? w.minds[p.call]!.hue : "#46569c", p.talk ? [2, 5] : []);
     }
+    for (const s of shadows) { g.fillStyle = "rgba(120,130,190,0.14)"; g.beginPath(); s.forEach(([x, y], i) => { if (i) g.lineTo(ox + x * k, oy + y * k); else g.moveTo(ox + x * k, oy + y * k); }); g.fill(); }
+    for (const q of standing(w)) { g.strokeStyle = "#ffffff"; g.lineWidth = 3; line([ox + q.x1 * k, oy + q.y1 * k], [ox + q.x2 * k, oy + q.y2 * k]); g.lineWidth = 1; }
     for (const p of postsOf(w)) { if (p.gone) continue; g.strokeStyle = p.by === undefined ? "#8a9cf0" : w.minds[p.by]!.hue; g.setLineDash(p.w ? [2, 2] : []); g.strokeRect(ox + p.x * k - 4, oy + p.y * k - 4, 8, 8); g.setLineDash([]); if (p.w) text("unseen", ox + p.x * k + 7, oy + p.y * k + 3, "#ffd166", 10); }
     for (const o of w.minds) { g.fillStyle = o.hue; g.fillRect(ox + o.x * k - 3, oy + o.y * k - 3, 6, 6); }
     for (const o of w.other?.minds ?? []) { g.strokeStyle = o.hue; g.setLineDash([2, 2]); g.strokeRect(ox + o.x * k - 4, oy + o.y * k - 4, 8, 8); g.setLineDash([]); }
@@ -281,6 +317,11 @@ export function openHabitat(): void {
       text(otherLine(w.other), 16, 184, "#d9a6ff", 13);
       button("V  cross over", 16, 194, 130, hop);
     } else text("Z rewinds and leaves this future running as a second reality.", 16, 166, "#7f8bb5");
+    const ly = w.other ? 244 : 190;
+    text(`F raise or take down a wall (${WALL})   energy ${energyOf(w).toFixed(0)}`, 16, ly, "#eef2ff");
+    g.fillStyle = "#1a2250"; g.fillRect(16, ly + 8, FULL * 2, 6);
+    g.fillStyle = energyOf(w) < WALL ? "#ff6b81" : "#8ee6a8"; g.fillRect(16, ly + 8, energyOf(w) * 2, 6);
+    if (now < saidTill) text(said, 16, ly + 34, "#ffc46b", 14);
     const px = cw - side + 16;
     text("The law of this world", px, 30, "#7f8bb5");
     text(`Signals travel ${w.speed}`, px, 55, "#eef2ff", 19);
@@ -301,7 +342,7 @@ export function openHabitat(): void {
     const due = expected(w, m);
     text(due === null ? "Expecting nothing." : due >= w.t ? `Next signal due in ${(due - w.t).toFixed(1)}s` : `Overdue by ${(w.t - due).toFixed(1)}s`, px, 316, "#c9d4ee", 12);
     const hid = (m.deep ?? []).filter((x) => x > 0);
-    text(m.odd ? "An echo was off. Law or post? It is checking." : hid.length ? `It infers a post ${hid[0]!.toFixed(0)} out of sight.` : m.probe ? "It called out and is timing the echo." : m.tests ? `Tests it has run itself: ${m.tests}` : m.miss === undefined ? "Dashed walls are what it predicts." : `Last one came ${Math.abs(m.miss).toFixed(1)}s ${m.miss < 0 ? "early" : "late"} (${(m.surprise ?? 0).toFixed(1)}\u00d7 its error)`, px, 333, "#7f8bb5", 11);
+    text(m.hush ? "A post went silent. It is finding out why." : m.odd ? "An echo was off. Law or post? It is checking." : hid.length ? `It infers a post ${hid[0]!.toFixed(0)} out of sight.` : m.probe ? "It called out and is timing the echo." : m.tests ? `Tests it has run itself: ${m.tests}` : m.miss === undefined ? "Dashed walls are what it predicts." : `Last one came ${Math.abs(m.miss).toFixed(1)}s ${m.miss < 0 ? "early" : "late"} (${(m.surprise ?? 0).toFixed(1)}\u00d7 its error)`, px, 333, "#7f8bb5", 11);
     text("How far it trusts", px, 358, "#7f8bb5", 12);
     [0, 1, 2, YOU].filter((who) => who !== sel).forEach((who, i) => {
       const x = px + i * 98, t = trustIn(m, who);

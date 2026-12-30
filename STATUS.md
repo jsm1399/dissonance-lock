@@ -1,4 +1,8 @@
-# Dissonance-Lock status: v2.27
+# Dissonance-Lock status: v2.28
+
+## v2.28: matter blocks signals
+F raises or takes down a wall (40 energy, half back; energy regrows 1/s; a mind's stone costs 20). Walls stop signals, talk, calls and echoes, cast shadows, and stop walkers. A mind that loses one post while others speak walks sideways to find out, and can conclude something stood between, or admit it cannot tell. A post in the fourth direction is heard past walls.
+Limits: you still see everything; minds do not build walls or remember where one is.
 
 ## v2.27: two realities
 - Z now keeps the abandoned future as a second reality running under its own law (also while away); V crosses. It shows through as dashed shapes, with its law and beliefs named.
