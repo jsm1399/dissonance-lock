@@ -526,6 +526,41 @@ export function send(w: World, x: number, y: number, yours = false): void {
   w.pulses.push({ x, y, t0: w.t, r: 0, yours, heard: [] });
 }
 
+/** you, as this world holds you: where you stand and how far along the fourth direction */
+export interface Walker { x: number; y: number; w: number }
+export interface World { you?: Walker }
+/** where a mind last saw you; gone: it saw you vanish; far: how far out of sight your call put you */
+export interface Mind { met?: { x: number; y: number; t: number }; vanished?: { x: number; y: number; t: number; far?: number; checked?: boolean } }
+export const SIGHT = 150;
+
+/** light carries only on the open ground: a mind sees you there, and can see you stop being there */
+function watch(w: World, m: Mind): void {
+  const y = w.you;
+  if (!y) return;
+  if (!y.w) {
+    if (Math.hypot(y.x - m.x, y.y - m.y) > SIGHT || standing(w).some((q) => crossing(q, m.x, m.y, y.x, y.y) !== null)) return;
+    if (m.vanished) remember(w, m, "the walker is back, from where I can't see");
+    else if (!m.met) remember(w, m, "a walker who is not one of us");
+    delete m.vanished;
+    m.met = { x: y.x, y: y.y, t: w.t };
+  } else if (m.met && w.t - m.met.t < 0.5) {
+    m.vanished = { x: m.met.x, y: m.met.y, t: w.t };
+    delete m.met;
+    remember(w, m, "the walker vanished where it stood");
+    sign(w, m, -3);
+  }
+}
+
+/** a mind that saw you go times your call: whatever delay the ground cannot explain must lie out of sight */
+function account(w: World, m: Mind, p: Pulse, d: number): void {
+  const v = m.vanished!;
+  if (m.belief === null) { remember(w, m, "the walker's call. I cannot time it yet"); return; }
+  const took = w.t - (p.r - d) / w.speed - p.t0;
+  const far = Math.sqrt(Math.max(0, (m.belief * took) ** 2 - Math.hypot(m.x - p.x, m.y - p.y) ** 2));
+  if (far > 90) { v.far = far; remember(w, m, `its call crossed ${far.toFixed(0)} unseen. It is here`); }
+  else remember(w, m, "its call sounds near. Where is it?");
+}
+
 export function step(w: World, dt: number): void {
   w.t += dt;
   while (w.t >= w.next) {
@@ -554,6 +589,14 @@ export function step(w: World, dt: number): void {
       pace = far > 45 ? 40 * dt : 0;
       if (!pace) { delete m.seek; remember(w, m, "I stand beside it. It is solid"); }
     }
+    const v = m.vanished;
+    if (v && !v.checked) { // it walks to where you were
+      const far = Math.hypot(v.x - m.x, v.y - m.y);
+      m.heading = Math.atan2(v.y - m.y, v.x - m.x);
+      pace = far > 25 ? 40 * dt : 0;
+      if (!pace) { v.checked = true; remember(w, m, "only empty ground where it stood"); }
+    }
+    watch(w, m);
     postsOf(w).forEach((p, j) => { if (!p.gone && !p.w && Math.hypot(p.x - m.x, p.y - m.y) < 60) found(w, m, j, p.x, p.y); });
     m.x += Math.cos(m.heading) * pace;
     m.y += Math.sin(m.heading) * pace;
@@ -570,6 +613,7 @@ export function step(w: World, dt: number): void {
       if (p.heard.includes(i) || p.r < d) return;
       p.heard.push(i);
       if (blocked(w, p, m.x, m.y)) return;
+      if (p.yours && p.w && !p.talk && m.vanished) { account(w, m, p, d); return; }
       if (p.plea !== undefined) { if (!p.ghost && !m.knows) m.told = true; return; }
       if (p.from !== undefined && !p.ghost) heardPost(w, m, p.from);
       if (p.talk) {
@@ -623,7 +667,7 @@ export function step(w: World, dt: number): void {
   });
   w.pulses.push(...echoes);
   w.pulses = w.pulses.filter((p) => p.r < 1150);
-  if (w.other) { step(w.other, dt); spill(w, w.other); spill(w.other, w); }
+  if (w.other) { delete w.other.you; step(w.other, dt); spill(w, w.other); spill(w.other, w); }
 }
 
 /** the longest stretch of an absence that is actually lived through, and the shortest that counts */
@@ -632,6 +676,7 @@ export interface Away { gone: number; lived: number; lines: string[] }
 
 /** the world goes on without you: run the absent stretch and note what the minds did in it */
 export function live(w: World, gone: number): Away | null {
+  delete w.you;
   if (!(gone >= BRIEF)) return null;
   const lived = Math.min(gone, AWAY), n = Math.ceil(lived / 0.05), from = w.t;
   const held = w.minds.map((m) => m.belief), ran = w.minds.map((m) => m.tests ?? 0), posts = postsOf(w).length;

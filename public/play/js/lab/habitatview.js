@@ -20,13 +20,13 @@ export function openHabitat() {
     document.body.appendChild(canvas);
     const g = canvas.getContext("2d");
     let w = load(), sel = 0, last = performance.now(), saved = last, raf = 0, sentAt = -9, toldAt = -9;
-    const you = { x: W / 2, y: H - 90, yaw: -Math.PI / 2 };
+    const you = { x: W / 2, y: H - 90, yaw: -Math.PI / 2, w: 0 };
     let dragX = null, hit = -9;
     let tags = [];
     const held = new Set();
     let buttons = [];
     const save = () => { try {
-        localStorage.setItem(KEY, JSON.stringify(w));
+        localStorage.setItem(KEY, JSON.stringify({ ...w, you: undefined }));
     }
     catch { /* not kept */ } };
     const law = (d) => {
@@ -36,23 +36,27 @@ export function openHabitat() {
     const shout = () => { if (w.t < sentAt || w.t - sentAt > 0.6) {
         sentAt = w.t;
         send(w, you.x, you.y, true);
+        w.pulses[w.pulses.length - 1].w = you.w;
     } };
     const claim = (v) => { if (w.t < toldAt || w.t - toldAt > 0.6) {
         toldAt = w.t;
         tell(w, you.x, you.y, v);
+        w.pulses[w.pulses.length - 1].w = you.w;
     } };
     const beacons = () => { w.dark = !w.dark; };
     let carry = null;
     let said = "", saidTill = 0;
-    const fence = () => { said = build(w, you.x, you.y, you.yaw); saidTill = performance.now() + 2500; };
-    const onGround = () => w.pulses.flatMap((p) => !p.w ? [p] : p.r > p.w ? [{ ...p, r: Math.sqrt(p.r * p.r - p.w * p.w) }] : []);
+    const fence = () => { said = you.w ? "No ground here to build on." : build(w, you.x, you.y, you.yaw); saidTill = performance.now() + 2500; };
+    const onGround = () => w.pulses.flatMap((p) => { const off = Math.abs((p.w ?? 0) - you.w); return !off ? [p] : p.r > off ? [{ ...p, r: Math.sqrt(p.r * p.r - off * off) }] : []; });
     const nearest = (stonesOnly) => postsOf(w).findIndex((p) => !p.gone && (!stonesOnly || p.by !== undefined) && Math.hypot(p.x - you.x, p.y - you.y) < 55);
-    const lift = () => { const n = nearest(false); carry = carry !== null || n < 0 ? null : n; };
+    const lift = () => { const i = nearest(false), n = i >= 0 && (postsOf(w)[i].w ?? 0) === you.w ? i : -1; carry = carry !== null || n < 0 ? null : n; };
     const push = () => { const n = nearest(false); if (n < 0)
         return; const p = postsOf(w)[n]; p.w = p.w ? 0 : DEPTH; };
     const smash = () => { const n = nearest(true); if (n < 0)
         return; postsOf(w)[n].gone = true; w.stone = stoneLeft(w) + 1; if (carry === n)
         carry = null; };
+    const deepen = () => { you.w = you.w ? 0 : DEPTH; const p = carry === null ? undefined : postsOf(w)[carry]; if (p)
+        p.w = you.w; };
     const past = [];
     let away = null;
     const undo = () => { carry = null; w = rewind(w, past) ?? w; };
@@ -104,6 +108,8 @@ export function openHabitat() {
             smash();
         else if (k === "p")
             push();
+        else if (k === "t")
+            deepen();
         else if (k === "f")
             fence();
         else if (k >= "1" && k <= "3")
@@ -168,7 +174,7 @@ export function openHabitat() {
         const before = { x: you.x, y: you.y };
         you.x = Math.max(10, Math.min(W - 10, you.x + Math.cos(you.yaw) * go));
         you.y = Math.max(10, Math.min(H - 10, you.y + Math.sin(you.yaw) * go));
-        if (standing(w).some((q) => crossing(q, before.x, before.y, you.x, you.y) !== null)) {
+        if (!you.w && standing(w).some((q) => crossing(q, before.x, before.y, you.x, you.y) !== null)) {
             you.x = before.x;
             you.y = before.y;
         }
@@ -180,9 +186,10 @@ export function openHabitat() {
             held1.y = Math.max(10, Math.min(H - 10, you.y + Math.sin(you.yaw) * 30));
         }
         w.curious = true;
+        w.you = { x: you.x, y: you.y, w: you.w };
         step(w, dt);
         keep(past, w);
-        if (ahead.some((p) => gap(p, you) <= 0 && !blocked(w, p, you.x, you.y)))
+        if (ahead.some((p) => gap(p, you) <= 0 && (you.w > 0 || !blocked(w, p, you.x, you.y))))
             hit = now;
         if (now - saved > 3000) {
             saved = now;
@@ -253,6 +260,10 @@ export function openHabitat() {
         g.clip();
         g.fillStyle = w.side ? "#120718" : "#05060f";
         g.fillRect(0, 0, vw, horizon);
+        if (you.w) {
+            g.fillStyle = "#1b0a33";
+            g.fillRect(0, 0, vw, ch);
+        }
         g.fillStyle = "#0b0f26";
         g.fillRect(0, horizon, vw, ch - horizon);
         g.strokeStyle = "#232c58";
@@ -362,7 +373,7 @@ export function openHabitat() {
                 wall(n.x, n.y, 6, 26, n.hue, 0.45, [3, 4]);
         }
         for (const q of standing(w))
-            slab(q, false);
+            slab(q, you.w > 0);
         for (const q of w.other ? standing(w.other) : [])
             slab(q, true);
         // words in flight: beads of light in the speaker's colour, each carrying its number and its age
@@ -406,17 +417,20 @@ export function openHabitat() {
             }
             g.globalAlpha = 1;
         }
+        for (const o of w.minds)
+            if (o.vanished)
+                wall(o.vanished.x, o.vanished.y, 14, 40, o.hue, 0.7, [3, 4]);
         tags = [];
         const things = [
-            ...postsOf(w).filter((p) => !p.gone).map((p) => ({ c: cam(p.x, p.y), i: -1, by: p.by })),
-            ...w.minds.map((o, i) => ({ c: cam(o.x, o.y), i, by: undefined })),
+            ...postsOf(w).filter((p) => !p.gone).map((p) => ({ c: cam(p.x, p.y), i: -1, by: p.by, dim: (p.w ?? 0) !== you.w })),
+            ...w.minds.map((o, i) => ({ c: cam(o.x, o.y), i, by: undefined, dim: you.w > 0 })),
         ].filter((t) => t.c[0] > NEAR * 3).sort((a, b) => b.c[0] - a.c[0]);
         for (const t of things) {
             const k = focal / t.c[0];
             if (t.i < 0) {
                 const [bx, by] = at(t.c, 0), [, top] = at(t.c, t.by === undefined ? 90 : 45);
                 g.fillStyle = t.by === undefined ? "#8a9cf0" : w.minds[t.by].hue;
-                g.globalAlpha = Math.max(0.3, Math.min(1, (t.c[0] / 110) ** 2));
+                g.globalAlpha = t.dim ? 0.18 : Math.max(0.3, Math.min(1, (t.c[0] / 110) ** 2));
                 g.fillRect(bx - 3 * k, top, 6 * k, by - top);
                 g.globalAlpha = 1;
                 continue;
@@ -536,6 +550,7 @@ export function openHabitat() {
             text("Beacons off: they learn only by calling and timing the echo. Try Q or E.", 16, 100, "#ffc46b", 14);
         if (w.pulses.some((p) => p.ghost))
             text("You rewrote the past. Red signals come from the future you left behind.", 16, 122, "#ff4d6d", 14);
+        text(you.w ? "Out of their sight. Walls do not stop you here. Space: call. T: return." : "T: step into the fourth direction. Let a mind come close first.", 16, ch - H * 0.2 - 28, you.w ? "#d9a6ff" : "#7f8bb5", 14);
         text(carry !== null ? `You carry a post. G sets it down${w.other ? ", V takes it into the other reality" : ""}.` : `G lift a post   P push it out of sight   X break a raised stone   stone left: ${stoneLeft(w)}`, 16, 144, carry !== null ? "#ffffff" : "#7f8bb5");
         if (w.other) {
             text(`You are in reality ${realityName(w.side)}. Dashed shapes are the other one.`, 16, 166, "#d9a6ff", 13);
@@ -571,7 +586,7 @@ export function openHabitat() {
             }
             button(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}`, px + i * 98, 204, 92, () => { sel = i; });
         });
-        text(`${m.name} ${m.asked !== undefined ? "waits: move a post or speak" : m.knows ? "knows someone is there" : m.beyond ? "knows of another world" : m.blur < 0.02 ? "senses sharply" : m.blur < 0.05 ? "senses fairly well" : "senses dimly"}`, px, 258, m.hue, 15);
+        text(`${m.name} ${m.vanished ? (m.vanished.far ? "knows you are out of sight" : "saw you vanish") : m.asked !== undefined ? "waits: move a post or speak" : m.knows ? "knows someone is there" : m.beyond ? "knows of another world" : m.blur < 0.02 ? "senses sharply" : m.blur < 0.05 ? "senses fairly well" : "senses dimly"}`, px, 258, m.hue, 15);
         text(m.belief === null ? "Nothing has reached it yet." : `It believes signals travel ${m.belief.toFixed(0)}.`, px, 280);
         const ageOf = Math.max(0, w.t - (m.dated ?? w.t)).toFixed(0);
         text(m.belief === null ? "" : m.teller != null ? `On ${m.teller === YOU ? "your" : `${speaker(w, m.teller)}'s`} word, measured ${ageOf}s ago.` : inDark(w, m) ? `Its own measurement, ${ageOf}s old.` : "Its own measurement.", px, 298, m.teller != null ? hueOf(m.teller) : "#c9d4ee", 12);

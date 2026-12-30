@@ -1,4 +1,12 @@
-# Dissonance-Lock status (v2.32)
+# Dissonance-Lock status (v2.33)
+
+## v2.33: you step into the fourth direction
+- T steps out of the open ground and back. There, walls do not stop you, a carried post goes with you, and every signal is seen as its slice at your depth.
+- A mind sees you within 150 on open ground. If it saw you vanish, it walks to the spot, counts it as something none of them can do, and times your calls to infer you are still there, out of sight.
+- A mind that did not see you go times your deep call as if it crossed open ground, and can learn the law wrongly.
+- Limits: minds cannot enter the fourth direction; one depth only; sight is all or nothing; no walls can be raised from depth; checked by scripted keys, not by play.
+- Board: Higher dimensions, Synthetic minds and Information moved. Honest line: you can now be lost and found, but minds still only move on the ground.
+
 
 ## v2.32: matter passes between realities
 - After Z, lift a post (G) and press V: it goes with you, leaves one reality and is added to the other.
