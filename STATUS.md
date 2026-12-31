@@ -1,4 +1,9 @@
-# Dissonance-Lock v2.39: the first instrument
+# Dissonance-Lock v2.41: something neither of you made
+
+## v2.41
+After about 15s a source calls, facing you across a hidden point. Its law (where you are, or where you were 12s ago) comes from the seed. Stand still and press Space, walk far, press Space: Ivo and Sel mark rival predictions and one comes true (`src/lab/caller.ts`).
+- Next: answer the thing that obeys it (v2.42, the instrument sends).
+- Gaps: the minds are handed the two candidate laws; your fourth direction and rewind add no evidence.
 
 ## v2.39: the first instrument
 You can now call, and watch the minds build an instrument that looks for you, even out of sight.

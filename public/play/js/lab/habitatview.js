@@ -2,6 +2,7 @@
 import { DEPTH, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, cross, ferry, pane, PANE, keep, live, otherLine, realityName, postsOf, stoneLeft, rewind, shout as call, speaker, step, tell, trustIn, FULL, WALL, blocked, build, crossing, energyOf, standing } from "./habitat.js";
 import { NEARBY } from "./instrument.js";
 import { HABITS, deed } from "./knower.js";
+import { wake, EVERY } from "./caller.js";
 const KEY = "dissonance-lock-habitat";
 const EYE = 30, NEAR = 4;
 let closeOpen = null;
@@ -21,7 +22,9 @@ export function openHabitat() {
     canvas.style.cssText = "position:fixed;inset:0;z-index:5";
     document.body.appendChild(canvas);
     const g = canvas.getContext("2d");
-    let w = load(), sel = 0, last = performance.now(), saved = last, raf = 0, sentAt = -9, toldAt = -9;
+    let w = load(), sel = 0;
+    w.caller ??= wake(w);
+    let last = performance.now(), saved = last, raf = 0, sentAt = -9, toldAt = -9;
     const you = { x: W / 2, y: H - 90, yaw: -Math.PI / 2, w: 0 };
     let dragX = null, hit = -9;
     let tags = [];
@@ -369,6 +372,20 @@ export function openHabitat() {
             if (o.know?.guess)
                 wall(o.know.guess.x, o.know.guess.y, 34, 12, o.hue, 1, [10, 4]);
         // ferried matter: an orange socket where a post was taken, a teal column where one arrived
+        const c = w.caller;
+        if (c) {
+            if (c.at && w.t > c.next - EVERY && w.t - (c.next - EVERY) < 2.5) {
+                wall(c.at[0], c.at[1], 6, 150, "#ffffff", 0.9);
+                wall(c.at[0], c.at[1], 22, 60, "#ff3df2", 0.7, [2, 6]);
+            }
+            if (c.test)
+                [c.test.now, c.test.then].forEach((q, i) => {
+                    const won = c.won === i, lost = c.won !== undefined && !won;
+                    wall(q[0], q[1], won ? 30 : 12, won ? 110 : 45, lost ? "#666a80" : w.minds[i].hue, lost ? 0.4 : 0.95, won ? [] : [4, 3]);
+                });
+            if (c.line && w.t - c.over < 20)
+                text(c.line, 16, canvas.clientHeight - 185, "#ffffff", 15);
+        }
         for (const p of postsOf(w)) {
             if (p.left !== undefined && w.t - p.left < 60)
                 wall(p.x, p.y, 14, 8, "#ff9f43", 0.8, [3, 4]);
@@ -637,6 +654,17 @@ export function openHabitat() {
             else
                 g.moveTo(ox + x * k, oy + y * k); });
             g.fill();
+        }
+        if (w.caller) {
+            const { at, test, won } = w.caller;
+            if (at) {
+                g.strokeStyle = "#ff3df2";
+                g.beginPath();
+                g.arc(ox + at[0] * k, oy + at[1] * k, 6, 0, 7);
+                g.stroke();
+            }
+            if (test)
+                [test.now, test.then].forEach((q, i) => { g.strokeStyle = won === undefined || won === i ? w.minds[i].hue : "#666a80"; const x = ox + q[0] * k, y = oy + q[1] * k; line([x - 5, y - 5], [x + 5, y + 5]); line([x - 5, y + 5], [x + 5, y - 5]); });
         }
         for (const q of standing(w)) {
             g.strokeStyle = "#ffffff";

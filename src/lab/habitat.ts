@@ -21,6 +21,9 @@ export interface Post { ear?: boolean }
 const isCall = (p: Pulse): boolean => p.yours && !p.talk && !p.act && !p.leak && !p.ghost && !p.aim && p.from === undefined && p.call === undefined && p.plea === undefined && !p.ping;
 const report = (x: number, y: number, t0: number, heard: number[], ping: Ping): Pulse => ({ x, y, t0, r: 0, yours: false, heard, ping });
 import { gossip, notice, stalk, type Know } from "./knower.js";
+import { chase, heardIt, heardYou, utter, type Caller } from "./caller.js";
+export interface World { caller?: Caller }
+export interface Pulse { src?: boolean }
 const muse = (w: World) => (m: Mind, text: string): void => remember(w, m, text);
 export interface Mind {
   name: string; hue: string; blur: number; x: number; y: number; heading: number;
@@ -237,7 +240,7 @@ export function rewind(w: World, past: World[]): World | null {
   if (!from || w.t - from.t < 3) return null;
   const back = structuredClone(from);
   for (const p of w.pulses) {
-    if (p.t0 <= back.t || p.warn || p.ping || (p.yours && !p.ghost && p.t0 === w.called?.t0 && !p.talk && !p.act)) continue;
+    if (p.t0 <= back.t || p.src || p.warn || p.ping || (p.yours && !p.ghost && p.t0 === w.called?.t0 && !p.talk && !p.act)) continue;
     const heard = back.minds.flatMap((m, i) => Math.hypot(m.x - p.x, m.y - p.y) <= p.r || p.heard.includes(i) && p.talk?.who === i ? [i] : []);
     back.pulses.push({ ...p, heard, ghost: true });
   }
@@ -728,6 +731,8 @@ export function step(w: World, dt: number): void {
     });
     w.next += 1.4;
   }
+  const s = utter(w);
+  if (s) w.pulses.push({ x: s[0], y: s[1], t0: w.t, r: 0, yours: false, heard: [], src: true });
   if (w.energy !== undefined) w.energy = Math.min(FULL, w.energy + dt);
   if (w.walls) w.walls = w.walls.filter((q) => q.down === undefined || w.t - q.down < 30);
   for (const [i, m] of w.minds.entries()) {
@@ -760,7 +765,7 @@ export function step(w: World, dt: number): void {
       pace = far > 25 ? 40 * dt : 0;
       if (!pace) { v.checked = true; remember(w, m, "only empty ground where it stood"); }
     }
-    pace = attend(w, m, i, dt) ?? raiseEar(w, m, i, dt, postsOf(w), muse(w)) ?? haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
+    pace = chase(w, m, i, dt) ?? attend(w, m, i, dt) ?? raiseEar(w, m, i, dt, postsOf(w), muse(w)) ?? haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
     if (attend(w, m, i, 0) === null && !m.haul && !m.mast && (!m.twin || m.twin.done !== undefined) && !m.seek && !m.warned?.go && !(m.vanished && !m.vanished.checked) && m.asked === undefined) pace = stalk(w, m, dt, muse(w)) ?? pace;
     watch(w, m);
     postsOf(w).forEach((p, j) => { if (!p.gone && !p.w && !p.ear && Math.hypot(p.x - m.x, p.y - m.y) < 60) found(w, m, j, p.x, p.y); });
@@ -781,8 +786,10 @@ export function step(w: World, dt: number): void {
       if (p.heard.includes(i) || p.r < d) return;
       p.heard.push(i);
       if (m.trip || blocked(w, p, m.x, m.y)) return;
+      if (p.src) { if (!p.ghost) heardIt(w, p.x, p.y, p.t0, muse(w)); return; }
       if (p.ping) { if (!p.leak) take(w, m, i, p.ping, postsOf(w), muse(w)); return; }
       if (isCall(p) || p.ahead) {
+        if (!p.ahead && !p.w && !p.ghost) heardYou(w, p.x, p.y, p.t0, muse(w));
         const blur = (random(w) + random(w) + random(w) - 1.5) * 2 * m.blur;
         const ping: Ping = { id: p.t0, by: i, x: m.x, y: m.y, t: w.t - (p.r - d) / w.speed + (d / w.speed) * blur, ...(p.ahead ? { ahead: true } : {}) };
         echoes.push(report(m.x, m.y, w.t, [i], ping));

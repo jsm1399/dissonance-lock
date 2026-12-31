@@ -6,6 +6,7 @@ import { raiseEar, take, attend, honour, lapse } from "./instrument.js";
 const isCall = (p) => p.yours && !p.talk && !p.act && !p.leak && !p.ghost && !p.aim && p.from === undefined && p.call === undefined && p.plea === undefined && !p.ping;
 const report = (x, y, t0, heard, ping) => ({ x, y, t0, r: 0, yours: false, heard, ping });
 import { gossip, notice, stalk } from "./knower.js";
+import { chase, heardIt, heardYou, utter } from "./caller.js";
 const muse = (w) => (m, text) => remember(w, m, text);
 export const WAIT = 40;
 export const FULL = 100, WALL = 40, STONE_COST = 20, SPAN = 180, SILENT = 12, SEARCH = 30;
@@ -195,7 +196,7 @@ export function rewind(w, past) {
         return null;
     const back = structuredClone(from);
     for (const p of w.pulses) {
-        if (p.t0 <= back.t || p.warn || p.ping || (p.yours && !p.ghost && p.t0 === w.called?.t0 && !p.talk && !p.act))
+        if (p.t0 <= back.t || p.src || p.warn || p.ping || (p.yours && !p.ghost && p.t0 === w.called?.t0 && !p.talk && !p.act))
             continue;
         const heard = back.minds.flatMap((m, i) => Math.hypot(m.x - p.x, m.y - p.y) <= p.r || p.heard.includes(i) && p.talk?.who === i ? [i] : []);
         back.pulses.push({ ...p, heard, ghost: true });
@@ -798,6 +799,9 @@ export function step(w, dt) {
             });
         w.next += 1.4;
     }
+    const s = utter(w);
+    if (s)
+        w.pulses.push({ x: s[0], y: s[1], t0: w.t, r: 0, yours: false, heard: [], src: true });
     if (w.energy !== undefined)
         w.energy = Math.min(FULL, w.energy + dt);
     if (w.walls)
@@ -839,7 +843,7 @@ export function step(w, dt) {
                 remember(w, m, "only empty ground where it stood");
             }
         }
-        pace = attend(w, m, i, dt) ?? raiseEar(w, m, i, dt, postsOf(w), muse(w)) ?? haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
+        pace = chase(w, m, i, dt) ?? attend(w, m, i, dt) ?? raiseEar(w, m, i, dt, postsOf(w), muse(w)) ?? haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
         if (attend(w, m, i, 0) === null && !m.haul && !m.mast && (!m.twin || m.twin.done !== undefined) && !m.seek && !m.warned?.go && !(m.vanished && !m.vanished.checked) && m.asked === undefined)
             pace = stalk(w, m, dt, muse(w)) ?? pace;
         watch(w, m);
@@ -875,12 +879,19 @@ export function step(w, dt) {
             p.heard.push(i);
             if (m.trip || blocked(w, p, m.x, m.y))
                 return;
+            if (p.src) {
+                if (!p.ghost)
+                    heardIt(w, p.x, p.y, p.t0, muse(w));
+                return;
+            }
             if (p.ping) {
                 if (!p.leak)
                     take(w, m, i, p.ping, postsOf(w), muse(w));
                 return;
             }
             if (isCall(p) || p.ahead) {
+                if (!p.ahead && !p.w && !p.ghost)
+                    heardYou(w, p.x, p.y, p.t0, muse(w));
                 const blur = (random(w) + random(w) + random(w) - 1.5) * 2 * m.blur;
                 const ping = { id: p.t0, by: i, x: m.x, y: m.y, t: w.t - (p.r - d) / w.speed + (d / w.speed) * blur, ...(p.ahead ? { ahead: true } : {}) };
                 echoes.push(report(m.x, m.y, w.t, [i], ping));
