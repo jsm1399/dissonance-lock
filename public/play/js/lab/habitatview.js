@@ -1,5 +1,6 @@
 /** The view from inside: you walk the field, the minds go on whether you watch or not. */
-import { DEPTH, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, cross, ferry, pane, PANE, keep, live, otherLine, realityName, postsOf, stoneLeft, rewind, send, speaker, step, tell, trustIn, FULL, WALL, blocked, build, crossing, energyOf, standing } from "./habitat.js";
+import { DEPTH, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, cross, ferry, pane, PANE, keep, live, otherLine, realityName, postsOf, stoneLeft, rewind, shout as call, speaker, step, tell, trustIn, FULL, WALL, blocked, build, crossing, energyOf, standing } from "./habitat.js";
+import { NEARBY } from "./instrument.js";
 import { HABITS, deed } from "./knower.js";
 const KEY = "dissonance-lock-habitat";
 const EYE = 30, NEAR = 4;
@@ -36,8 +37,7 @@ export function openHabitat() {
     };
     const shout = () => { if (w.t < sentAt || w.t - sentAt > 0.6) {
         sentAt = w.t;
-        send(w, you.x, you.y, true);
-        w.pulses[w.pulses.length - 1].w = you.w;
+        call(w, you.x, you.y, you.w);
     } };
     const claim = (v) => { if (w.t < toldAt || w.t - toldAt > 0.6) {
         toldAt = w.t;
@@ -529,6 +529,26 @@ export function openHabitat() {
             g.textAlign = "left";
             g.setLineDash([]);
         }
+        // the appointment: a ring on the ground where a call you have not made will set out
+        const meet = w.meet && (!w.meet.end || w.t - w.meet.ended < 8) ? w.meet : null;
+        const left = meet ? Math.max(0, meet.due - w.t) : 0;
+        for (const s of meet ? [meet, ...(meet.also ? [meet.also] : [])] : []) {
+            const tone = meet.end === "kept" ? "#8ee6a8" : meet.end === "broken" ? "#6b7399" : "#ff4d6d";
+            g.strokeStyle = tone;
+            g.lineWidth = 3;
+            const rim = Array.from({ length: 25 }, (_, i) => cam(s.x + NEARBY * Math.cos(i * Math.PI / 12), s.y + NEARBY * Math.sin(i * Math.PI / 12)));
+            for (let i = 0; i < 24; i++)
+                if (rim[i][0] > NEAR * 3 && rim[i + 1][0] > NEAR * 3)
+                    ray(at(rim[i], 0), at(rim[i + 1], 0));
+            const c = cam(s.x, s.y);
+            if (c[0] <= NEAR * 3)
+                continue;
+            const [x, y] = at(c, 0), [tx, ty] = at(c, 140);
+            ray([x, y], [tx, ty]);
+            g.textAlign = "center";
+            text(meet.end ? meet.end : `you call from here in ${left.toFixed(0)}s${s.deep ? `, ${s.deep} deep` : ""}`, tx, ty - 8, tone, 15);
+            g.textAlign = "left";
+        }
         g.lineWidth = 1;
         const things = [
             ...(far ? [{ c: [far[0] + 60, far[1]], i: -2, by: undefined, dim: false }] : []),
@@ -682,10 +702,18 @@ export function openHabitat() {
             text("You rewrote the past. Red signals come from the future you left behind.", 16, 122, "#ff4d6d", 14);
         text(you.w ? "Out of their sight. Walls do not stop you here. Space: call. T: return." : "T: step into the fourth direction. Near a mind, then Space: it may follow.", 16, ch - H * 0.2 - 28, you.w ? "#d9a6ff" : "#7f8bb5", 14);
         text(carry !== null ? `You carry a post. G sets it down${w.other ? ", V takes it into the other reality" : ""}.` : `G lift a post   P push it out of sight   X break a raised stone   stone left: ${stoneLeft(w)}`, 16, 144, carry !== null ? "#ffffff" : "#7f8bb5");
-        text("They watch what you do (F, G, Space). After three deeds, a mind guesses your next.", 16, 228, "#7f8bb5");
-        text("Space calls. Minds that hear it time it, tell each other, and try to work out where you are.", 16, 250, "#ffd166");
+        text("They watch what you do (F, G, Space). After three deeds, a mind guesses your next.", 16, 244, "#7f8bb5");
+        let ask = "Space, then Z: your undone call reaches them before you make it, and they go to meet you.";
+        if (meet?.end)
+            ask = meet.end === "kept" ? "You kept it. The minds trust what they hear from ahead." : "Broken. That call stays in the other reality, and those who waited will not go again.";
+        else if (meet) {
+            const c = cam(meet.x, meet.y), side = c[0] < 0 ? "back" : Math.abs(c[1]) < c[0] * 0.4 ? "forward" : c[1] > 0 ? "right" : "left";
+            const paces = Math.min(...[meet, ...(meet.also ? [meet.also] : [])].map((q) => Math.hypot(q.x - you.x, q.y - you.y)));
+            ask = `Appointment in ${left.toFixed(0)}s. ${paces <= NEARBY ? "You are in the ring" : `Walk ${side} into the ring`}. Space at 0 keeps it; silence breaks it.`;
+        }
+        text(ask, 16, 266, meet ? "#ff8fa3" : "#ffd166", 14);
         if (fix)
-            text(`Their instrument (${fix.ears.length} ears): ${fix.also ? "two places fit" : `one place fits, ${fix.deep} deep, ${Math.hypot(fix.x - you.x, fix.y - you.y).toFixed(0)} paces from where you stand`}.`, 16, 270, "#ffd166", 14);
+            text(`Their instrument (${fix.ears.length} ears): ${fix.also ? "two places fit" : `one place fits, ${fix.deep} deep, ${Math.hypot(fix.x - you.x, fix.y - you.y).toFixed(0)} paces from where you stand`}.`, 16, 286, "#ffd166", 14);
         if (w.other) {
             text(`You are in reality ${realityName(w.side)}. Dashed shapes are the other one.`, 16, 166, "#d9a6ff", 13);
             text(otherLine(w.other), 16, 184, "#d9a6ff", 13);
@@ -696,7 +724,7 @@ export function openHabitat() {
         }
         else
             text("Move a post (G), wait 6s, rewind (Z): a mind acts on the future you undo.", 16, 166, "#7f8bb5");
-        const ly = w.other ? 244 : 190;
+        const ly = w.other ? 312 : 190;
         text(`F raise or take down a wall (${WALL})   energy ${energyOf(w).toFixed(0)}`, 16, ly, "#eef2ff");
         g.fillStyle = "#1a2250";
         g.fillRect(16, ly + 8, FULL * 2, 6);

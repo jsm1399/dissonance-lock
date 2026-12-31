@@ -646,3 +646,11 @@ A. (v1.56) Objective 1 slice one is done (one ARRIVE change). Next in that vein,
 ## v1.68
 - ORDER strip under the TIME track: teal = probe hears in order at that time, red = inverted, blank = under 3 pulses (2 s samples; hidden under PATH·BENT).
 - Checked the v1.67 scrub suspicion: false. No Shelf trial is solved at any time 0..240 by scrubbing alone; no change made.
+
+## v2.40 — the instrument hears from ahead
+- Z now sends your last undone bare call back whole (stamped with its future time). Minds time it, solve the place, take the time from the stamp, and go to wait there.
+- Keep it (call inside the ring at 0, ±2.5 s) and they trust the future; stay silent and the call belongs to the other reality, and those who waited stop going until you keep one.
+- Fixed: rewind no longer carries ping reports (stale future ids could deafen the instrument); the ear's depth now counts.
+- With three ears they assume ground level and the place can be ~100 paces off outside their triangle; a fourth ear sharpens it.
+- Open: left-column text can still sit under mind labels. 1000x760 loads without errors but was not inspected by eye.
+- Next: v2.41 an unknown nobody was told, investigated together; v2.42 the instrument sends.

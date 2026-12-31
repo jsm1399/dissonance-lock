@@ -12,10 +12,10 @@ export interface Pulse { x: number; y: number; t0: number; r: number; yours: boo
   /** a call aimed at a place; `thru` has crossed between realities, `leak` arrived from the other one (read by the view, never by a mind) */
   aim?: [number, number]; thru?: boolean; leak?: boolean; plea?: number }
 export interface Memory { t: number; text: string }
-import { raiseEar, take, type Fix, type Ping } from "./instrument.js";
-export interface World { mark?: Fix }
-export interface Mind { pings?: Ping[]; mast?: [number, number] }
-export interface Pulse { ping?: Ping }
+import { raiseEar, take, type Fix, type Ping, attend, honour, lapse, type Meet } from "./instrument.js";
+export interface World { mark?: Fix; meet?: Meet; called?: { x: number; y: number; w: number; t0: number } }
+export interface Mind { pings?: Ping[]; mast?: [number, number]; early?: Ping[]; stood?: boolean }
+export interface Pulse { ping?: Ping; ahead?: boolean }
 export interface Post { ear?: boolean }
 /** a bare call of yours, the one thing the instrument times */
 const isCall = (p: Pulse): boolean => p.yours && !p.talk && !p.act && !p.leak && !p.ghost && !p.aim && p.from === undefined && p.call === undefined && p.plea === undefined && !p.ping;
@@ -237,11 +237,15 @@ export function rewind(w: World, past: World[]): World | null {
   if (!from || w.t - from.t < 3) return null;
   const back = structuredClone(from);
   for (const p of w.pulses) {
-    if (p.t0 <= back.t || p.warn) continue;
+    if (p.t0 <= back.t || p.warn || p.ping || (p.yours && !p.ghost && p.t0 === w.called?.t0 && !p.talk && !p.act)) continue;
     const heard = back.minds.flatMap((m, i) => Math.hypot(m.x - p.x, m.y - p.y) <= p.r || p.heard.includes(i) && p.talk?.who === i ? [i] : []);
     back.pulses.push({ ...p, heard, ghost: true });
   }
   for (const { cry: c } of w.minds) if (c && c.t > back.t) back.pulses.push({ x: c.x, y: c.y, t0: back.t, r: 0, yours: false, heard: [], ghost: true, warn: c });
+  delete back.mark; delete back.meet;
+  // your last undone call arrives whole, from where you will make it, still stamped with the time you will
+  const c = w.called;
+  if (c && c.t0 > back.t) back.pulses.push({ x: c.x, y: c.y, w: c.w, t0: c.t0, r: 0, yours: true, heard: [], ghost: true, ahead: true });
   past.length = 0;
   past.push(structuredClone(from));
   const { other: _, ...left } = w;
@@ -559,6 +563,12 @@ export function tell(w: World, x: number, y: number, v: number): void {
   w.pulses.push({ x, y, t0: w.t, r: 0, yours: true, heard: [], talk: { who: YOU, v, asOf: w.t } });
 }
 
+/** your bare call */
+export function shout(w: World, x: number, y: number, deep = 0): void {
+  send(w, x, y, true); w.pulses[w.pulses.length - 1]!.w = deep;
+  w.called = { x, y, w: deep, t0: w.t };
+  honour(w, x, y, deep, muse(w));
+}
 export function send(w: World, x: number, y: number, yours = false): void {
   w.pulses.push({ x, y, t0: w.t, r: 0, yours, heard: [] });
 }
@@ -750,8 +760,8 @@ export function step(w: World, dt: number): void {
       pace = far > 25 ? 40 * dt : 0;
       if (!pace) { v.checked = true; remember(w, m, "only empty ground where it stood"); }
     }
-    pace = raiseEar(w, m, i, dt, postsOf(w), muse(w)) ?? haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
-    if (!m.haul && !m.mast && (!m.twin || m.twin.done !== undefined) && !m.seek && !m.warned?.go && !(m.vanished && !m.vanished.checked) && m.asked === undefined) pace = stalk(w, m, dt, muse(w)) ?? pace;
+    pace = attend(w, m, i, dt) ?? raiseEar(w, m, i, dt, postsOf(w), muse(w)) ?? haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
+    if (attend(w, m, i, 0) === null && !m.haul && !m.mast && (!m.twin || m.twin.done !== undefined) && !m.seek && !m.warned?.go && !(m.vanished && !m.vanished.checked) && m.asked === undefined) pace = stalk(w, m, dt, muse(w)) ?? pace;
     watch(w, m);
     postsOf(w).forEach((p, j) => { if (!p.gone && !p.w && !p.ear && Math.hypot(p.x - m.x, p.y - m.y) < 60) found(w, m, j, p.x, p.y); });
     m.x += Math.cos(m.heading) * pace;
@@ -759,6 +769,7 @@ export function step(w: World, dt: number): void {
     if (m.x < 60 || m.x > W - 60 || m.y < 60 || m.y > H - 60) m.heading = Math.atan2(H / 2 - m.y, W / 2 - m.x);
     if (standing(w).some((q) => crossing(q, ox, oy, m.x, m.y) !== null)) { m.x = ox; m.y = oy; m.heading += Math.PI; }
   }
+  lapse(w, muse(w));
   gossip(w, (a, b) => !standing(w).some((q) => crossing(q, a.x, a.y, b.x, b.y) !== null), muse(w));
   const echoes: Pulse[] = [];
   for (const p of w.pulses) {
@@ -771,18 +782,18 @@ export function step(w: World, dt: number): void {
       p.heard.push(i);
       if (m.trip || blocked(w, p, m.x, m.y)) return;
       if (p.ping) { if (!p.leak) take(w, m, i, p.ping, postsOf(w), muse(w)); return; }
-      if (isCall(p)) {
+      if (isCall(p) || p.ahead) {
         const blur = (random(w) + random(w) + random(w) - 1.5) * 2 * m.blur;
-        const ping: Ping = { id: p.t0, by: i, x: m.x, y: m.y, t: w.t - (p.r - d) / w.speed + (d / w.speed) * blur };
+        const ping: Ping = { id: p.t0, by: i, x: m.x, y: m.y, t: w.t - (p.r - d) / w.speed + (d / w.speed) * blur, ...(p.ahead ? { ahead: true } : {}) };
         echoes.push(report(m.x, m.y, w.t, [i], ping));
         take(w, m, i, ping, postsOf(w), muse(w));
-        if (!p.w) notice(w, m, { t: p.t0, x: p.x, y: p.y }, muse(w)); // on the ground, a call is also a deed
+        if (!p.w && !p.ahead) notice(w, m, { t: p.t0, x: p.x, y: p.y }, muse(w)); // on the ground, a call is also a deed
       }
       if (p.warn) { if (p.warn.who === i) heed(w, m, p.warn); return; }
       if (p.deed) { claim(w, m, p.deed); return; }
       if (p.act) { if (!p.leak && !p.ghost) notice(w, m, { t: p.t0, x: p.x, y: p.y }, muse(w)); return; }
       if (p.tale) { judge(w, m, p.tale); return; }
-      if (p.yours && p.w && !p.talk && m.vanished) { account(w, m, p, d); return; }
+      if (p.yours && p.w && !p.talk && !p.ghost && m.vanished) { account(w, m, p, d); return; }
       if (p.plea !== undefined) { if (!p.ghost && !m.knows) m.told = true; return; }
       if (p.from !== undefined && !p.ghost) heardPost(w, m, p.from);
       if (p.talk) {
@@ -827,11 +838,11 @@ export function step(w: World, dt: number): void {
       }
       observe(w, m, thinks / (took * (1 + err)), thinks);
     });
-    if (isCall(p)) for (const e of postsOf(w)) {
-      const d = reach(p, e.x, e.y);
+    if (isCall(p) || p.ahead) for (const e of postsOf(w)) {
+      const d = Math.hypot(e.x - p.x, e.y - p.y, (p.w ?? 0) - (e.w ?? 0));
       if (!e.ear || e.gone || e.held !== undefined || p.heard.includes(-1) || p.r < d) continue;
       p.heard.push(-1);
-      if (!blocked(w, p, e.x, e.y)) echoes.push(report(e.x, e.y, w.t, [], { id: p.t0, by: -1, x: e.x, y: e.y, t: w.t - (p.r - d) / w.speed }));
+      if (!blocked(w, p, e.x, e.y)) echoes.push(report(e.x, e.y, w.t, [], { id: p.t0, by: -1, x: e.x, y: e.y, t: w.t - (p.r - d) / w.speed, ...(e.w ? { w: e.w } : {}), ...(p.ahead ? { ahead: true } : {}) }));
     }
   }
   w.minds.forEach((m, i) => {
