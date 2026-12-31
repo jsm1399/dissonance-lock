@@ -12,6 +12,8 @@ export interface Pulse { x: number; y: number; t0: number; r: number; yours: boo
   /** a call aimed at a place; `thru` has crossed between realities, `leak` arrived from the other one (read by the view, never by a mind) */
   aim?: [number, number]; thru?: boolean; leak?: boolean; plea?: number }
 export interface Memory { t: number; text: string }
+import { gossip, notice, stalk, type Know } from "./knower.js";
+const muse = (w: World) => (m: Mind, text: string): void => remember(w, m, text);
 export interface Mind {
   name: string; hue: string; blur: number; x: number; y: number; heading: number;
   seen: number[]; doubt: number[]; belief: number | null; count: number; shock: number; log: Memory[];
@@ -41,6 +43,8 @@ export interface Mind {
 /** signs: events none of them could have caused (k: the post, -1 for a wall, -2 for a voice). asked: waiting for an answer. */
 export interface Mind { signs?: { t: number; k: number }[]; asked?: number; knows?: boolean; told?: boolean }
 export const WAIT = 40;
+export interface Mind { know?: Know }
+export interface Pulse { act?: boolean }
 /** what an early signal told a mind: post k will speak from `at` in the signal of time n. forks: it has learned that a heard future need not happen */
 export interface Foretold { k: number; n: number; at: [number, number]; go: boolean; moved: boolean; got?: boolean; end?: number }
 export interface Mind { ahead?: Foretold; forks?: boolean }
@@ -739,6 +743,7 @@ export function step(w: World, dt: number): void {
       if (!pace) { v.checked = true; remember(w, m, "only empty ground where it stood"); }
     }
     pace = haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
+    if (!m.haul && (!m.twin || m.twin.done !== undefined) && !m.seek && !m.warned?.go && !(m.vanished && !m.vanished.checked) && m.asked === undefined) pace = stalk(w, m, dt, muse(w)) ?? pace;
     watch(w, m);
     postsOf(w).forEach((p, j) => { if (!p.gone && !p.w && Math.hypot(p.x - m.x, p.y - m.y) < 60) found(w, m, j, p.x, p.y); });
     m.x += Math.cos(m.heading) * pace;
@@ -746,6 +751,7 @@ export function step(w: World, dt: number): void {
     if (m.x < 60 || m.x > W - 60 || m.y < 60 || m.y > H - 60) m.heading = Math.atan2(H / 2 - m.y, W / 2 - m.x);
     if (standing(w).some((q) => crossing(q, ox, oy, m.x, m.y) !== null)) { m.x = ox; m.y = oy; m.heading += Math.PI; }
   }
+  gossip(w, (a, b) => !standing(w).some((q) => crossing(q, a.x, a.y, b.x, b.y) !== null), muse(w));
   const echoes: Pulse[] = [];
   for (const p of w.pulses) {
     p.r += w.speed * dt;
@@ -758,6 +764,7 @@ export function step(w: World, dt: number): void {
       if (m.trip || blocked(w, p, m.x, m.y)) return;
       if (p.warn) { if (p.warn.who === i) heed(w, m, p.warn); return; }
       if (p.deed) { claim(w, m, p.deed); return; }
+      if (p.act) { if (!p.leak && !p.ghost) notice(w, m, { t: p.t0, x: p.x, y: p.y }, muse(w)); return; }
       if (p.tale) { judge(w, m, p.tale); return; }
       if (p.yours && p.w && !p.talk && m.vanished) { account(w, m, p, d); return; }
       if (p.plea !== undefined) { if (!p.ghost && !m.knows) m.told = true; return; }
@@ -765,7 +772,7 @@ export function step(w: World, dt: number): void {
       if (p.talk) {
         const ahead = p.talk.asOf - w.t;
         if (ahead > 0) tear(w, m, `${speaker(w, p.talk.who)} cites a time ${ahead.toFixed(0)}s from now`);
-        else { hear(w, m, p.talk); if (p.talk.who === YOU) sign(w, m, -2); }
+        else { hear(w, m, p.talk); if (p.talk.who === YOU) { notice(w, m, { t: p.t0, x: p.x, y: p.y }, muse(w)); sign(w, m, -2); } }
         return;
       }
       if (!p.ghost) fulfil(w, m, p);

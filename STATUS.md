@@ -1,4 +1,13 @@
-# Dissonance-Lock status (v2.37)
+# Dissonance-Lock v2.38: minds that know you
+
+## v2.38 (frontier: synthetic minds and information)
+- A mind records deeds of yours that reached it: wall raised or taken down, post set down or carried across (as light that walls stop), and your voice.
+- Four rival theories of your habit; the one that erred least predicts your next act, and the mind walks there and waits. It scores itself right or wrong, or says you follow no pattern.
+- Minds within 90 tell each other what they saw; different evidence gives different theories.
+- Code: `src/lab/knower.ts`, `Mind.know`, `Pulse.act`, tests/knower.test.ts.
+- Limits: it predicts place only, not which act or when; breaking a stone and pushing a post are unseen; a heard post moved by a stranger is not yet a deed here; what is told arrives exactly; the window's instant comparison is still unfixed.
+- Next: what you are (builder, speaker, mover), predicting the act itself, and minds setting tests to see what you will do.
+
 
 ## v2.37: a window between realities
 - After a rewind, O opens a window 150 ahead (30 energy, in both branches); O closes it. Rewind also closes it.

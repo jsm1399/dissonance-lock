@@ -1,5 +1,6 @@
 /** The view from inside: you walk the field, the minds go on whether you watch or not. */
 import { DEPTH, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, cross, ferry, pane, PANE, keep, live, otherLine, realityName, postsOf, stoneLeft, rewind, send, speaker, step, tell, trustIn, FULL, WALL, blocked, build, crossing, energyOf, standing } from "./habitat.js";
+import { HABITS, deed } from "./knower.js";
 const KEY = "dissonance-lock-habitat";
 const EYE = 30, NEAR = 4;
 let closeOpen = null;
@@ -46,10 +47,12 @@ export function openHabitat() {
     const beacons = () => { w.dark = !w.dark; };
     let carry = null;
     let said = "", saidTill = 0;
-    const fence = () => { said = you.w ? "No ground here to build on." : build(w, you.x, you.y, you.yaw); saidTill = performance.now() + 2500; };
+    const fence = () => { said = you.w ? "No ground here to build on." : build(w, you.x, you.y, you.yaw); if (said.startsWith("wall"))
+        deed(w, you.x, you.y); saidTill = performance.now() + 2500; };
     const onGround = () => w.pulses.flatMap((p) => { const off = Math.abs((p.w ?? 0) - you.w); return !off ? [p] : p.r > off ? [{ ...p, r: Math.sqrt(p.r * p.r - off * off) }] : []; });
     const nearest = (stonesOnly) => postsOf(w).findIndex((p) => !p.gone && p.held === undefined && (!stonesOnly || p.by !== undefined) && Math.hypot(p.x - you.x, p.y - you.y) < 55);
-    const lift = () => { const i = nearest(false), n = i >= 0 && (postsOf(w)[i].w ?? 0) === you.w ? i : -1; carry = carry !== null || n < 0 ? null : n; };
+    const lift = () => { const i = nearest(false), n = i >= 0 && (postsOf(w)[i].w ?? 0) === you.w ? i : -1; if (carry !== null && !you.w)
+        deed(w, you.x, you.y); carry = carry !== null || n < 0 ? null : n; };
     const push = () => { const n = nearest(false); if (n < 0)
         return; const p = postsOf(w)[n]; p.w = p.w ? 0 : DEPTH; };
     const smash = () => { const n = nearest(true); if (n < 0)
@@ -66,6 +69,7 @@ export function openHabitat() {
     else {
         w = ferry(w, carry, you.x + Math.cos(you.yaw) * 30, you.y + Math.sin(you.yaw) * 30);
         carry = postsOf(w).length - 1;
+        deed(w, you.x, you.y);
     } past.length = 0; away = null; hit = -9; };
     const peek = () => {
         const x = Math.max(60, Math.min(W - 60, you.x + Math.cos(you.yaw) * 150)), y = Math.max(60, Math.min(H - 60, you.y + Math.sin(you.yaw) * 150));
@@ -360,6 +364,10 @@ export function openHabitat() {
             wall(f.at[0], f.at[1], 14, 60, c, 0.9, [4, 4]);
             wall(f.at[0], f.at[1], 26, 6, o.hue, 0.8, [3, 5]);
         }
+        // where a mind expects you next: a ring in its colour that it walks to and waits beside
+        for (const o of w.minds)
+            if (o.know?.guess)
+                wall(o.know.guess.x, o.know.guess.y, 34, 12, o.hue, 1, [10, 4]);
         // ferried matter: an orange socket where a post was taken, a teal column where one arrived
         for (const p of postsOf(w)) {
             if (p.left !== undefined && w.t - p.left < 60)
@@ -529,6 +537,11 @@ export function openHabitat() {
                 text("effect before cause", x, label - 36, "#ff4d6d", 14);
             if (shocked)
                 text(`! ${(o.surprise ?? 0).toFixed(0)}\u00d7 off`, x, label - 18, "#ff6b81", 16);
+            const k0 = o.know, g0 = k0?.guess;
+            if (k0?.was && w.t - k0.was.t < 6)
+                text(k0.was.ok ? "I KNEW IT" : "SURPRISED", x, label - 54, k0.was.ok ? "#7dff9b" : "#ff6b81", 18);
+            if (g0)
+                text(`expects you: you ${HABITS[g0.habit]} (${k0.hit ?? 0} right, ${k0.miss ?? 0} wrong)`, x, label + 32, o.hue, 12);
             g.textAlign = "left";
             tags.push({ x, y: head, i: t.i });
         }
@@ -632,6 +645,7 @@ export function openHabitat() {
             text("You rewrote the past. Red signals come from the future you left behind.", 16, 122, "#ff4d6d", 14);
         text(you.w ? "Out of their sight. Walls do not stop you here. Space: call. T: return." : "T: step into the fourth direction. Near a mind, then Space: it may follow.", 16, ch - H * 0.2 - 28, you.w ? "#d9a6ff" : "#7f8bb5", 14);
         text(carry !== null ? `You carry a post. G sets it down${w.other ? ", V takes it into the other reality" : ""}.` : `G lift a post   P push it out of sight   X break a raised stone   stone left: ${stoneLeft(w)}`, 16, 144, carry !== null ? "#ffffff" : "#7f8bb5");
+        text("They watch what you do (F, G, Space). After three deeds, a mind guesses your next.", 16, 228, "#7f8bb5");
         if (w.other) {
             text(`You are in reality ${realityName(w.side)}. Dashed shapes are the other one.`, 16, 166, "#d9a6ff", 13);
             text(otherLine(w.other), 16, 184, "#d9a6ff", 13);

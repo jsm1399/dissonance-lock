@@ -1,6 +1,8 @@
 /** The Inhabitants: a small world whose minds learn one law (how fast signals travel) only from what reaches them.
  *  Beacon signals carry their place and instant, so they can be timed. Talk carries only words: who, what, and how old. */
 export const W = 900, H = 640;
+import { gossip, notice, stalk } from "./knower.js";
+const muse = (w) => (m, text) => remember(w, m, text);
 export const WAIT = 40;
 export const FULL = 100, WALL = 40, STONE_COST = 20, SPAN = 180, SILENT = 12, SEARCH = 30;
 export const energyOf = (w) => w.energy ?? FULL;
@@ -821,6 +823,8 @@ export function step(w, dt) {
             }
         }
         pace = haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
+        if (!m.haul && (!m.twin || m.twin.done !== undefined) && !m.seek && !m.warned?.go && !(m.vanished && !m.vanished.checked) && m.asked === undefined)
+            pace = stalk(w, m, dt, muse(w)) ?? pace;
         watch(w, m);
         postsOf(w).forEach((p, j) => { if (!p.gone && !p.w && Math.hypot(p.x - m.x, p.y - m.y) < 60)
             found(w, m, j, p.x, p.y); });
@@ -834,6 +838,7 @@ export function step(w, dt) {
             m.heading += Math.PI;
         }
     }
+    gossip(w, (a, b) => !standing(w).some((q) => crossing(q, a.x, a.y, b.x, b.y) !== null), muse(w));
     const echoes = [];
     for (const p of w.pulses) {
         p.r += w.speed * dt;
@@ -861,6 +866,11 @@ export function step(w, dt) {
                 claim(w, m, p.deed);
                 return;
             }
+            if (p.act) {
+                if (!p.leak && !p.ghost)
+                    notice(w, m, { t: p.t0, x: p.x, y: p.y }, muse(w));
+                return;
+            }
             if (p.tale) {
                 judge(w, m, p.tale);
                 return;
@@ -882,8 +892,10 @@ export function step(w, dt) {
                     tear(w, m, `${speaker(w, p.talk.who)} cites a time ${ahead.toFixed(0)}s from now`);
                 else {
                     hear(w, m, p.talk);
-                    if (p.talk.who === YOU)
+                    if (p.talk.who === YOU) {
+                        notice(w, m, { t: p.t0, x: p.x, y: p.y }, muse(w));
                         sign(w, m, -2);
+                    }
                 }
                 return;
             }
