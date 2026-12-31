@@ -1,4 +1,4 @@
-const CACHE = "dissonance-lock-v2.38";
+const CACHE = "dissonance-lock-v2.39";
 const ASSETS = [
   "./",
   "./icon-192.png",
@@ -25,7 +25,7 @@ const ASSETS = [
   "./js/game/levels.js",
   "./js/game/lore.js",
   "./js/game/main.js",
-  "./js/lab/habitat.js", "./js/lab/knower.js",
+  "./js/lab/habitat.js", "./js/lab/knower.js", "./js/lab/instrument.js",
   "./js/lab/habitatview.js",
   "./js/game/pad.js",
   "./js/game/render.js",

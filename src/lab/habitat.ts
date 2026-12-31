@@ -12,6 +12,14 @@ export interface Pulse { x: number; y: number; t0: number; r: number; yours: boo
   /** a call aimed at a place; `thru` has crossed between realities, `leak` arrived from the other one (read by the view, never by a mind) */
   aim?: [number, number]; thru?: boolean; leak?: boolean; plea?: number }
 export interface Memory { t: number; text: string }
+import { raiseEar, take, type Fix, type Ping } from "./instrument.js";
+export interface World { mark?: Fix }
+export interface Mind { pings?: Ping[]; mast?: [number, number] }
+export interface Pulse { ping?: Ping }
+export interface Post { ear?: boolean }
+/** a bare call of yours, the one thing the instrument times */
+const isCall = (p: Pulse): boolean => p.yours && !p.talk && !p.act && !p.leak && !p.ghost && !p.aim && p.from === undefined && p.call === undefined && p.plea === undefined && !p.ping;
+const report = (x: number, y: number, t0: number, heard: number[], ping: Ping): Pulse => ({ x, y, t0, r: 0, yours: false, heard, ping });
 import { gossip, notice, stalk, type Know } from "./knower.js";
 const muse = (w: World) => (m: Mind, text: string): void => remember(w, m, text);
 export interface Mind {
@@ -742,10 +750,10 @@ export function step(w: World, dt: number): void {
       pace = far > 25 ? 40 * dt : 0;
       if (!pace) { v.checked = true; remember(w, m, "only empty ground where it stood"); }
     }
-    pace = haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
-    if (!m.haul && (!m.twin || m.twin.done !== undefined) && !m.seek && !m.warned?.go && !(m.vanished && !m.vanished.checked) && m.asked === undefined) pace = stalk(w, m, dt, muse(w)) ?? pace;
+    pace = raiseEar(w, m, i, dt, postsOf(w), muse(w)) ?? haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
+    if (!m.haul && !m.mast && (!m.twin || m.twin.done !== undefined) && !m.seek && !m.warned?.go && !(m.vanished && !m.vanished.checked) && m.asked === undefined) pace = stalk(w, m, dt, muse(w)) ?? pace;
     watch(w, m);
-    postsOf(w).forEach((p, j) => { if (!p.gone && !p.w && Math.hypot(p.x - m.x, p.y - m.y) < 60) found(w, m, j, p.x, p.y); });
+    postsOf(w).forEach((p, j) => { if (!p.gone && !p.w && !p.ear && Math.hypot(p.x - m.x, p.y - m.y) < 60) found(w, m, j, p.x, p.y); });
     m.x += Math.cos(m.heading) * pace;
     m.y += Math.sin(m.heading) * pace;
     if (m.x < 60 || m.x > W - 60 || m.y < 60 || m.y > H - 60) m.heading = Math.atan2(H / 2 - m.y, W / 2 - m.x);
@@ -762,6 +770,14 @@ export function step(w: World, dt: number): void {
       if (p.heard.includes(i) || p.r < d) return;
       p.heard.push(i);
       if (m.trip || blocked(w, p, m.x, m.y)) return;
+      if (p.ping) { if (!p.leak) take(w, m, i, p.ping, postsOf(w), muse(w)); return; }
+      if (isCall(p)) {
+        const blur = (random(w) + random(w) + random(w) - 1.5) * 2 * m.blur;
+        const ping: Ping = { id: p.t0, by: i, x: m.x, y: m.y, t: w.t - (p.r - d) / w.speed + (d / w.speed) * blur };
+        echoes.push(report(m.x, m.y, w.t, [i], ping));
+        take(w, m, i, ping, postsOf(w), muse(w));
+        if (!p.w) notice(w, m, { t: p.t0, x: p.x, y: p.y }, muse(w)); // on the ground, a call is also a deed
+      }
       if (p.warn) { if (p.warn.who === i) heed(w, m, p.warn); return; }
       if (p.deed) { claim(w, m, p.deed); return; }
       if (p.act) { if (!p.leak && !p.ghost) notice(w, m, { t: p.t0, x: p.x, y: p.y }, muse(w)); return; }
@@ -811,6 +827,12 @@ export function step(w: World, dt: number): void {
       }
       observe(w, m, thinks / (took * (1 + err)), thinks);
     });
+    if (isCall(p)) for (const e of postsOf(w)) {
+      const d = reach(p, e.x, e.y);
+      if (!e.ear || e.gone || e.held !== undefined || p.heard.includes(-1) || p.r < d) continue;
+      p.heard.push(-1);
+      if (!blocked(w, p, e.x, e.y)) echoes.push(report(e.x, e.y, w.t, [], { id: p.t0, by: -1, x: e.x, y: e.y, t: w.t - (p.r - d) / w.speed }));
+    }
   }
   w.minds.forEach((m, i) => {
     if (m.asked !== undefined && w.t - m.asked > WAIT) {

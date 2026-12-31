@@ -493,6 +493,43 @@ export function openHabitat() {
             g.stroke();
             g.lineWidth = 1;
         };
+        // the minds' instrument: their ear, lines to the ears it used, and where it puts you (two marks: it cannot choose)
+        const fix = w.mark && w.t - w.mark.made < 45 ? w.mark : null;
+        const ray = (a, b) => { g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); };
+        g.strokeStyle = "#ffd166";
+        g.lineWidth = 2;
+        for (const p of postsOf(w)) {
+            const c = cam(p.x, p.y);
+            if (p.ear && !p.gone && c[0] > NEAR * 3) {
+                const [x, y] = at(c, 112);
+                g.beginPath();
+                g.arc(x, y, 14 * focal / c[0], 0, Math.PI * 2);
+                g.stroke();
+                ray(at(c, 0), [x, y]);
+            }
+        }
+        for (const [i, spot] of (fix ? [fix, ...(fix.also ? [fix.also] : [])] : []).entries()) {
+            const c = cam(spot.x, spot.y);
+            if (c[0] <= NEAR * 3)
+                continue;
+            const [x, y] = at(c, 0), [tx, ty] = at(c, 70);
+            g.setLineDash(fix.also ? [7, 7] : []);
+            ray([x, y], [tx, ty]);
+            if (!i)
+                for (const e of fix.ears) {
+                    const q = cam(...e);
+                    if (q[0] > NEAR * 3) {
+                        g.globalAlpha = 0.45;
+                        ray(at(q, 0), [x, y]);
+                        g.globalAlpha = 1;
+                    }
+                }
+            g.textAlign = "center";
+            text(fix.also ? "you, perhaps?" : `they place you here${spot.deep ? `, ${spot.deep} deep` : ""}`, tx, ty - 8, "#ffd166", 14);
+            g.textAlign = "left";
+            g.setLineDash([]);
+        }
+        g.lineWidth = 1;
         const things = [
             ...(far ? [{ c: [far[0] + 60, far[1]], i: -2, by: undefined, dim: false }] : []),
             ...postsOf(w).filter((p) => !p.gone).map((p) => ({ c: cam(p.x, p.y), i: -1, by: p.by, dim: (p.w ?? 0) !== you.w })),
@@ -646,6 +683,9 @@ export function openHabitat() {
         text(you.w ? "Out of their sight. Walls do not stop you here. Space: call. T: return." : "T: step into the fourth direction. Near a mind, then Space: it may follow.", 16, ch - H * 0.2 - 28, you.w ? "#d9a6ff" : "#7f8bb5", 14);
         text(carry !== null ? `You carry a post. G sets it down${w.other ? ", V takes it into the other reality" : ""}.` : `G lift a post   P push it out of sight   X break a raised stone   stone left: ${stoneLeft(w)}`, 16, 144, carry !== null ? "#ffffff" : "#7f8bb5");
         text("They watch what you do (F, G, Space). After three deeds, a mind guesses your next.", 16, 228, "#7f8bb5");
+        text("Space calls. Minds that hear it time it, tell each other, and try to work out where you are.", 16, 250, "#ffd166");
+        if (fix)
+            text(`Their instrument (${fix.ears.length} ears): ${fix.also ? "two places fit" : `one place fits, ${fix.deep} deep, ${Math.hypot(fix.x - you.x, fix.y - you.y).toFixed(0)} paces from where you stand`}.`, 16, 270, "#ffd166", 14);
         if (w.other) {
             text(`You are in reality ${realityName(w.side)}. Dashed shapes are the other one.`, 16, 166, "#d9a6ff", 13);
             text(otherLine(w.other), 16, 184, "#d9a6ff", 13);

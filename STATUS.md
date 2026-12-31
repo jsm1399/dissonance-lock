@@ -1,4 +1,13 @@
-# Dissonance-Lock v2.38: minds that know you
+# Dissonance-Lock v2.39: the first instrument
+
+## v2.39: the first instrument
+You can now call, and watch the minds build an instrument that looks for you, even out of sight.
+- Each mind times your call and tells the others by signal (walls stop it). Clocks are assumed to agree.
+- Three ears leave two places open, so one mind carries a new ear to the field. Four ears solve for x, y, depth and send time (`src/lab/instrument.ts`).
+- It reads arrival times and ear places only, using the mind's own signal speed; a false law misplaces you.
+- Fixed: Space on the ground now counts as a deed, as the hint already said.
+- Known limits: often two marks even with four ears; depth is rough; only depth, not which side; your call still carries its place for the older behaviours; a mark lasts 45 s; browser play showed the two-mark case only.
+
 
 ## v2.38 (frontier: synthetic minds and information)
 - A mind records deeds of yours that reached it: wall raised or taken down, post set down or carried across (as light that walls stop), and your voice.

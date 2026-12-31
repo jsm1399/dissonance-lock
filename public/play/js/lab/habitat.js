@@ -1,6 +1,10 @@
 /** The Inhabitants: a small world whose minds learn one law (how fast signals travel) only from what reaches them.
  *  Beacon signals carry their place and instant, so they can be timed. Talk carries only words: who, what, and how old. */
 export const W = 900, H = 640;
+import { raiseEar, take } from "./instrument.js";
+/** a bare call of yours, the one thing the instrument times */
+const isCall = (p) => p.yours && !p.talk && !p.act && !p.leak && !p.ghost && !p.aim && p.from === undefined && p.call === undefined && p.plea === undefined && !p.ping;
+const report = (x, y, t0, heard, ping) => ({ x, y, t0, r: 0, yours: false, heard, ping });
 import { gossip, notice, stalk } from "./knower.js";
 const muse = (w) => (m, text) => remember(w, m, text);
 export const WAIT = 40;
@@ -822,11 +826,11 @@ export function step(w, dt) {
                 remember(w, m, "only empty ground where it stood");
             }
         }
-        pace = haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
-        if (!m.haul && (!m.twin || m.twin.done !== undefined) && !m.seek && !m.warned?.go && !(m.vanished && !m.vanished.checked) && m.asked === undefined)
+        pace = raiseEar(w, m, i, dt, postsOf(w), muse(w)) ?? haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
+        if (!m.haul && !m.mast && (!m.twin || m.twin.done !== undefined) && !m.seek && !m.warned?.go && !(m.vanished && !m.vanished.checked) && m.asked === undefined)
             pace = stalk(w, m, dt, muse(w)) ?? pace;
         watch(w, m);
-        postsOf(w).forEach((p, j) => { if (!p.gone && !p.w && Math.hypot(p.x - m.x, p.y - m.y) < 60)
+        postsOf(w).forEach((p, j) => { if (!p.gone && !p.w && !p.ear && Math.hypot(p.x - m.x, p.y - m.y) < 60)
             found(w, m, j, p.x, p.y); });
         m.x += Math.cos(m.heading) * pace;
         m.y += Math.sin(m.heading) * pace;
@@ -857,6 +861,19 @@ export function step(w, dt) {
             p.heard.push(i);
             if (m.trip || blocked(w, p, m.x, m.y))
                 return;
+            if (p.ping) {
+                if (!p.leak)
+                    take(w, m, i, p.ping, postsOf(w), muse(w));
+                return;
+            }
+            if (isCall(p)) {
+                const blur = (random(w) + random(w) + random(w) - 1.5) * 2 * m.blur;
+                const ping = { id: p.t0, by: i, x: m.x, y: m.y, t: w.t - (p.r - d) / w.speed + (d / w.speed) * blur };
+                echoes.push(report(m.x, m.y, w.t, [i], ping));
+                take(w, m, i, ping, postsOf(w), muse(w));
+                if (!p.w)
+                    notice(w, m, { t: p.t0, x: p.x, y: p.y }, muse(w)); // on the ground, a call is also a deed
+            }
             if (p.warn) {
                 if (p.warn.who === i)
                     heed(w, m, p.warn);
@@ -956,6 +973,15 @@ export function step(w, dt) {
             }
             observe(w, m, thinks / (took * (1 + err)), thinks);
         });
+        if (isCall(p))
+            for (const e of postsOf(w)) {
+                const d = reach(p, e.x, e.y);
+                if (!e.ear || e.gone || e.held !== undefined || p.heard.includes(-1) || p.r < d)
+                    continue;
+                p.heard.push(-1);
+                if (!blocked(w, p, e.x, e.y))
+                    echoes.push(report(e.x, e.y, w.t, [], { id: p.t0, by: -1, x: e.x, y: e.y, t: w.t - (p.r - d) / w.speed }));
+            }
     }
     w.minds.forEach((m, i) => {
         if (m.asked !== undefined && w.t - m.asked > WAIT) {
