@@ -1,4 +1,10 @@
-# Dissonance-Lock status (v2.35)
+# Dissonance-Lock status (v2.36)
+
+## v2.36: minds move matter
+- A mind that sees a post move later moves one itself, sets it down, walks back and times its call.
+- Others attribute a move to that mind (seen, or its signal matches where the post now speaks); otherwise to no one they know.
+- A mind hauls at most once per 10 minutes, one hauler at a time.
+- Limits: not played by hand; a held post is silent and you cannot take it; the failed-prediction line is untested.
 
 ## v2.35: warnings across a rewind (time and causality)
 A mind that has learned time runs back calls a moved post into the world; after Z the earlier self hears it, trusts or doubts it, and judges it by what happens. 703 tests pass.

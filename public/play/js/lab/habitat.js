@@ -634,7 +634,92 @@ function judge(w, m, t) {
         remember(w, m, `${who} speaks of somewhere else. I doubt it`);
     }
 }
-/** light carries only on the open ground: a mind sees you there, and can see you stop being there */
+const HAUL = 110;
+function claim(w, m, c) {
+    (m.claims ??= [])[c.k] = { ...c, t: w.t };
+    m.movable ??= w.t;
+    const b = m.blamed;
+    if (!b || b.by >= 0 || b.k !== c.k || w.t - b.t > 30 || !near(c.at, b.at[0], b.at[1]))
+        return;
+    b.by = c.who;
+    remember(w, m, `so ${w.minds[c.who].name} moved it, not a stranger`);
+    m.signs = (m.signs ?? []).filter((s) => s.k !== c.k);
+    if (m.signs.length < 2 && !m.told)
+        delete m.asked;
+}
+/** walk to a post, carry it off, walk back, and time its call from there */
+function haul(w, m, i, dt) {
+    let h = m.haul;
+    const posts = postsOf(w);
+    if (!h) {
+        if (m.movable === undefined || m.belief === null || w.t - m.movable < 6 || w.t - (m.hauled ?? -999) < 600)
+            return null;
+        if (m.asked !== undefined || m.seek || m.hush || m.warned || (m.vanished && !m.vanished.checked) || w.minds.some((o) => o.haul))
+            return null;
+        let k = -1, best = Infinity;
+        posts.forEach((p, j) => {
+            const d = Math.hypot(p.x - m.x, p.y - m.y);
+            const theirs = m.blamed?.k === j && m.blamed.by < 0 && w.t - m.blamed.t < 60; // it leaves a stranger's deed alone for a while
+            if (theirs || p.gone || p.w || (j >= BEACONS.length && p.tick === undefined) || (w.you && near([p.x, p.y], w.you.x, w.you.y)))
+                return;
+            if (d < best) {
+                best = d;
+                k = j;
+            }
+        });
+        if (k < 0)
+            return null;
+        const p = posts[k], a = Math.hypot(W / 2 - p.x, H / 2 - p.y) > 150 ? Math.atan2(H / 2 - p.y, W / 2 - p.x) + (random(w) - 0.5) * 2 : random(w) * 6.283;
+        h = m.haul = { k, stage: "go", from: [p.x, p.y], to: [p.x + Math.cos(a) * HAUL, p.y + Math.sin(a) * HAUL], t: w.t };
+        remember(w, m, "if matter can be moved, I can move it");
+    }
+    const p = posts[h.k], aim = h.stage === "carry" ? h.to : h.from;
+    const lost = p.gone || (h.stage === "go" && !near(h.from, p.x, p.y));
+    if (lost || w.t - h.t > 20) {
+        if (p.held === i)
+            delete p.held;
+        delete m.haul;
+        m.hauled = w.t;
+        remember(w, m, "I gave up the test");
+        return null;
+    }
+    const far = Math.hypot(aim[0] - m.x, aim[1] - m.y);
+    m.heading = Math.atan2(aim[1] - m.y, aim[0] - m.x);
+    if (h.stage === "wait")
+        return 0;
+    if (far > 6) {
+        if (p.held === i) {
+            p.x = m.x;
+            p.y = m.y;
+        }
+        return Math.min(far, 40 * dt);
+    }
+    h.t = w.t;
+    if (h.stage === "go") {
+        p.held = i;
+        h.stage = "carry";
+    }
+    else if (h.stage === "carry") {
+        delete p.held;
+        p.x = m.x;
+        p.y = m.y;
+        h.to = [p.x, p.y];
+        h.stage = "back";
+        mapOf(m)[h.k] = [p.x, p.y];
+        const deed = { who: i, k: h.k, at: [p.x, p.y] };
+        w.pulses.push({ x: m.x, y: m.y, t0: w.t, r: 0, yours: false, heard: [i], deed });
+        w.minds.forEach((o, j) => {
+            if (j === i || o.trip || Math.hypot(o.x - m.x, o.y - m.y) > SIGHT || standing(w).some((q) => crossing(q, o.x, o.y, m.x, m.y) !== null))
+                return;
+            remember(w, o, `I watched ${m.name} set a post down`);
+            claim(w, o, deed);
+        });
+        remember(w, m, `I moved it. Its call should take ${(Math.hypot(h.from[0] - p.x, h.from[1] - p.y) / m.belief).toFixed(1)}s`);
+    }
+    else
+        h.stage = "wait";
+    return 0;
+}
 function watch(w, m) {
     const y = w.you;
     if (!y)
@@ -685,7 +770,7 @@ export function step(w, dt) {
         const k = Math.round(w.next / 1.4) % BEACONS.length;
         if (!w.dark)
             postsOf(w).forEach((b, j) => {
-                if (b.gone || (j !== k && b.tick !== k))
+                if (b.gone || b.held !== undefined || (j !== k && b.tick !== k))
                     return;
                 send(w, b.x, b.y);
                 Object.assign(w.pulses[w.pulses.length - 1], { n: w.next, from: j, w: b.w ?? 0 });
@@ -733,6 +818,7 @@ export function step(w, dt) {
                 remember(w, m, "only empty ground where it stood");
             }
         }
+        pace = haul(w, m, i, dt) ?? pace;
         watch(w, m);
         postsOf(w).forEach((p, j) => { if (!p.gone && !p.w && Math.hypot(p.x - m.x, p.y - m.y) < 60)
             found(w, m, j, p.x, p.y); });
@@ -767,6 +853,10 @@ export function step(w, dt) {
             if (p.warn) {
                 if (p.warn.who === i)
                     heed(w, m, p.warn);
+                return;
+            }
+            if (p.deed) {
+                claim(w, m, p.deed);
                 return;
             }
             if (p.tale) {
@@ -809,12 +899,19 @@ export function step(w, dt) {
                 found(w, m, p.from, p.x, p.y);
                 const old = mapOf(m)[p.from];
                 const moved = old && Math.hypot(old[0] - p.x, old[1] - p.y) > 40;
+                const c = moved ? m.claims?.[p.from] : null;
+                const by = c && w.t - c.t < 60 && near(c.at, p.x, p.y) ? c.who : -1;
                 if (moved) {
+                    m.movable ??= w.t;
+                    m.blamed = { k: p.from, at: [p.x, p.y], t: w.t, by };
                     remember(w, m, "a post has moved");
-                    cry(w, m, i, p.from, [p.x, p.y]);
+                    if (by < 0)
+                        cry(w, m, i, p.from, [p.x, p.y]);
+                    else
+                        remember(w, m, `${w.minds[by].name} did that`);
                 }
                 mapOf(m)[p.from] = [p.x, p.y];
-                if (moved)
+                if (moved && by < 0)
                     sign(w, m, p.from);
             }
             const sent = p.t0 - (w.t - (p.r - d) / w.speed);
@@ -837,6 +934,12 @@ export function step(w, dt) {
             const err = (random(w) + random(w) + random(w) - 1.5) * 2 * m.blur;
             // it only knows what it has inferred about depth, not where the signal really set out
             const thinks = Math.hypot(m.x - p.x, m.y - p.y, p.from === undefined ? 0 : m.deep?.[p.from] ?? 0);
+            const h = m.haul;
+            if (h?.stage === "wait" && p.from === h.k && near(h.to, p.x, p.y) && m.belief !== null) {
+                remember(w, m, fits(took * (1 + err), thinks, m.belief, m) ? "it came when I said. My law holds where I put it" : "it missed my time. My law is wrong");
+                delete m.haul;
+                m.hauled = w.t;
+            }
             observe(w, m, thinks / (took * (1 + err)), thinks);
         });
     }

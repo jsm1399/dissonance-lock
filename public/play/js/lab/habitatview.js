@@ -48,7 +48,7 @@ export function openHabitat() {
     let said = "", saidTill = 0;
     const fence = () => { said = you.w ? "No ground here to build on." : build(w, you.x, you.y, you.yaw); saidTill = performance.now() + 2500; };
     const onGround = () => w.pulses.flatMap((p) => { const off = Math.abs((p.w ?? 0) - you.w); return !off ? [p] : p.r > off ? [{ ...p, r: Math.sqrt(p.r * p.r - off * off) }] : []; });
-    const nearest = (stonesOnly) => postsOf(w).findIndex((p) => !p.gone && (!stonesOnly || p.by !== undefined) && Math.hypot(p.x - you.x, p.y - you.y) < 55);
+    const nearest = (stonesOnly) => postsOf(w).findIndex((p) => !p.gone && p.held === undefined && (!stonesOnly || p.by !== undefined) && Math.hypot(p.x - you.x, p.y - you.y) < 55);
     const lift = () => { const i = nearest(false), n = i >= 0 && (postsOf(w)[i].w ?? 0) === you.w ? i : -1; carry = carry !== null || n < 0 ? null : n; };
     const push = () => { const n = nearest(false); if (n < 0)
         return; const p = postsOf(w)[n]; p.w = p.w ? 0 : DEPTH; };
@@ -421,6 +421,9 @@ export function openHabitat() {
             if (o.vanished)
                 wall(o.vanished.x, o.vanished.y, 14, 40, o.hue, 0.7, [3, 4]);
         for (const o of w.minds)
+            if (o.haul)
+                wall(o.haul.from[0], o.haul.from[1], 14, 40, o.hue, 0.8, [2, 3]);
+        for (const o of w.minds)
             if (o.warned)
                 wall(o.warned.at[0], o.warned.at[1], 14, 40, o.hue, 0.9, [8, 5]);
         tags = [];
@@ -589,7 +592,7 @@ export function openHabitat() {
             }
             button(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}`, px + i * 98, 204, 92, () => { sel = i; });
         });
-        text(`${m.name} ${m.warned ? (m.warned.go ? "heeds its own warning" : "doubts its own future") : m.trip ? "has followed you" : m.doubted ? "doubts what it was told" : m.depth4 ? "believes there is more" : m.vanished ? (m.vanished.far ? "knows you are out of sight" : "saw you vanish") : m.asked !== undefined ? "waits: move a post or speak" : m.knows ? "knows someone is there" : m.beyond ? "knows of another world" : m.blur < 0.02 ? "senses sharply" : m.blur < 0.05 ? "senses fairly well" : "senses dimly"}`, px, 258, m.hue, 15);
+        text(`${m.name} ${m.haul ? (m.haul.stage === "go" || m.haul.stage === "carry" ? "moves matter itself" : "tests its law") : m.blamed && w.t - m.blamed.t < 20 ? (m.blamed.by < 0 ? "blames no one it knows" : `knows ${w.minds[m.blamed.by].name} moved it`) : m.warned ? (m.warned.go ? "heeds its own warning" : "doubts its own future") : m.trip ? "has followed you" : m.doubted ? "doubts what it was told" : m.depth4 ? "believes there is more" : m.vanished ? (m.vanished.far ? "knows you are out of sight" : "saw you vanish") : m.asked !== undefined ? "waits: move a post or speak" : m.knows ? "knows someone is there" : m.beyond ? "knows of another world" : m.blur < 0.02 ? "senses sharply" : m.blur < 0.05 ? "senses fairly well" : "senses dimly"}`, px, 258, m.hue, 15);
         text(m.belief === null ? "Nothing has reached it yet." : `It believes signals travel ${m.belief.toFixed(0)}.`, px, 280);
         const ageOf = Math.max(0, w.t - (m.dated ?? w.t)).toFixed(0);
         text(m.belief === null ? "" : m.teller != null ? `On ${m.teller === YOU ? "your" : `${speaker(w, m.teller)}'s`} word, measured ${ageOf}s ago.` : inDark(w, m) ? `Its own measurement, ${ageOf}s old.` : "Its own measurement.", px, 298, m.teller != null ? hueOf(m.teller) : "#c9d4ee", 12);
