@@ -1,4 +1,8 @@
-# Dissonance-Lock status (v2.34)
+# Dissonance-Lock status (v2.35)
+
+## v2.35: warnings across a rewind (time and causality)
+A mind that has learned time runs back calls a moved post into the world; after Z the earlier self hears it, trusts or doubts it, and judges it by what happens. 703 tests pass.
+Limits: only post moves are warned of; needs a rewind first (to learn) and Z within 12 s of the move; trust earned is lost if rewound past. Not yet played by hand in the browser.
 
 ## v2.34: a mind follows you
 - A mind that works out you are out of sight walks to the spot and steps to the depth it computed for 14 s, then returns and tells what it saw.

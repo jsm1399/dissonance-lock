@@ -189,6 +189,28 @@ export function observe(w: World, m: Mind, v: number, d = 120): void {
   if (held) { m.dated = w.t; m.teller = null; }
 }
 
+export interface Warn { who: number; k: number; at: [number, number]; x: number; y: number; t: number }
+export interface Pulse { warn?: Warn }
+export interface Mind { turns?: boolean; cry?: Warn; warned?: Warn & { go: boolean }; selfTrust?: number }
+const faith = (m: Mind): number => m.selfTrust ?? (m.forks ? 0.4 : 0.6);
+/** a mind that knows time can run back calls a change into the world, in case its earlier self gets to hear it */
+function cry(w: World, m: Mind, i: number, k: number, at: [number, number]): void {
+  if (!m.turns || m.warned) return;
+  m.cry = { who: i, k, at, x: m.x, y: m.y, t: w.t };
+  w.pulses.push({ x: m.x, y: m.y, t0: w.t, r: 0, yours: false, heard: [i], warn: m.cry });
+  remember(w, m, "it moved. I call this back to who I was");
+}
+function heed(w: World, m: Mind, n: Warn): void {
+  if (n.t <= w.t) return;
+  const go = faith(m) > 0.5;
+  m.warned = { ...n, go }; m.turns = true;
+  remember(w, m, `my voice, ${(n.t - w.t).toFixed(0)}s ahead: a post moves. ${go ? "I go" : "I doubt it"}`);
+}
+function settle(w: World, m: Mind, came: boolean): void {
+  m.selfTrust = Math.max(0, Math.min(1, faith(m) + (came ? 0.25 : -0.3)));
+  delete m.warned;
+  remember(w, m, came ? "it moved, as I warned myself" : "it did not move. That future is not mine");
+}
 /** seconds of the past that one rewind unwrites */
 export const JUMP = 12;
 export function keep(past: World[], w: World): void {
@@ -203,10 +225,11 @@ export function rewind(w: World, past: World[]): World | null {
   if (!from || w.t - from.t < 3) return null;
   const back = structuredClone(from);
   for (const p of w.pulses) {
-    if (p.t0 <= back.t) continue;
+    if (p.t0 <= back.t || p.warn) continue;
     const heard = back.minds.flatMap((m, i) => Math.hypot(m.x - p.x, m.y - p.y) <= p.r || p.heard.includes(i) && p.talk?.who === i ? [i] : []);
     back.pulses.push({ ...p, heard, ghost: true });
   }
+  for (const { cry: c } of w.minds) if (c && c.t > back.t) back.pulses.push({ x: c.x, y: c.y, t0: back.t, r: 0, yours: false, heard: [], ghost: true, warn: c });
   past.length = 0;
   past.push(structuredClone(from));
   const { other: _, ...left } = w;
@@ -253,6 +276,7 @@ function tear(w: World, m: Mind, text: string): void {
 
 function foretell(w: World, m: Mind, p: Pulse): void {
   if (p.from === undefined || p.n === undefined || p.n - w.t < 1.5) return;
+  m.turns = true;
   const old = mapOf(m)[p.from], moved = !!old && Math.hypot(old[0] - p.x, old[1] - p.y) > 40, f = m.ahead;
   // one expectation at a time; news of a change outranks news that nothing changes
   if (f && (f.got === undefined ? f.moved || !moved : w.t - f.end! < 6)) return;
@@ -634,6 +658,11 @@ export function step(w: World, dt: number): void {
       pace = far > 45 ? 40 * dt : 0;
       if (!pace) { delete m.seek; remember(w, m, "I stand beside it. It is solid"); }
     }
+    const s = m.warned;
+    if (s?.go) { // it goes where its later self saw the post
+      m.heading = Math.atan2(s.at[1] - m.y, s.at[0] - m.x);
+      pace = Math.hypot(s.at[0] - m.x, s.at[1] - m.y) > 45 ? 40 * dt : 0;
+    }
     const v = m.vanished;
     if (v && !v.checked) { // it walks to where you were
       const far = Math.hypot(v.x - m.x, v.y - m.y);
@@ -658,6 +687,7 @@ export function step(w: World, dt: number): void {
       if (p.heard.includes(i) || p.r < d) return;
       p.heard.push(i);
       if (m.trip || blocked(w, p, m.x, m.y)) return;
+      if (p.warn) { if (p.warn.who === i) heed(w, m, p.warn); return; }
       if (p.tale) { judge(w, m, p.tale); return; }
       if (p.yours && p.w && !p.talk && m.vanished) { account(w, m, p, d); return; }
       if (p.plea !== undefined) { if (!p.ghost && !m.knows) m.told = true; return; }
@@ -669,12 +699,14 @@ export function step(w: World, dt: number): void {
         return;
       }
       if (!p.ghost) fulfil(w, m, p);
+      const n = m.warned;
+      if (n && p.from === n.k && !p.ghost && !p.leak && Math.hypot(n.at[0] - p.x, n.at[1] - p.y) <= 40) { mapOf(m)[n.k] = [p.x, p.y]; settle(w, m, true); return; }
       if (p.from !== undefined && !p.ghost) {
         if (placed(w, m, i, p.from, p.x, p.y, echoes)) return;
         found(w, m, p.from, p.x, p.y);
         const old = mapOf(m)[p.from];
         const moved = old && Math.hypot(old[0] - p.x, old[1] - p.y) > 40;
-        if (moved) remember(w, m, "a post has moved");
+        if (moved) { remember(w, m, "a post has moved"); cry(w, m, i, p.from, [p.x, p.y]); }
         mapOf(m)[p.from] = [p.x, p.y];
         if (moved) sign(w, m, p.from);
       }
@@ -701,6 +733,7 @@ export function step(w: World, dt: number): void {
     if (m.trip) return;
     listen(w, m);
     if (m.ahead && m.ahead.got === undefined && w.t > m.ahead.n + 15) { delete m.ahead; remember(w, m, "the hour passed and nothing came"); }
+    if (m.warned && w.t > m.warned.t + 15) settle(w, m, false);
     weigh(w, m);
     lean(w, m);
     inquire(w, m, i);

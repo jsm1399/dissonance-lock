@@ -237,7 +237,7 @@ export function openHabitat(): void {
     for (const q of w.other ? standing(w.other) : []) slab(q, true);
     // words in flight: beads of light in the speaker's colour, each carrying its number and its age
     for (const p of onGround()) {
-      const k = p.talk ?? p.tale;
+      const k = p.talk ?? p.tale ?? p.warn;
       if (!k || p.r < 12) continue;
       const hue = hueOf(k.who);
       g.fillStyle = hue; g.globalAlpha = Math.max(0.3, 1 - p.r / 1100);
@@ -255,7 +255,7 @@ export function openHabitat(): void {
       }
       // only words about to reach you, or just past, are spelled out
       if (near && Math.abs(Math.hypot(you.x - p.x, you.y - p.y) - p.r) < 90) {
-        const words = `${speaker(w, k.who)}: ${p.talk ? `${p.talk.v.toFixed(0)}, ${Math.max(0, w.t - p.talk.asOf).toFixed(0)}s old` : `${p.tale!.deep.toFixed(0)} deep I saw ${p.tale!.saw}`}`;
+        const words = p.warn ? `${speaker(w, k.who)}: ${p.ghost ? "a voice from ahead" : "calls back"}` : `${speaker(w, k.who)}: ${p.talk ? `${p.talk.v.toFixed(0)}, ${Math.max(0, w.t - p.talk.asOf).toFixed(0)}s old` : `${p.tale!.deep.toFixed(0)} deep I saw ${p.tale!.saw}`}`;
         const half = words.length * 3.6 + 4;
         g.globalAlpha = 0.85; g.fillStyle = "#05060f"; g.fillRect(near[0] - half, near[1] - 21, half * 2, 17);
         g.globalAlpha = 1; g.textAlign = "center";
@@ -265,6 +265,7 @@ export function openHabitat(): void {
       g.globalAlpha = 1;
     }
     for (const o of w.minds) if (o.vanished) wall(o.vanished.x, o.vanished.y, 14, 40, o.hue, 0.7, [3, 4]);
+    for (const o of w.minds) if (o.warned) wall(o.warned.at[0], o.warned.at[1], 14, 40, o.hue, 0.9, [8, 5]);
     tags = [];
     const things = [
       ...postsOf(w).filter((p) => !p.gone).map((p) => ({ c: cam(p.x, p.y), i: -1, by: p.by, dim: (p.w ?? 0) !== you.w })),
@@ -355,7 +356,7 @@ export function openHabitat(): void {
       if (i === sel) { g.fillStyle = "#1a2250"; g.fillRect(px + i * 98, 204, 92, 30); }
       button(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}`, px + i * 98, 204, 92, () => { sel = i; });
     });
-    text(`${m.name} ${m.trip ? "has followed you" : m.doubted ? "doubts what it was told" : m.depth4 ? "believes there is more" : m.vanished ? (m.vanished.far ? "knows you are out of sight" : "saw you vanish") : m.asked !== undefined ? "waits: move a post or speak" : m.knows ? "knows someone is there" : m.beyond ? "knows of another world" : m.blur < 0.02 ? "senses sharply" : m.blur < 0.05 ? "senses fairly well" : "senses dimly"}`, px, 258, m.hue, 15);
+    text(`${m.name} ${m.warned ? (m.warned.go ? "heeds its own warning" : "doubts its own future") : m.trip ? "has followed you" : m.doubted ? "doubts what it was told" : m.depth4 ? "believes there is more" : m.vanished ? (m.vanished.far ? "knows you are out of sight" : "saw you vanish") : m.asked !== undefined ? "waits: move a post or speak" : m.knows ? "knows someone is there" : m.beyond ? "knows of another world" : m.blur < 0.02 ? "senses sharply" : m.blur < 0.05 ? "senses fairly well" : "senses dimly"}`, px, 258, m.hue, 15);
     text(m.belief === null ? "Nothing has reached it yet." : `It believes signals travel ${m.belief.toFixed(0)}.`, px, 280);
     const ageOf = Math.max(0, w.t - (m.dated ?? w.t)).toFixed(0);
     text(m.belief === null ? "" : m.teller != null ? `On ${m.teller === YOU ? "your" : `${speaker(w, m.teller)}'s`} word, measured ${ageOf}s ago.` : inDark(w, m) ? `Its own measurement, ${ageOf}s old.` : "Its own measurement.", px, 298, m.teller != null ? hueOf(m.teller) : "#c9d4ee", 12);
