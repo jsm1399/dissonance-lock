@@ -20,6 +20,7 @@ test("a mind that sees you vanish accounts for your call from depth", () => {
   for (let i = 0; i < 60; i++) step(w, 0.1);
   assert.ok((m.vanished!.far ?? 0) > 120, String(m.vanished!.far));
   assert.ok(m.count >= before);
+  delete m.trip; delete m.w; delete m.vanished!.checked; // still on the ground when you return
   w.you = { x: m.x + 50, y: m.y, w: 0 };
   step(w, 0.1);
   assert.equal(m.vanished, undefined);

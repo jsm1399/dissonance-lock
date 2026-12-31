@@ -378,7 +378,7 @@ export function openHabitat() {
             slab(q, true);
         // words in flight: beads of light in the speaker's colour, each carrying its number and its age
         for (const p of onGround()) {
-            const k = p.talk;
+            const k = p.talk ?? p.tale;
             if (!k || p.r < 12)
                 continue;
             const hue = hueOf(k.who);
@@ -405,7 +405,7 @@ export function openHabitat() {
             }
             // only words about to reach you, or just past, are spelled out
             if (near && Math.abs(Math.hypot(you.x - p.x, you.y - p.y) - p.r) < 90) {
-                const words = `${speaker(w, k.who)}: ${k.v.toFixed(0)}, ${Math.max(0, w.t - k.asOf).toFixed(0)}s old`;
+                const words = `${speaker(w, k.who)}: ${p.talk ? `${p.talk.v.toFixed(0)}, ${Math.max(0, w.t - p.talk.asOf).toFixed(0)}s old` : `${p.tale.deep.toFixed(0)} deep I saw ${p.tale.saw}`}`;
                 const half = words.length * 3.6 + 4;
                 g.globalAlpha = 0.85;
                 g.fillStyle = "#05060f";
@@ -423,7 +423,7 @@ export function openHabitat() {
         tags = [];
         const things = [
             ...postsOf(w).filter((p) => !p.gone).map((p) => ({ c: cam(p.x, p.y), i: -1, by: p.by, dim: (p.w ?? 0) !== you.w })),
-            ...w.minds.map((o, i) => ({ c: cam(o.x, o.y), i, by: undefined, dim: you.w > 0 })),
+            ...w.minds.map((o, i) => ({ c: cam(o.x, o.y), i, by: undefined, dim: Math.abs((o.w ?? 0) - you.w) > 90 })),
         ].filter((t) => t.c[0] > NEAR * 3).sort((a, b) => b.c[0] - a.c[0]);
         for (const t of things) {
             const k = focal / t.c[0];
@@ -550,7 +550,7 @@ export function openHabitat() {
             text("Beacons off: they learn only by calling and timing the echo. Try Q or E.", 16, 100, "#ffc46b", 14);
         if (w.pulses.some((p) => p.ghost))
             text("You rewrote the past. Red signals come from the future you left behind.", 16, 122, "#ff4d6d", 14);
-        text(you.w ? "Out of their sight. Walls do not stop you here. Space: call. T: return." : "T: step into the fourth direction. Let a mind come close first.", 16, ch - H * 0.2 - 28, you.w ? "#d9a6ff" : "#7f8bb5", 14);
+        text(you.w ? "Out of their sight. Walls do not stop you here. Space: call. T: return." : "T: step into the fourth direction. Near a mind, then Space: it may follow.", 16, ch - H * 0.2 - 28, you.w ? "#d9a6ff" : "#7f8bb5", 14);
         text(carry !== null ? `You carry a post. G sets it down${w.other ? ", V takes it into the other reality" : ""}.` : `G lift a post   P push it out of sight   X break a raised stone   stone left: ${stoneLeft(w)}`, 16, 144, carry !== null ? "#ffffff" : "#7f8bb5");
         if (w.other) {
             text(`You are in reality ${realityName(w.side)}. Dashed shapes are the other one.`, 16, 166, "#d9a6ff", 13);
@@ -586,7 +586,7 @@ export function openHabitat() {
             }
             button(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}`, px + i * 98, 204, 92, () => { sel = i; });
         });
-        text(`${m.name} ${m.vanished ? (m.vanished.far ? "knows you are out of sight" : "saw you vanish") : m.asked !== undefined ? "waits: move a post or speak" : m.knows ? "knows someone is there" : m.beyond ? "knows of another world" : m.blur < 0.02 ? "senses sharply" : m.blur < 0.05 ? "senses fairly well" : "senses dimly"}`, px, 258, m.hue, 15);
+        text(`${m.name} ${m.trip ? "has followed you" : m.doubted ? "doubts what it was told" : m.depth4 ? "believes there is more" : m.vanished ? (m.vanished.far ? "knows you are out of sight" : "saw you vanish") : m.asked !== undefined ? "waits: move a post or speak" : m.knows ? "knows someone is there" : m.beyond ? "knows of another world" : m.blur < 0.02 ? "senses sharply" : m.blur < 0.05 ? "senses fairly well" : "senses dimly"}`, px, 258, m.hue, 15);
         text(m.belief === null ? "Nothing has reached it yet." : `It believes signals travel ${m.belief.toFixed(0)}.`, px, 280);
         const ageOf = Math.max(0, w.t - (m.dated ?? w.t)).toFixed(0);
         text(m.belief === null ? "" : m.teller != null ? `On ${m.teller === YOU ? "your" : `${speaker(w, m.teller)}'s`} word, measured ${ageOf}s ago.` : inDark(w, m) ? `Its own measurement, ${ageOf}s old.` : "Its own measurement.", px, 298, m.teller != null ? hueOf(m.teller) : "#c9d4ee", 12);

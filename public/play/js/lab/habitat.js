@@ -556,7 +556,58 @@ export function tell(w, x, y, v) {
 export function send(w, x, y, yours = false) {
     w.pulses.push({ x, y, t0: w.t, r: 0, yours, heard: [] });
 }
-export const SIGHT = 150;
+export const SIGHT = 150, TRIP = 14;
+function venture(w, m, i) {
+    const t = m.trip, v = m.vanished;
+    if (!t) {
+        if (!v?.checked || !v.far)
+            return;
+        m.w = v.far;
+        m.trip = { until: w.t + TRIP, you: false, post: false };
+        for (const o of w.minds) {
+            if (o === m || o.trip || Math.hypot(o.x - m.x, o.y - m.y) > SIGHT || standing(w).some((q) => crossing(q, o.x, o.y, m.x, m.y) !== null))
+                continue;
+            (o.watched ??= []).push(i);
+            remember(w, o, `${m.name} vanished where it stood`);
+        }
+        remember(w, m, `I step ${v.far.toFixed(0)} the way the call went`);
+        return;
+    }
+    const near = (x, y, d = 0) => d > 0 && Math.hypot(x - m.x, y - m.y, d - m.w) <= SIGHT;
+    if (w.you && near(w.you.x, w.you.y, w.you.w))
+        t.you = true;
+    if (postsOf(w).some((p) => !p.gone && near(p.x, p.y, p.w)))
+        t.post = true;
+    if (w.t < t.until)
+        return;
+    const tale = { who: i, deep: m.w, saw: t.you ? "the walker" : t.post ? "a post" : "nothing" };
+    delete m.trip;
+    delete m.w;
+    delete m.vanished;
+    if (tale.saw !== "nothing")
+        m.depth4 = tale.deep;
+    remember(w, m, `back. ${tale.deep.toFixed(0)} deep I saw ${tale.saw}`);
+    w.pulses.push({ x: m.x, y: m.y, t0: w.t, r: 0, yours: false, heard: [i], tale });
+}
+/** believed if the hearer saw someone leave the world, or already trusts the teller well */
+function judge(w, m, t) {
+    const who = w.minds[t.who].name;
+    if (t.saw === "nothing") {
+        remember(w, m, `${who} found nothing out there`);
+        return;
+    }
+    if (m.vanished || m.watched?.includes(t.who) || trustIn(m, t.who) > 0.6) {
+        m.depth4 = t.deep;
+        delete m.doubted;
+        if (m.vanished)
+            m.vanished.far = t.deep;
+        remember(w, m, `I believe ${who}: there is somewhere else`);
+    }
+    else {
+        m.doubted = t;
+        remember(w, m, `${who} speaks of somewhere else. I doubt it`);
+    }
+}
 /** light carries only on the open ground: a mind sees you there, and can see you stop being there */
 function watch(w, m) {
     const y = w.you;
@@ -576,6 +627,13 @@ function watch(w, m) {
         m.vanished = { x: m.met.x, y: m.met.y, t: w.t };
         delete m.met;
         remember(w, m, "the walker vanished where it stood");
+        if (m.doubted) {
+            remember(w, m, `so ${w.minds[m.doubted.who].name} told the truth`);
+            m.depth4 = m.doubted.deep;
+            delete m.doubted;
+        }
+        if (m.depth4)
+            m.vanished.far = m.depth4;
         sign(w, m, -3);
     }
 }
@@ -612,7 +670,10 @@ export function step(w, dt) {
         w.energy = Math.min(FULL, w.energy + dt);
     if (w.walls)
         w.walls = w.walls.filter((q) => q.down === undefined || w.t - q.down < 30);
-    for (const m of w.minds) {
+    for (const [i, m] of w.minds.entries()) {
+        venture(w, m, i);
+        if (m.trip)
+            continue;
         const ox = m.x, oy = m.y;
         m.heading += (random(w) - 0.5) * dt * 2;
         let pace = m.asked !== undefined && !m.hush ? 0 : 9 * dt; // it stands still to wait for an answer
@@ -670,8 +731,12 @@ export function step(w, dt) {
             if (p.heard.includes(i) || p.r < d)
                 return;
             p.heard.push(i);
-            if (blocked(w, p, m.x, m.y))
+            if (m.trip || blocked(w, p, m.x, m.y))
                 return;
+            if (p.tale) {
+                judge(w, m, p.tale);
+                return;
+            }
             if (p.yours && p.w && !p.talk && m.vanished) {
                 account(w, m, p, d);
                 return;
@@ -738,6 +803,8 @@ export function step(w, dt) {
             m.told = false;
             remember(w, m, "no answer. Perhaps I imagined it");
         }
+        if (m.trip)
+            return;
         listen(w, m);
         if (m.ahead && m.ahead.got === undefined && w.t > m.ahead.n + 15) {
             delete m.ahead;

@@ -1,4 +1,9 @@
-# Dissonance-Lock status (v2.33)
+# Dissonance-Lock status (v2.34)
+
+## v2.34: a mind follows you
+- A mind that works out you are out of sight walks to the spot and steps to the depth it computed for 14 s, then returns and tells what it saw.
+- Others believe it if they saw someone leave or trust it well, else doubt until they see you vanish themselves.
+- Limits: a mind away hears nothing and stands still; it sees only things off the ground; one depth of your making.
 
 ## v2.33: you step into the fourth direction
 - T steps out of the open ground and back. There, walls do not stop you, a carried post goes with you, and every signal is seen as its slice at your depth.
