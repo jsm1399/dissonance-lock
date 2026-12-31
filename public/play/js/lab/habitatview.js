@@ -1,5 +1,5 @@
 /** The view from inside: you walk the field, the minds go on whether you watch or not. */
-import { DEPTH, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, cross, ferry, keep, live, otherLine, realityName, postsOf, stoneLeft, rewind, send, speaker, step, tell, trustIn, FULL, WALL, blocked, build, crossing, energyOf, standing } from "./habitat.js";
+import { DEPTH, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, cross, ferry, pane, PANE, keep, live, otherLine, realityName, postsOf, stoneLeft, rewind, send, speaker, step, tell, trustIn, FULL, WALL, blocked, build, crossing, energyOf, standing } from "./habitat.js";
 const KEY = "dissonance-lock-habitat";
 const EYE = 30, NEAR = 4;
 let closeOpen = null;
@@ -67,6 +67,12 @@ export function openHabitat() {
         w = ferry(w, carry, you.x + Math.cos(you.yaw) * 30, you.y + Math.sin(you.yaw) * 30);
         carry = postsOf(w).length - 1;
     } past.length = 0; away = null; hit = -9; };
+    const peek = () => {
+        const x = Math.max(60, Math.min(W - 60, you.x + Math.cos(you.yaw) * 150)), y = Math.max(60, Math.min(H - 60, you.y + Math.sin(you.yaw) * 150));
+        const r = you.w ? null : pane(w, x, y);
+        said = r === "open" ? "A window opens. Minds that see it will come." : r === "shut" ? "The window closes." : r === "alone" ? "A window needs a second reality: rewind (Z) first." : r === "spent" ? `A window takes ${PANE} energy.` : "Return (T) before opening a window.";
+        saidTill = performance.now() + 2500;
+    };
     const showing = (o) => o.ahead && (o.ahead.got === undefined || w.t - o.ahead.end < 8) ? o.ahead : null;
     const fore = (o) => { const f = showing(o); return !f ? "" : f.got === undefined ? ` · foretells ${Math.max(0, f.n - w.t).toFixed(0)}s` : f.got ? " · CAME TRUE" : " · WAS WRONG"; };
     const hueOf = (who) => who === YOU ? "#ffffff" : w.minds[who].hue;
@@ -102,6 +108,8 @@ export function openHabitat() {
             undo();
         else if (k === "v")
             hop();
+        else if (k === "o")
+            peek();
         else if (k === "g")
             lift();
         else if (k === "x")
@@ -427,12 +435,67 @@ export function openHabitat() {
             if (o.warned)
                 wall(o.warned.at[0], o.warned.at[1], 14, 40, o.hue, 0.9, [8, 5]);
         tags = [];
+        // the window: a true opening onto the other reality's ground, with whoever stands by it there
+        const win = w.pane, far = win && w.other && !you.w ? cam(win.x, win.y) : null;
+        const glass = () => {
+            if (!win || !far)
+                return;
+            const k = focal / far[0], [sx, sy] = at(far, 34), R = 34 * k;
+            g.save();
+            g.beginPath();
+            g.arc(sx, sy, R, 0, Math.PI * 2);
+            g.fillStyle = w.side ? "#05121f" : "#1f0a2a";
+            g.fill();
+            g.clip();
+            g.strokeStyle = "#6b3fa0";
+            for (let x = 0; x <= W; x += 50) {
+                const s = clip(cam(x, 0), cam(x, H));
+                if (s)
+                    line(at(s[0], 0), at(s[1], 0));
+            }
+            for (const p of postsOf(w.other)) {
+                const c = cam(p.x, p.y);
+                if (p.gone || p.w || c[0] < far[0])
+                    continue;
+                const [bx, by] = at(c, 0), [, top] = at(c, 90), wide = (3 * focal) / c[0];
+                g.fillStyle = "#e0b3ff";
+                g.fillRect(bx - wide, top, wide * 2, by - top);
+            }
+            for (const [i, o] of w.other.minds.entries()) {
+                if (o.trip || Math.hypot(o.x - win.x, o.y - win.y) > 80)
+                    continue;
+                const x = sx + Math.max(-0.6 * R, Math.min(0.6 * R, (cam(o.x, o.y)[1] - far[1]) * k)), [, foot] = at(far, 4), [, head] = at(far, 32);
+                g.strokeStyle = o.hue;
+                g.fillStyle = o.hue;
+                g.lineWidth = Math.max(1, 3 * k);
+                line([x, foot], [x, head]);
+                g.beginPath();
+                g.arc(x, head, Math.max(3, 6 * k), 0, Math.PI * 2);
+                g.fill();
+                g.lineWidth = 1;
+                g.textAlign = "center";
+                text(`other ${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}`, x, head - 6 * k - 6 - i * 15, o.hue, 13);
+                g.textAlign = "left";
+            }
+            g.restore();
+            g.strokeStyle = "#d9a6ff";
+            g.lineWidth = 3;
+            g.beginPath();
+            g.arc(sx, sy, R, 0, Math.PI * 2);
+            g.stroke();
+            g.lineWidth = 1;
+        };
         const things = [
+            ...(far ? [{ c: [far[0] + 60, far[1]], i: -2, by: undefined, dim: false }] : []),
             ...postsOf(w).filter((p) => !p.gone).map((p) => ({ c: cam(p.x, p.y), i: -1, by: p.by, dim: (p.w ?? 0) !== you.w })),
             ...w.minds.map((o, i) => ({ c: cam(o.x, o.y), i, by: undefined, dim: Math.abs((o.w ?? 0) - you.w) > 90 })),
         ].filter((t) => t.c[0] > NEAR * 3).sort((a, b) => b.c[0] - a.c[0]);
         for (const t of things) {
             const k = focal / t.c[0];
+            if (t.i === -2) {
+                glass();
+                continue;
+            }
             if (t.i < 0) {
                 const [bx, by] = at(t.c, 0), [, top] = at(t.c, t.by === undefined ? 90 : 45);
                 g.fillStyle = t.by === undefined ? "#8a9cf0" : w.minds[t.by].hue;
@@ -468,6 +531,15 @@ export function openHabitat() {
                 text(`! ${(o.surprise ?? 0).toFixed(0)}\u00d7 off`, x, label - 18, "#ff6b81", 16);
             g.textAlign = "left";
             tags.push({ x, y: head, i: t.i });
+        }
+        for (const [i, o] of w.minds.entries()) {
+            const t = o.twin, c = cam(o.x, o.y);
+            if (!t?.met || w.t - t.done > 20 || c[0] <= NEAR * 3)
+                continue;
+            const [x, y] = at(c, 32);
+            g.textAlign = "center";
+            text(t.differs ? "MET ITSELF: they differ" : "MET ITSELF", x, y - (6 * focal) / c[0] - 52 - i * 18, "#ffffff", 16);
+            g.textAlign = "left";
         }
         const flash = 1 - (now - hit) / 350;
         if (flash > 0) {
@@ -525,6 +597,8 @@ export function openHabitat() {
             g.strokeRect(ox + f.at[0] * k - 6, oy + f.at[1] * k - 6, 12, 12);
             g.setLineDash([]);
         }
+        if (w.pane)
+            ring(ox + w.pane.x * k, oy + w.pane.y * k, 7, "#d9a6ff", []);
         for (const o of w.minds) {
             g.fillStyle = o.hue;
             g.fillRect(ox + o.x * k - 3, oy + o.y * k - 3, 6, 6);
@@ -574,6 +648,8 @@ export function openHabitat() {
         g.fillRect(16, ly + 8, FULL * 2, 6);
         g.fillStyle = energyOf(w) < WALL ? "#ff6b81" : "#8ee6a8";
         g.fillRect(16, ly + 8, energyOf(w) * 2, 6);
+        if (w.other)
+            text(w.pane ? "A window is open: O closes it." : `O  open a window to the other reality (${PANE})`, 16, ly + 56, "#d9a6ff", 14);
         if (now < saidTill)
             text(said, 16, ly + 34, "#ffc46b", 14);
         const px = cw - side + 16;
@@ -592,7 +668,7 @@ export function openHabitat() {
             }
             button(`${o.name} ${o.belief === null ? "?" : o.belief.toFixed(0)}`, px + i * 98, 204, 92, () => { sel = i; });
         });
-        text(`${m.name} ${m.haul ? (m.haul.stage === "go" || m.haul.stage === "carry" ? "moves matter itself" : "tests its law") : m.blamed && w.t - m.blamed.t < 20 ? (m.blamed.by < 0 ? "blames no one it knows" : `knows ${w.minds[m.blamed.by].name} moved it`) : m.warned ? (m.warned.go ? "heeds its own warning" : "doubts its own future") : m.trip ? "has followed you" : m.doubted ? "doubts what it was told" : m.depth4 ? "believes there is more" : m.vanished ? (m.vanished.far ? "knows you are out of sight" : "saw you vanish") : m.asked !== undefined ? "waits: move a post or speak" : m.knows ? "knows someone is there" : m.beyond ? "knows of another world" : m.blur < 0.02 ? "senses sharply" : m.blur < 0.05 ? "senses fairly well" : "senses dimly"}`, px, 258, m.hue, 15);
+        text(`${m.name} ${m.twin && (m.twin.done === undefined ? m.twin.pane === w.pane?.id : w.t - m.twin.done < 30) ? (m.twin.done === undefined ? "looks through the window" : !m.twin.met ? "saw no one there" : m.twin.differs ? "met a self that differs" : "met itself") : m.haul ? (m.haul.stage === "go" || m.haul.stage === "carry" ? "moves matter itself" : "tests its law") : m.blamed && w.t - m.blamed.t < 20 ? (m.blamed.by < 0 ? "blames no one it knows" : `knows ${w.minds[m.blamed.by].name} moved it`) : m.warned ? (m.warned.go ? "heeds its own warning" : "doubts its own future") : m.trip ? "has followed you" : m.doubted ? "doubts what it was told" : m.depth4 ? "believes there is more" : m.vanished ? (m.vanished.far ? "knows you are out of sight" : "saw you vanish") : m.asked !== undefined ? "waits: move a post or speak" : m.knows ? "knows someone is there" : m.beyond ? "knows of another world" : m.blur < 0.02 ? "senses sharply" : m.blur < 0.05 ? "senses fairly well" : "senses dimly"}`, px, 258, m.hue, 15);
         text(m.belief === null ? "Nothing has reached it yet." : `It believes signals travel ${m.belief.toFixed(0)}.`, px, 280);
         const ageOf = Math.max(0, w.t - (m.dated ?? w.t)).toFixed(0);
         text(m.belief === null ? "" : m.teller != null ? `On ${m.teller === YOU ? "your" : `${speaker(w, m.teller)}'s`} word, measured ${ageOf}s ago.` : inDark(w, m) ? `Its own measurement, ${ageOf}s old.` : "Its own measurement.", px, 298, m.teller != null ? hueOf(m.teller) : "#c9d4ee", 12);

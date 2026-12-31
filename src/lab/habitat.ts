@@ -235,6 +235,7 @@ export function rewind(w: World, past: World[]): World | null {
   const { other: _, ...left } = w;
   back.other = structuredClone(left);
   back.side = 1 - (w.side ?? 0);
+  delete back.pane; delete back.other.pane; // a window joins two presents; rewriting one closes it
   back.stamp = w.stamp;
   return back;
 }
@@ -737,7 +738,7 @@ export function step(w: World, dt: number): void {
       pace = far > 25 ? 40 * dt : 0;
       if (!pace) { v.checked = true; remember(w, m, "only empty ground where it stood"); }
     }
-    pace = haul(w, m, i, dt) ?? pace;
+    pace = haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
     watch(w, m);
     postsOf(w).forEach((p, j) => { if (!p.gone && !p.w && Math.hypot(p.x - m.x, p.y - m.y) < 60) found(w, m, j, p.x, p.y); });
     m.x += Math.cos(m.heading) * pace;
@@ -828,7 +829,7 @@ export function step(w: World, dt: number): void {
   });
   w.pulses.push(...echoes);
   w.pulses = w.pulses.filter((p) => p.r < 1150);
-  if (w.other) { delete w.other.you; step(w.other, dt); spill(w, w.other); spill(w.other, w); }
+  if (w.other) { delete w.other.you; step(w.other, dt); spill(w, w.other); spill(w.other, w); meet(w, w.other); }
 }
 
 /** the longest stretch of an absence that is actually lived through, and the shortest that counts */
@@ -860,4 +861,60 @@ export function live(w: World, gone: number): Away | null {
   });
   if (w.other) lines.push(otherLine(w.other));
   return { gone, lived, lines };
+}
+
+/** a window standing in both realities at one spot; id tells one opening from the next */
+export interface Pane { x: number; y: number; id: number }
+export interface World { pane?: Pane }
+export interface Mind { twin?: { pane: number; until: number; done?: number; met?: boolean; differs?: boolean } }
+export const PANE = 30;
+/** open a window at (x, y), or close the one that is open; it takes a second reality and energy */
+export function pane(w: World, x: number, y: number): "open" | "shut" | "alone" | "spent" {
+  const o = w.other;
+  if (!o) return "alone";
+  if (w.pane) { delete w.pane; delete o.pane; return "shut"; }
+  if (energyOf(w) < PANE) return "spent";
+  w.energy = energyOf(w) - PANE;
+  w.pane = { x, y, id: w.t }; o.pane = { ...w.pane };
+  return "open";
+}
+/** a mind that sees the window walks up to it and waits there a while */
+function peer(w: World, m: Mind, dt: number): number | undefined {
+  const g = w.pane;
+  if (!g) return;
+  const far = Math.hypot(g.x - m.x, g.y - m.y);
+  if (m.twin?.pane !== g.id) {
+    if (far > SIGHT || standing(w).some((q) => crossing(q, g.x, g.y, m.x, m.y) !== null)) return;
+    m.twin = { pane: g.id, until: w.t + 30 };
+    remember(w, m, "a window stands in the air. I go to look");
+  }
+  if (m.twin.done !== undefined) return m.twin.met && w.t - m.twin.done < 8 ? 0 : undefined; // it stays face to face a moment
+  if (w.t > m.twin.until) { m.twin.done = w.t; remember(w, m, "through it, only ground. No one came"); return; }
+  m.heading = Math.atan2(g.y - m.y, g.x - m.x);
+  return far > 50 ? 40 * dt : 0;
+}
+/** what a mind can tell from its other self: the number it holds and where it says the posts stand */
+function reflect(w: World, m: Mind, law: number | null, map: ([number, number] | null)[]): void {
+  const t = m.twin!;
+  const moved = mapOf(m).filter((a, k) => { const b = map[k]; return !!a && !!b && Math.hypot(a[0] - b[0], a[1] - b[1]) > 40; }).length;
+  const split = m.belief !== null && law !== null && !agree(m.belief, law);
+  t.done = w.t; t.met = true; t.differs = split || moved > 0;
+  m.beyond ??= []; // it has now seen the other world for itself
+  if (moved) remember(w, m, `it remembers ${moved} post${moved > 1 ? "s" : ""} elsewhere`);
+  if (split) remember(w, m, `it measures ${law!.toFixed(0)}, I ${m.belief!.toFixed(0)}. Its world has its own law`);
+  else if (!moved) remember(w, m, "nothing differs, yet there are two of us");
+  remember(w, m, "through the window: myself");
+}
+/** two selves standing at the window at once see each other */
+function meet(a: World, b: World): void {
+  const g = a.pane;
+  if (!g || b.pane?.id !== g.id) return;
+  const there = (m: Mind): boolean => !m.trip && m.twin?.pane === g.id && m.twin.done === undefined && Math.hypot(g.x - m.x, g.y - m.y) <= 65;
+  a.minds.forEach((m, i) => {
+    const n = b.minds[i]!;
+    if (!there(m) || !there(n)) return;
+    const law = m.belief, map = [...mapOf(m)];
+    reflect(a, m, n.belief, mapOf(n));
+    reflect(b, n, law, map);
+  });
 }

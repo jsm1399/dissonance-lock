@@ -1,4 +1,10 @@
-# Dissonance-Lock status (v2.36)
+# Dissonance-Lock status (v2.37)
+
+## v2.37: a window between realities
+- After a rewind, O opens a window 150 ahead (30 energy, in both branches); O closes it. Rewind also closes it.
+- Through it you see the other branch's posts and the minds standing by it.
+- A mind that sees it (within SIGHT, no wall) walks up. When both selves stand there they compare the signal speed each holds and where each says the posts are, and remember what differs.
+- Limits: it compares once per opening and changes no belief from it; signals and walkers do not pass through the window; you cannot open one from the fourth direction.
 
 ## v2.36: minds move matter
 - A mind that sees a post move later moves one itself, sets it down, walks back and times its call.
