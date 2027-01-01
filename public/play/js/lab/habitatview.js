@@ -4,6 +4,7 @@ import { NEARBY } from "./instrument.js";
 import { HABITS, deed } from "./knower.js";
 import { wake, EVERY } from "./caller.js";
 import { aim, hold, front, R } from "./patch.js";
+import { kindle, belief, words, LAMP } from "./rivals.js";
 import { sprout, grant } from "./experiment.js";
 import { shelter, within, follows, next } from "./witness.js";
 const KEY = "dissonance-lock-habitat";
@@ -637,6 +638,23 @@ export function openHabitat() {
             const b = w.bloom, on = w.t - b.litAt < 2;
             wall(b.x, b.y, on ? 70 : 18, on ? 16 : 7, on ? "#ffffff" : "#3fd6e0", on ? 1 : 0.7, []);
         }
+        kindle(w);
+        {
+            const d = w.duel;
+            wall(LAMP[0], LAMP[1], d.lit ? 45 : 14, d.lit ? 40 : 8, d.lit ? "#fff3a0" : "#b06a2a", d.lit ? 1 : 0.8, []);
+            wall(d.rock[0], d.rock[1], 9, 12, "#e8e2d0", 1, []);
+            if (d.stage !== "watch")
+                for (const r of [0, 1]) {
+                    const m = w.minds[r + 1], c = cam(m.x, m.y);
+                    if (c[0] < NEAR)
+                        continue;
+                    const p = at(c, 0);
+                    g.globalAlpha = 1;
+                    g.textAlign = "center";
+                    text(`${m.name}: ${words(belief(d, r))}${d.stage === "ask" ? " \u2014 give me the time" : ""}`, p[0], p[1] + 20 + r * 16, m.hue, 14);
+                    g.textAlign = "left";
+                }
+        }
         // what the witness remembers stands in the world: a gold outline where it will happen, and how soon
         const vis = w.witness;
         for (const [n, q] of (vis?.claims ?? []).entries()) {
@@ -867,6 +885,10 @@ export function openHabitat() {
                     : `${who}: ${done.filter((q) => q.ok).length} came true, ${done.filter((q) => q.ok === false).length} did not.`;
         g.textAlign = "center";
         const bl = w.bloom;
+        (w.duel?.say.match(/[^.]+\.( |$)/g) ?? []).reduce((a, s) => { const l = a[a.length - 1]; if (l !== undefined && l.length + s.length < 78)
+            a[a.length - 1] = l + s;
+        else
+            a.push(s); return a; }, []).forEach((s, k, a) => text(s.trim(), mid, ch - 172 - (a.length - 1 - k) * 18, "#fff3a0", 14));
         if (bl?.say)
             text(bl.say, mid, ch - 44, "#8ff7ff", 20);
         text(foot, Math.max(mid, 196 + foot.length * 3.9), ch - 18, inside || v ? "#ffd36b" : "#c9b37a", 14);

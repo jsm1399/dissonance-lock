@@ -1,4 +1,7 @@
 # Dissonance-Lock v2.43: the witness
+## v2.45 The Rivals
+Sel and Orun see a lamp light, hold different causes (stone, a mind near, your call), each composes a test, and Z gives the one you stand by 50 energy to run it. Law may be none of the three. Code: `src/lab/rivals.ts`. Tests: 771 pass; browser: one full test played (near law). Open: spoiling and split beliefs not played by hand; text overlap in the left column. Next: v2.46 a mind changes a law to win; higher dimensions needs a place.
+
 ## v2.44 The Experimenter
 A bloom lights for a hidden cause; the first mind asks for Z, lives the moment twice, stays away, states a cause, and later events test it. Open: others do not yet weigh its word; one fixed question. Next: minds compose their own questions and argue laws.
 

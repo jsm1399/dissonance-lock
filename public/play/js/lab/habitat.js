@@ -8,6 +8,7 @@ const report = (x, y, t0, heard, ping) => ({ x, y, t0, r: 0, yours: false, heard
 import { gossip, notice, stalk } from "./knower.js";
 import { chase, heardIt, heardYou, utter } from "./caller.js";
 import { drag, sample, survey } from "./patch.js";
+import { debate, reargue } from "./rivals.js";
 import { recur, tend } from "./experiment.js";
 import { act as foresee, drain, hold, judge as verify, perceive, told } from "./witness.js";
 const muse = (w) => (m, text) => remember(w, m, text);
@@ -217,6 +218,7 @@ export function rewind(w, past) {
     const c = w.called;
     if (!sheltered && c && c.t0 > back.t)
         back.pulses.push({ x: c.x, y: c.y, w: c.w, t0: c.t0, r: 0, yours: true, heard: [], ghost: true, ahead: true });
+    reargue(back, w);
     past.length = 0;
     past.push(structuredClone(sheltered ? back : from));
     const { other: _, haven: _h, witness: _v, ...left } = w;
@@ -851,7 +853,7 @@ export function step(w, dt) {
                 remember(w, m, "only empty ground where it stood");
             }
         }
-        const sworn = tend(w, m, i, dt) ?? foresee(w, m, i, dt);
+        const sworn = tend(w, m, i, dt) ?? debate(w, m, i, dt) ?? foresee(w, m, i, dt);
         pace = sworn ?? survey(w, m, i, dt, muse(w)) ?? chase(w, m, i, dt) ?? attend(w, m, i, dt) ?? raiseEar(w, m, i, dt, postsOf(w), muse(w)) ?? haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
         if (sworn === undefined && !(w.patch?.who === i && !w.patch.verdict) && attend(w, m, i, 0) === null && !m.haul && !m.mast && (!m.twin || m.twin.done !== undefined) && !m.seek && !m.warned?.go && !(m.vanished && !m.vanished.checked) && m.asked === undefined)
             pace = stalk(w, m, dt, muse(w)) ?? pace;
