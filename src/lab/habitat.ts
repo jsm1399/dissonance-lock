@@ -24,6 +24,7 @@ import { gossip, notice, stalk, type Know } from "./knower.js";
 import { chase, heardIt, heardYou, utter, type Caller } from "./caller.js";
 export interface World { caller?: Caller }
 export interface Pulse { src?: boolean }
+import { drag, sample, survey } from "./patch.js";
 const muse = (w: World) => (m: Mind, text: string): void => remember(w, m, text);
 export interface Mind {
   name: string; hue: string; blur: number; x: number; y: number; heading: number;
@@ -400,7 +401,7 @@ function answer(w: World, p: Pulse, echoes: Pulse[]): void {
   if (!stone) return; // a call from the other future, to a post never raised in this one
   const { x: bx, y: by } = stone;
   if (p.sent === undefined && stone.gone) return;
-  const leg = p.sent === undefined ? reach({ x: bx, y: by, w: stone.w ?? 0 }, p.x, p.y) : reach(p, m.x, m.y);
+  const leg = p.sent === undefined ? reach({ x: bx, y: by, w: stone.w ?? 0 }, p.x, p.y) + drag(w, p, bx, by) : reach(p, m.x, m.y) + drag(w, p, m.x, m.y);
   if (p.done || p.r < leg) return;
   p.done = true;
   if (p.sent === undefined ? blocked(w, p, bx, by) : blocked(w, p, m.x, m.y)) return;
@@ -765,8 +766,8 @@ export function step(w: World, dt: number): void {
       pace = far > 25 ? 40 * dt : 0;
       if (!pace) { v.checked = true; remember(w, m, "only empty ground where it stood"); }
     }
-    pace = chase(w, m, i, dt) ?? attend(w, m, i, dt) ?? raiseEar(w, m, i, dt, postsOf(w), muse(w)) ?? haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
-    if (attend(w, m, i, 0) === null && !m.haul && !m.mast && (!m.twin || m.twin.done !== undefined) && !m.seek && !m.warned?.go && !(m.vanished && !m.vanished.checked) && m.asked === undefined) pace = stalk(w, m, dt, muse(w)) ?? pace;
+    pace = survey(w, m, i, dt, muse(w)) ?? chase(w, m, i, dt) ?? attend(w, m, i, dt) ?? raiseEar(w, m, i, dt, postsOf(w), muse(w)) ?? haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
+    if (!(w.patch?.who === i && !w.patch.verdict) && attend(w, m, i, 0) === null && !m.haul && !m.mast && (!m.twin || m.twin.done !== undefined) && !m.seek && !m.warned?.go && !(m.vanished && !m.vanished.checked) && m.asked === undefined) pace = stalk(w, m, dt, muse(w)) ?? pace;
     watch(w, m);
     postsOf(w).forEach((p, j) => { if (!p.gone && !p.w && !p.ear && Math.hypot(p.x - m.x, p.y - m.y) < 60) found(w, m, j, p.x, p.y); });
     m.x += Math.cos(m.heading) * pace;
@@ -783,15 +784,21 @@ export function step(w: World, dt: number): void {
     if (p.call !== undefined) { answer(w, p, echoes); continue; }
     w.minds.forEach((m, i) => {
       const d = reach(p, m.x, m.y);
-      if (p.heard.includes(i) || p.r < d) return;
+      const eta = d + drag(w, p, m.x, m.y);
+      if (p.heard.includes(i) || p.r < eta) return;
       p.heard.push(i);
       if (m.trip || blocked(w, p, m.x, m.y)) return;
-      if (p.src) { if (!p.ghost) heardIt(w, p.x, p.y, p.t0, muse(w)); return; }
+      if (p.src) {
+        if (p.ghost) return;
+        const jit = 1 + (random(w) + random(w) + random(w) - 1.5) * 2 * m.blur;
+        sample(w, i, m, p.x, p.y, 3, (w.t - (p.r - eta) / w.speed - p.t0) * jit, muse(w)); // it too says where and when
+        heardIt(w, p.x, p.y, p.t0, muse(w)); return;
+      }
       if (p.ping) { if (!p.leak) take(w, m, i, p.ping, postsOf(w), muse(w)); return; }
       if (isCall(p) || p.ahead) {
         if (!p.ahead && !p.w && !p.ghost) heardYou(w, p.x, p.y, p.t0, muse(w));
         const blur = (random(w) + random(w) + random(w) - 1.5) * 2 * m.blur;
-        const ping: Ping = { id: p.t0, by: i, x: m.x, y: m.y, t: w.t - (p.r - d) / w.speed + (d / w.speed) * blur, ...(p.ahead ? { ahead: true } : {}) };
+        const ping: Ping = { id: p.t0, by: i, x: m.x, y: m.y, t: w.t - (p.r - eta) / w.speed + (d / w.speed) * blur, ...(p.ahead ? { ahead: true } : {}) };
         echoes.push(report(m.x, m.y, w.t, [i], ping));
         take(w, m, i, ping, postsOf(w), muse(w));
         if (!p.w && !p.ahead) notice(w, m, { t: p.t0, x: p.x, y: p.y }, muse(w)); // on the ground, a call is also a deed
@@ -828,16 +835,17 @@ export function step(w: World, dt: number): void {
         mapOf(m)[p.from] = [p.x, p.y];
         if (moved && by < 0) sign(w, m, p.from);
       }
-      const sent = p.t0 - (w.t - (p.r - d) / w.speed);
+      const sent = p.t0 - (w.t - (p.r - eta) / w.speed);
       const again = p.n !== undefined && (m.stamps ??= []).includes(p.n);
       if (p.n !== undefined && !again) m.stamps = [...m.stamps!.slice(-19), p.n];
       if (sent > 0) { tear(w, m, `felt it ${sent.toFixed(0)}s before it was sent`); if (p.ghost) foretell(w, m, p); return; }
       if (again) { tear(w, m, "that same signal, a second time"); return; }
       if (d < 60) return; // too close to time
-      const took = w.t - (p.r - d) / w.speed - p.t0;
+      const took = w.t - (p.r - eta) / w.speed - p.t0;
       const err = (random(w) + random(w) + random(w) - 1.5) * 2 * m.blur;
       // it only knows what it has inferred about depth, not where the signal really set out
       const thinks = Math.hypot(m.x - p.x, m.y - p.y, p.from === undefined ? 0 : m.deep?.[p.from] ?? 0);
+      if (p.from !== undefined && !p.w) sample(w, i, m, p.x, p.y, p.from, took * (1 + err), muse(w));
       const h = m.haul;
       if (h?.stage === "wait" && p.from === h.k && near(h.to, p.x, p.y) && m.belief !== null) {
         remember(w, m, fits(took * (1 + err), thinks, m.belief, m) ? "it came when I said. My law holds where I put it" : "it missed my time. My law is wrong");

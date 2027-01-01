@@ -659,3 +659,12 @@ A. (v1.56) Objective 1 slice one is done (one ARRIVE change). Next in that vein,
 - With three ears they assume ground level and the place can be ~100 paces off outside their triangle; a fourth ear sharpens it.
 - Open: left-column text can still sit under mind labels. 1000x760 loads without errors but was not inspected by eye.
 - Next: v2.41 an unknown nobody was told, investigated together; v2.42 the instrument sends.
+
+## v2.42 — the first changed law
+- H: the thing you discovered takes hold inside the violet ring (radius 100, 50 energy). It faces you, or where you were, so walking places it.
+- Inside, signals go at half speed; fronts bend on the ground and map, and posts, echoes and ears are kept waiting.
+- Minds are not told. The first kept waiting walks a round, times the posts and the thing's calls, and weighs three causes (everywhere, one post, one place); it draws the edge, judged RIGHT or WRONG. Code: `src/lab/patch.ts`.
+- "Begin a new world" now wakes the source.
+- Tests: 753 pass (edges right in 29 of 30 set-ups). Played in a browser with the law already learned and the walker still; walking during the survey was not played.
+- Limits: one patch, one speed; the three candidate causes are written into the code; the fourth direction passes it by.
+- Next: v2.43 a message sent across realities or ahead in time using a changed law. The three-release review is due.

@@ -4,6 +4,7 @@ import { NEARBY } from "./instrument.js";
 import { HABITS, deed } from "./knower.js";
 
 import { wake, EVERY } from "./caller.js";
+import { aim, hold, front, R } from "./patch.js";
 
 const KEY = "dissonance-lock-habitat";
 const EYE = 30, NEAR = 4;
@@ -86,6 +87,7 @@ export function openHabitat(): void {
     else if (k === "p") push();
     else if (k === "t") deepen();
     else if (k === "f") fence();
+    else if (k === "h") { said = hold(w); saidTill = performance.now() + 2500; }
     else if (k >= "1" && k <= "3") sel = Number(k) - 1;
   };
   const up = (e: KeyboardEvent): void => { held.delete(e.key.toLowerCase()); };
@@ -121,6 +123,7 @@ export function openHabitat(): void {
 
   function frame(now: number): void {
     // a hidden tab draws no frames: that time is lived through too
+    w.caller ??= wake(w);
     const missed = w.stamp ? live(w, (Date.now() - w.stamp) / 1000) : null;
     if (missed) { away = missed; past.length = 0; }
     w.stamp = Date.now();
@@ -171,14 +174,15 @@ export function openHabitat(): void {
     /** a signal front, drawn as a wall of light standing on the ground */
     const wall = (x: number, y: number, r: number, height: number, color: string, alpha: number, dash: number[] = [], from?: World["pulses"][number]): void => {
       g.fillStyle = color; g.strokeStyle = color; g.lineWidth = 2;
-      let prev = cam(x + r, y);
+      const reachAt = (a: number): number => from ? front(w, from, Math.cos(a), Math.sin(a), r) : r;
+      let prev = cam(x + reachAt(0), y);
       for (let i = 1; i <= 180; i++) {
         const a = (i / 180) * Math.PI * 2;
-        const next = cam(x + r * Math.cos(a), y + r * Math.sin(a));
+        const rho = reachAt(a), next = cam(x + rho * Math.cos(a), y + rho * Math.sin(a));
         const seg = clip(prev, next);
         prev = next;
         // where matter stopped it, the front has a hole
-        if (!seg || (from && blocked(w, from, x + r * Math.cos(a), y + r * Math.sin(a)))) continue;
+        if (!seg || (from && blocked(w, from, x + rho * Math.cos(a), y + rho * Math.sin(a)))) continue;
         const [p, q] = seg;
         const p0 = at(p, 0), p1 = at(p, height), q0 = at(q, 0), q1 = at(q, height);
         g.globalAlpha = alpha * 0.22;
@@ -237,7 +241,11 @@ export function openHabitat(): void {
     // where a mind expects you next: a ring in its colour that it walks to and waits beside
     for (const o of w.minds) if (o.know?.guess) wall(o.know.guess.x, o.know.guess.y, 34, 12, o.hue, 1, [10, 4]);
     // ferried matter: an orange socket where a post was taken, a teal column where one arrived
-    const c = w.caller;
+    const c = w.caller, q = w.patch, hand = aim(w);
+    if (hand && !you.w) wall(hand[0], hand[1], R, 4, "#b78bff", 0.55, [6, 8]);
+    if (q) wall(q.x, q.y, q.r, 6, "#7a5cff", 0.9);
+    if (q?.edge) wall(q.edge.x, q.edge.y, q.edge.r, 22, w.minds[q.who!]!.hue, 1, [8, 5]);
+    if (hand) text(q?.verdict ? `${q.verdict}  H: move it.` : q?.who !== undefined ? `${w.minds[q.who]!.name} was not told. It is timing the ground.` : q ? "Changed there. Watch the rings drag as they cross." : "H: the thing takes hold inside the violet ring (50 energy). Walk to move it.", 16, canvas.clientHeight - 207, q?.ok === false ? "#ff9aab" : "#cbb0ff", 14);
     if (c) {
       if (c.at && w.t > c.next - EVERY && w.t - (c.next - EVERY) < 2.5) { wall(c.at[0], c.at[1], 6, 150, "#ffffff", 0.9); wall(c.at[0], c.at[1], 22, 60, "#ff3df2", 0.7, [2, 6]); }
       if (c.test) [c.test.now, c.test.then].forEach((q, i) => {
@@ -396,7 +404,10 @@ export function openHabitat(): void {
     g.fillStyle = "rgba(5,6,15,0.85)"; g.fillRect(ox, oy, W * k, H * k);
     g.save(); g.beginPath(); g.rect(ox, oy, W * k, H * k); g.clip();
     for (const p of onGround()) {
-      ring(ox + p.x * k, oy + p.y * k, p.r * k, p.ghost ? "#ff4d6d" : p.plea !== undefined ? "#ffd93d" : p.talk ? hueOf(p.talk.who) : p.call !== undefined ? w.minds[p.call]!.hue : "#46569c", p.talk ? [2, 5] : []);
+      const [color, dash]: [string, number[]] = [p.ghost ? "#ff4d6d" : p.plea !== undefined ? "#ffd93d" : p.talk ? hueOf(p.talk.who) : p.call !== undefined ? w.minds[p.call]!.hue : "#46569c", p.talk ? [2, 5] : []];
+      g.strokeStyle = color; g.setLineDash(dash); g.beginPath();
+      for (let n = 0; n <= 90; n++) { const a = (n / 90) * Math.PI * 2, rho = front(w, p, Math.cos(a), Math.sin(a), p.r); g.lineTo(ox + (p.x + rho * Math.cos(a)) * k, oy + (p.y + rho * Math.sin(a)) * k); }
+      g.stroke(); g.setLineDash([]);
     }
     for (const s of shadows) { g.fillStyle = "rgba(120,130,190,0.14)"; g.beginPath(); s.forEach(([x, y], i) => { if (i) g.lineTo(ox + x * k, oy + y * k); else g.moveTo(ox + x * k, oy + y * k); }); g.fill(); }
     if (w.caller) {
@@ -404,6 +415,13 @@ export function openHabitat(): void {
       if (at) { g.strokeStyle = "#ff3df2"; g.beginPath(); g.arc(ox + at[0] * k, oy + at[1] * k, 6, 0, 7); g.stroke(); }
       if (test) [test.now, test.then].forEach((q, i) => { g.strokeStyle = won === undefined || won === i ? w.minds[i]!.hue : "#666a80"; const x = ox + q[0] * k, y = oy + q[1] * k; line([x - 5, y - 5], [x + 5, y + 5]); line([x - 5, y + 5], [x + 5, y - 5]); });
     }
+    if (w.patch) {
+      const q = w.patch;
+      ring(ox + q.x * k, oy + q.y * k, q.r * k, "#7a5cff");
+      if (q.edge) ring(ox + q.edge.x * k, oy + q.edge.y * k, q.edge.r * k, w.minds[q.who!]!.hue, [4, 3]);
+      for (const r of q.rays) { g.fillStyle = r.late >= 40 ? "#ff4d6d" : "#8a93b8"; g.fillRect(ox + r.x * k - 1.5, oy + r.y * k - 1.5, 3, 3); }
+    }
+    if (hand) ring(ox + hand[0] * k, oy + hand[1] * k, R * k, "#b78bff", [3, 3]);
     for (const q of standing(w)) { g.strokeStyle = "#ffffff"; g.lineWidth = 3; line([ox + q.x1 * k, oy + q.y1 * k], [ox + q.x2 * k, oy + q.y2 * k]); g.lineWidth = 1; }
     for (const p of postsOf(w)) { if (p.gone) continue; g.strokeStyle = p.came !== undefined ? "#2ee6c9" : p.by === undefined ? "#8a9cf0" : w.minds[p.by]!.hue; g.setLineDash(p.w ? [2, 2] : []); g.strokeRect(ox + p.x * k - 4, oy + p.y * k - 4, 8, 8); g.setLineDash([]); if (p.w) text("unseen", ox + p.x * k + 7, oy + p.y * k + 3, "#ffd166", 10); }
     for (const o of w.minds) { const f = showing(o); if (!f) continue; g.strokeStyle = "#c77dff"; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(ox + o.x * k, oy + o.y * k); g.lineTo(ox + f.at[0] * k, oy + f.at[1] * k); g.stroke(); g.strokeRect(ox + f.at[0] * k - 6, oy + f.at[1] * k - 6, 12, 12); g.setLineDash([]); }
