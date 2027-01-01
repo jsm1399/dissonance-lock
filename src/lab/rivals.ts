@@ -1,5 +1,6 @@
 /** Two minds hold different causes for one light. Each composes its own test; you give one of them the time to run it. */
 import type { World, Mind } from "./habitat.js";
+import { inquire } from "./mindroom.js";
 export type Cause = "weight" | "near" | "call";
 type Facts = Record<Cause, boolean>;
 export interface Duel {
@@ -29,7 +30,7 @@ export const describe = (p: Facts): string =>
   `${p.weight ? "I carry the stone in" : "I take the stone away"}, ${p.near ? "I stand close" : "I stand back"}, ${p.call ? "you call" : "you stay silent"}`;
 
 const heard = (w: World, at: { x: number; y: number }, since: number): boolean =>
-  !!w.called && w.called.t0 > since && Math.hypot(at.x - w.called.x, at.y - w.called.y) < 220;
+  !!w.called && !w.called.w && w.called.t0 > since && Math.hypot(at.x - w.called.x, at.y - w.called.y) < 220;
 const facts = (w: World, d: Duel, m: Mind, since: number): Facts =>
   ({ weight: dist({ x: d.rock[0], y: d.rock[1] }, LAMP) < 45, near: w.minds.slice(1, 3).some((q) => dist(q, LAMP) < 45), call: heard(w, m, since) });
 
@@ -57,8 +58,10 @@ export function debate(w: World, m: Mind, i: number, dt: number): number | undef
     const near = w.minds.slice(1, 3).some((q) => dist(q, LAMP) < 45), on = dist({ x: d.rock[0], y: d.rock[1] }, LAMP) < 45;
     d.lit = d.law === "weight" ? on : d.law === "near" ? near : d.law === "self" ? w.t % 13 < 2.5
       : heard(w, { x: LAMP[0], y: LAMP[1] }, Math.max(d.since, w.t - 4));
-    if (d.stage === "done" && w.t - d.since > 40) { delete w.duel; kindle(w); return undefined; }
+    if (d.stage === "done" && w.t - d.since > 40) { delete w.duel; delete w.room; kindle(w); return undefined; }
   }
+  const inside = inquire(w, d, m, i, dt);
+  if (inside !== undefined) return inside;
   const go = (p: [number, number], stop: number): number => {
     m.heading = Math.atan2(p[1] - m.y, p[0] - m.x);
     return dist(m, p) > stop ? 55 * dt : 0;
@@ -100,7 +103,7 @@ export function chosen(w: World): number {
   if (!d || d.stage !== "ask" || !you || (w.energy ?? 100) < COST) return -1;
   const ds = [1, 2].map((k) => Math.hypot(w.minds[k]!.x - you.x, w.minds[k]!.y - you.y));
   const r = ds[0]! <= ds[1]! ? 0 : 1;
-  return ds[r]! < 120 ? r : -1;
+  return ds[r]! < 120 && !(w.room && w.room.done < 0 && w.room.who === r + 1) ? r : -1;
 }
 /** the turned-back world carries the argument, and the chosen test starts clean of your undone calls */
 export function reargue(back: World, now: World): void {

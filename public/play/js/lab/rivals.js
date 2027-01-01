@@ -1,3 +1,4 @@
+import { inquire } from "./mindroom.js";
 export const LAMP = [385, 420];
 export const COST = 50;
 const ORDER = [["near", "call", "weight"], ["weight", "call", "near"]];
@@ -14,7 +15,7 @@ export const words = (c) => c === "self" ? "nothing we do" : WORDS[c];
 /** the experiment a rival composes: its own cause present, every other one held away */
 export function plan(d, r) { const h = belief(d, r); return { weight: h === "weight", near: h === "near", call: h === "call" }; }
 export const describe = (p) => `${p.weight ? "I carry the stone in" : "I take the stone away"}, ${p.near ? "I stand close" : "I stand back"}, ${p.call ? "you call" : "you stay silent"}`;
-const heard = (w, at, since) => !!w.called && w.called.t0 > since && Math.hypot(at.x - w.called.x, at.y - w.called.y) < 220;
+const heard = (w, at, since) => !!w.called && !w.called.w && w.called.t0 > since && Math.hypot(at.x - w.called.x, at.y - w.called.y) < 220;
 const facts = (w, d, m, since) => ({ weight: dist({ x: d.rock[0], y: d.rock[1] }, LAMP) < 45, near: w.minds.slice(1, 3).some((q) => dist(q, LAMP) < 45), call: heard(w, m, since) });
 function judgeAll(w, d, first) {
     const before = [belief(d, 0), belief(d, 1)];
@@ -49,10 +50,14 @@ export function debate(w, m, i, dt) {
             : heard(w, { x: LAMP[0], y: LAMP[1] }, Math.max(d.since, w.t - 4));
         if (d.stage === "done" && w.t - d.since > 40) {
             delete w.duel;
+            delete w.room;
             kindle(w);
             return undefined;
         }
     }
+    const inside = inquire(w, d, m, i, dt);
+    if (inside !== undefined)
+        return inside;
     const go = (p, stop) => {
         m.heading = Math.atan2(p[1] - m.y, p[0] - m.x);
         return dist(m, p) > stop ? 55 * dt : 0;
@@ -108,7 +113,7 @@ export function chosen(w) {
         return -1;
     const ds = [1, 2].map((k) => Math.hypot(w.minds[k].x - you.x, w.minds[k].y - you.y));
     const r = ds[0] <= ds[1] ? 0 : 1;
-    return ds[r] < 120 ? r : -1;
+    return ds[r] < 120 && !(w.room && w.room.done < 0 && w.room.who === r + 1) ? r : -1;
 }
 /** the turned-back world carries the argument, and the chosen test starts clean of your undone calls */
 export function reargue(back, now) {

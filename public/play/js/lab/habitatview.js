@@ -5,6 +5,7 @@ import { HABITS, deed } from "./knower.js";
 import { wake, EVERY } from "./caller.js";
 import { aim, hold, front, R } from "./patch.js";
 import { kindle, belief, words, LAMP } from "./rivals.js";
+import { ROOM, RADIUS, inRoom, roomLaw } from "./mindroom.js";
 import { sprout, grant } from "./experiment.js";
 import { shelter, within, follows, next } from "./witness.js";
 const KEY = "dissonance-lock-habitat";
@@ -639,6 +640,19 @@ export function openHabitat() {
             wall(b.x, b.y, on ? 70 : 18, on ? 16 : 7, on ? "#ffffff" : "#3fd6e0", on ? 1 : 0.7, []);
         }
         kindle(w);
+        if (w.room) {
+            const q = w.room, here = inRoom(w), c = cam(ROOM[0], ROOM[1]);
+            wall(ROOM[0], ROOM[1], RADIUS, here ? 70 : 45, "#b48cff", here ? 0.9 : 0.45, here ? [] : [6, 6]);
+            wall(ROOM[0], ROOM[1], q.lit ? 30 : 10, q.lit ? 40 : 8, q.lit ? "#fff3a0" : "#7a4ab0", here || q.lit ? 1 : 0.6, []);
+            wall(q.stone[0], q.stone[1], 9, 12, q.mute === "weight" || q.mute === "all" ? "#6a6480" : "#e8e2d0", 1, []);
+            if (c[0] >= NEAR) {
+                const p = at(c, 85);
+                g.globalAlpha = 1;
+                g.textAlign = "center";
+                text(`${w.minds[q.who].name}'s room: ${roomLaw(q)}${q.done >= 0 ? " (tested)" : q.from >= 0 ? ` \u00b7 testing ${Math.max(0, 16 - (w.t - q.from)).toFixed(0)}s` : ""}`, p[0], p[1], "#c9a8ff", 14);
+                g.textAlign = "left";
+            }
+        }
         {
             const d = w.duel;
             wall(LAMP[0], LAMP[1], d.lit ? 45 : 14, d.lit ? 40 : 8, d.lit ? "#fff3a0" : "#b06a2a", d.lit ? 1 : 0.8, []);

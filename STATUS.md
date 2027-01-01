@@ -1,4 +1,9 @@
 # Dissonance-Lock v2.43: the witness
+
+## v2.46 The Mind's Laboratory
+A rival left holding two causes (or none) for 12s opens a room at (530,340) along the fourth direction, mutes one law there (`src/lab/mindroom.ts`), tests for 16s; the other rival disputes that it holds outside. T inside the ring to enter, push its stone, call.
+Gaps: laws to choose from and causes are still written into the code; one room per lamp; in-room play (pushing, calling) not hand-checked; room moved after the browser check.
+Next (v2.47): a third reality, or something passed between realities through a changed law.
 ## v2.45 The Rivals
 Sel and Orun see a lamp light, hold different causes (stone, a mind near, your call), each composes a test, and Z gives the one you stand by 50 energy to run it. Law may be none of the three. Code: `src/lab/rivals.ts`. Tests: 771 pass; browser: one full test played (near law). Open: spoiling and split beliefs not played by hand; text overlap in the left column. Next: v2.46 a mind changes a law to win; higher dimensions needs a place.
 
