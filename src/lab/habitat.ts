@@ -25,6 +25,7 @@ import { chase, heardIt, heardYou, utter, type Caller } from "./caller.js";
 export interface World { caller?: Caller }
 export interface Pulse { src?: boolean }
 import { drag, sample, survey } from "./patch.js";
+import { recur, tend } from "./experiment.js";
 import { act as foresee, drain, hold, judge as verify, perceive, told } from "./witness.js";
 const muse = (w: World) => (m: Mind, text: string): void => remember(w, m, text);
 export interface Mind {
@@ -243,6 +244,7 @@ export function rewind(w: World, past: World[]): World | null {
   const back = structuredClone(from);
   // a sheltered mind soaks up what would have flown back: only it carries the future
   const sheltered = hold(back, w, muse);
+  if (sheltered) recur(back, w);
   for (const p of sheltered ? [] : w.pulses) {
     if (p.t0 <= back.t || p.src || p.warn || p.ping || p.vision !== undefined || (p.yours && !p.ghost && p.t0 === w.called?.t0 && !p.talk && !p.act)) continue;
     const heard = back.minds.flatMap((m, i) => Math.hypot(m.x - p.x, m.y - p.y) <= p.r || p.heard.includes(i) && p.talk?.who === i ? [i] : []);
@@ -770,7 +772,7 @@ export function step(w: World, dt: number): void {
       pace = far > 25 ? 40 * dt : 0;
       if (!pace) { v.checked = true; remember(w, m, "only empty ground where it stood"); }
     }
-    const sworn = foresee(w, m, i, dt);
+    const sworn = tend(w, m, i, dt) ?? foresee(w, m, i, dt);
     pace = sworn ?? survey(w, m, i, dt, muse(w)) ?? chase(w, m, i, dt) ?? attend(w, m, i, dt) ?? raiseEar(w, m, i, dt, postsOf(w), muse(w)) ?? haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
     if (sworn === undefined && !(w.patch?.who === i && !w.patch.verdict) && attend(w, m, i, 0) === null && !m.haul && !m.mast && (!m.twin || m.twin.done !== undefined) && !m.seek && !m.warned?.go && !(m.vanished && !m.vanished.checked) && m.asked === undefined) pace = stalk(w, m, dt, muse(w)) ?? pace;
     watch(w, m);

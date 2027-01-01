@@ -1,4 +1,7 @@
 # Dissonance-Lock v2.43: the witness
+## v2.44 The Experimenter
+A bloom lights for a hidden cause; the first mind asks for Z, lives the moment twice, stays away, states a cause, and later events test it. Open: others do not yet weigh its word; one fixed question. Next: minds compose their own questions and argue laws.
+
 
 ## v2.43 — a mind that remembers a history that never happened
 - K: a gold shelter closes round the mind you face (within 200). 20 energy, then 3 a second until it gives out or you press K again.

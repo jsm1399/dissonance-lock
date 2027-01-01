@@ -4,6 +4,7 @@ import { NEARBY } from "./instrument.js";
 import { HABITS, deed } from "./knower.js";
 import { wake, EVERY } from "./caller.js";
 import { aim, hold, front, R } from "./patch.js";
+import { sprout, grant } from "./experiment.js";
 import { shelter, within, follows, next } from "./witness.js";
 const KEY = "dissonance-lock-habitat";
 const EYE = 30, NEAR = 4;
@@ -71,6 +72,7 @@ export function openHabitat() {
     const shut = () => { say(shelter(w, you.x, you.y, you.yaw, (m, text) => { m.log.push({ t: w.t, text }); if (m.log.length > 9)
         m.log.shift(); }), 4000); };
     const undo = () => {
+        grant(w);
         const back = rewind(w, past);
         if (!back)
             return;
@@ -630,6 +632,11 @@ export function openHabitat() {
             g.globalAlpha = 1;
             g.lineWidth = 1;
         }
+        sprout(w);
+        {
+            const b = w.bloom, on = w.t - b.litAt < 2;
+            wall(b.x, b.y, on ? 70 : 18, on ? 16 : 7, on ? "#ffffff" : "#3fd6e0", on ? 1 : 0.7, []);
+        }
         // what the witness remembers stands in the world: a gold outline where it will happen, and how soon
         const vis = w.witness;
         for (const [n, q] of (vis?.claims ?? []).entries()) {
@@ -859,6 +866,9 @@ export function openHabitat() {
                 : done.length < v.claims.length ? `${who} remembers. Do it again and it comes true; do otherwise and it fails.`
                     : `${who}: ${done.filter((q) => q.ok).length} came true, ${done.filter((q) => q.ok === false).length} did not.`;
         g.textAlign = "center";
+        const bl = w.bloom;
+        if (bl?.say)
+            text(bl.say, mid, ch - 44, "#8ff7ff", 20);
         text(foot, Math.max(mid, 196 + foot.length * 3.9), ch - 18, inside || v ? "#ffd36b" : "#c9b37a", 14);
         g.textAlign = "left";
         g.fillStyle = "#080a1a";

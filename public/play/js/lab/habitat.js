@@ -8,6 +8,7 @@ const report = (x, y, t0, heard, ping) => ({ x, y, t0, r: 0, yours: false, heard
 import { gossip, notice, stalk } from "./knower.js";
 import { chase, heardIt, heardYou, utter } from "./caller.js";
 import { drag, sample, survey } from "./patch.js";
+import { recur, tend } from "./experiment.js";
 import { act as foresee, drain, hold, judge as verify, perceive, told } from "./witness.js";
 const muse = (w) => (m, text) => remember(w, m, text);
 export const WAIT = 40;
@@ -199,6 +200,8 @@ export function rewind(w, past) {
     const back = structuredClone(from);
     // a sheltered mind soaks up what would have flown back: only it carries the future
     const sheltered = hold(back, w, muse);
+    if (sheltered)
+        recur(back, w);
     for (const p of sheltered ? [] : w.pulses) {
         if (p.t0 <= back.t || p.src || p.warn || p.ping || p.vision !== undefined || (p.yours && !p.ghost && p.t0 === w.called?.t0 && !p.talk && !p.act))
             continue;
@@ -848,7 +851,7 @@ export function step(w, dt) {
                 remember(w, m, "only empty ground where it stood");
             }
         }
-        const sworn = foresee(w, m, i, dt);
+        const sworn = tend(w, m, i, dt) ?? foresee(w, m, i, dt);
         pace = sworn ?? survey(w, m, i, dt, muse(w)) ?? chase(w, m, i, dt) ?? attend(w, m, i, dt) ?? raiseEar(w, m, i, dt, postsOf(w), muse(w)) ?? haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
         if (sworn === undefined && !(w.patch?.who === i && !w.patch.verdict) && attend(w, m, i, 0) === null && !m.haul && !m.mast && (!m.twin || m.twin.done !== undefined) && !m.seek && !m.warned?.go && !(m.vanished && !m.vanished.checked) && m.asked === undefined)
             pace = stalk(w, m, dt, muse(w)) ?? pace;
