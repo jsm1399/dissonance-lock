@@ -4,6 +4,7 @@ import { NEARBY } from "./instrument.js";
 import { HABITS, deed } from "./knower.js";
 import { wake, EVERY } from "./caller.js";
 import { aim, hold, front, R } from "./patch.js";
+import { shelter, within, follows, next } from "./witness.js";
 const KEY = "dissonance-lock-habitat";
 const EYE = 30, NEAR = 4;
 let closeOpen = null;
@@ -66,7 +67,20 @@ export function openHabitat() {
         p.w = you.w; };
     const past = [];
     let away = null;
-    const undo = () => { carry = null; w = rewind(w, past) ?? w; };
+    const say = (s, ms = 2500) => { said = s; saidTill = performance.now() + ms; };
+    const shut = () => { say(shelter(w, you.x, you.y, you.yaw, (m, text) => { m.log.push({ t: w.t, text }); if (m.log.length > 9)
+        m.log.shift(); }), 4000); };
+    const undo = () => {
+        const back = rewind(w, past);
+        if (!back)
+            return;
+        carry = null;
+        w = back;
+        if (w.witness?.from === w.t) {
+            sel = w.witness.who;
+            say(`The world went back. ${w.minds[sel].name} did not.`, 5000);
+        }
+    };
     const hop = () => { if (!w.other)
         return; if (carry === null)
         w = cross(w);
@@ -132,6 +146,8 @@ export function openHabitat() {
             said = hold(w);
             saidTill = performance.now() + 2500;
         }
+        else if (k === "k")
+            shut();
         else if (k >= "1" && k <= "3")
             sel = Number(k) - 1;
     };
@@ -360,6 +376,10 @@ export function openHabitat() {
                 wall(p.x, p.y, p.r, 44, "#ffd93d", fade, [], p);
                 continue;
             }
+            if (p.vision !== undefined) {
+                wall(p.x, p.y, p.r, 34, "#ffd36b", fade, [2, 4], p);
+                continue;
+            }
             wall(p.x, p.y, p.r, 20, p.ghost ? "#ff4d6d" : p.leak ? "#3cf2d0" : p.yours ? "#ffffff" : "#8ea2ff", fade, [], p);
             // the ghost: where the chosen mind believes this signal is
             if (m.belief !== null && !p.ghost)
@@ -475,6 +495,8 @@ export function openHabitat() {
             if (o.warned)
                 wall(o.warned.at[0], o.warned.at[1], 14, 40, o.hue, 0.9, [8, 5]);
         tags = [];
+        // while a remembered future is still open, the older hints stand aside
+        const busy = !!w.witness?.claims.some((q) => q.end === undefined);
         // the window: a true opening onto the other reality's ground, with whoever stands by it there
         const win = w.pane, far = win && w.other && !you.w ? cam(win.x, win.y) : null;
         const glass = () => {
@@ -582,6 +604,59 @@ export function openHabitat() {
             g.textAlign = "left";
         }
         g.lineWidth = 1;
+        // the shelter: a gold dome of held time
+        const dome = w.haven;
+        if (dome) {
+            g.strokeStyle = "#ffd36b";
+            g.lineWidth = 1.5;
+            const arc = (point, n) => {
+                let prev = null;
+                for (let i = 0; i <= n; i++) {
+                    const [x, y, h] = point(i / n), c = cam(x, y);
+                    if (prev && c[0] > NEAR * 3 && prev.c[0] > NEAR * 3)
+                        line(at(prev.c, prev.h), at(c, h));
+                    prev = { c, h };
+                }
+            };
+            for (let s = 0; s < 8; s++) {
+                const a = (s / 8) * Math.PI * 2 + w.t * 0.2;
+                g.globalAlpha = 0.6;
+                arc((f) => { const t = f * Math.PI / 2; return [dome.x + dome.r * Math.cos(t) * Math.cos(a), dome.y + dome.r * Math.cos(t) * Math.sin(a), 56 * Math.sin(t)]; }, 10);
+            }
+            for (const t of [0, 0.5, 1]) {
+                g.globalAlpha = t ? 0.6 : 1;
+                arc((f) => [dome.x + dome.r * Math.cos(t) * Math.cos(f * Math.PI * 2), dome.y + dome.r * Math.cos(t) * Math.sin(f * Math.PI * 2), 56 * Math.sin(t)], 40);
+            }
+            g.globalAlpha = 1;
+            g.lineWidth = 1;
+        }
+        // what the witness remembers stands in the world: a gold outline where it will happen, and how soon
+        const vis = w.witness;
+        for (const [n, q] of (vis?.claims ?? []).entries()) {
+            if (q.end !== undefined && w.t - q.end > 6)
+                continue;
+            const tone = q.ok === undefined ? (q.k === "voice" ? "#ff9bf0" : "#ffd36b") : q.ok ? "#7dff9b" : "#ff4d6d";
+            wall(q.x, q.y, 24, 3, tone, 0.9, [3, 4]);
+            const c = cam(q.x, q.y);
+            if (c[0] <= NEAR * 3)
+                continue;
+            const k1 = focal / c[0], [x, foot] = at(c, 0), [, head] = at(c, 32);
+            g.strokeStyle = tone;
+            g.lineWidth = 2;
+            g.setLineDash([5, 4]);
+            line([x - 5 * k1, foot], [x, head + 10 * k1]);
+            line([x + 5 * k1, foot], [x, head + 10 * k1]);
+            line([x, head + 10 * k1], [x, head]);
+            g.beginPath();
+            g.arc(x, head, Math.max(3, 6 * k1), 0, Math.PI * 2);
+            g.stroke();
+            g.setLineDash([]);
+            g.lineWidth = 1;
+            const what = q.k === "call" ? "you call from here" : q.k === "deed" ? "you act here" : "the thing speaks here";
+            g.textAlign = "center";
+            text(q.ok === undefined ? `${what} in ${Math.max(0, q.t - w.t).toFixed(0)}s` : q.ok ? `${what}: IT CAME TRUE` : `${what}: IT DID NOT`, x, Math.max(112 + n * 18, head - 6 * k1 - 12 - n * 18), tone, 15);
+            g.textAlign = "left";
+        }
         const things = [
             ...(far ? [{ c: [far[0] + 60, far[1]], i: -2, by: undefined, dim: false }] : []),
             ...postsOf(w).filter((p) => !p.gone).map((p) => ({ c: cam(p.x, p.y), i: -1, by: p.by, dim: (p.w ?? 0) !== you.w })),
@@ -631,6 +706,19 @@ export function openHabitat() {
                 text(k0.was.ok ? "I KNEW IT" : "SURPRISED", x, label - 54, k0.was.ok ? "#7dff9b" : "#ff6b81", 18);
             if (g0)
                 text(`expects you: you ${HABITS[g0.habit]} (${k0.hit ?? 0} right, ${k0.miss ?? 0} wrong)`, x, label + 32, o.hue, 12);
+            if (vis?.who === t.i) {
+                g.strokeStyle = "#ffd36b";
+                g.lineWidth = 2;
+                g.beginPath();
+                g.ellipse(x, head - 6 * k - 3, Math.max(6, 11 * k), Math.max(2, 4 * k), 0, 0, Math.PI * 2);
+                g.stroke();
+                g.lineWidth = 1;
+                text("remembers what has not happened", x, label - 72, "#ffd36b", 14);
+            }
+            else if (vis?.heard.includes(t.i) && next(vis, t.i))
+                text(follows(vis, t.i) ? `follows ${w.minds[vis.who].name}` : "has heard it. Waiting to see", x, label - 72, "#ffd36b", 12);
+            if (!w.haven && !busy && !you.w && within(w, you.x, you.y, you.yaw) === t.i)
+                text("K  shelter", x, head + 6 * k + 18, "#ffd36b", 13);
             g.textAlign = "left";
             tags.push({ x, y: head, i: t.i });
         }
@@ -660,7 +748,7 @@ export function openHabitat() {
         g.clip();
         for (const p of onGround()) {
             const [color, dash] = [p.ghost ? "#ff4d6d" : p.plea !== undefined ? "#ffd93d" : p.talk ? hueOf(p.talk.who) : p.call !== undefined ? w.minds[p.call].hue : "#46569c", p.talk ? [2, 5] : []];
-            g.strokeStyle = color;
+            g.strokeStyle = p.vision !== undefined ? "#ffd36b" : color;
             g.setLineDash(dash);
             g.beginPath();
             for (let n = 0; n <= 90; n++) {
@@ -733,6 +821,11 @@ export function openHabitat() {
         }
         if (w.pane)
             ring(ox + w.pane.x * k, oy + w.pane.y * k, 7, "#d9a6ff", []);
+        if (w.haven)
+            ring(ox + w.haven.x * k, oy + w.haven.y * k, w.haven.r * k, "#ffd36b");
+        for (const q of w.witness?.claims ?? [])
+            if (q.end === undefined)
+                ring(ox + q.x * k, oy + q.y * k, 5, q.k === "voice" ? "#ff9bf0" : "#ffd36b", [2, 2]);
         for (const o of w.minds) {
             g.fillStyle = o.hue;
             g.fillRect(ox + o.x * k - 3, oy + o.y * k - 3, 6, 6);
@@ -749,6 +842,25 @@ export function openHabitat() {
         g.fillRect(ox + you.x * k - 3, oy + you.y * k - 3, 6, 6);
         g.restore();
         g.restore();
+        // one line at the foot of the view says where the shelter and its witness stand
+        const v = w.witness, who = v ? w.minds[v.who].name : "";
+        // what it said about you is settled in large letters: the spot is often underfoot
+        const settled = v?.claims.find((q) => q.k !== "voice" && q.ok !== undefined && w.t - q.end < 5);
+        if (settled) {
+            g.textAlign = "center";
+            text(settled.ok ? `It came true, as ${who} said.` : `${who} was wrong. It did not happen.`, mid, ch * 0.72, settled.ok ? "#7dff9b" : "#ff6b81", 24);
+            g.textAlign = "left";
+        }
+        const done = v?.claims.filter((q) => q.end !== undefined) ?? [];
+        const inside = w.haven ? w.minds[w.haven.who] : null;
+        const has = !!inside?.lived?.some((e) => e.k !== "voice" && w.t - e.t < 9);
+        const foot = inside ? (has ? `${inside.name} has felt it. Z now: the world goes back, ${inside.name} does not.` : `${inside.name} is sheltered. Press Space and let the ring reach it. K lets go.`)
+            : !v || !v.claims.length ? "K: shelter a mind from a rewind, so it remembers what the world forgets."
+                : done.length < v.claims.length ? `${who} remembers. Do it again and it comes true; do otherwise and it fails.`
+                    : `${who}: ${done.filter((q) => q.ok).length} came true, ${done.filter((q) => q.ok === false).length} did not.`;
+        g.textAlign = "center";
+        text(foot, Math.max(mid, 196 + foot.length * 3.9), ch - 18, inside || v ? "#ffd36b" : "#c9b37a", 14);
+        g.textAlign = "left";
         g.fillStyle = "#080a1a";
         g.fillRect(vw, 0, side, ch);
         buttons = [];
@@ -766,7 +878,8 @@ export function openHabitat() {
             text("You rewrote the past. Red signals come from the future you left behind.", 16, 122, "#ff4d6d", 14);
         text(you.w ? "Out of their sight. Walls do not stop you here. Space: call. T: return." : "T: step into the fourth direction. Near a mind, then Space: it may follow.", 16, ch - H * 0.2 - 28, you.w ? "#d9a6ff" : "#7f8bb5", 14);
         text(carry !== null ? `You carry a post. G sets it down${w.other ? ", V takes it into the other reality" : ""}.` : `G lift a post   P push it out of sight   X break a raised stone   stone left: ${stoneLeft(w)}`, 16, 144, carry !== null ? "#ffffff" : "#7f8bb5");
-        text("They watch what you do (F, G, Space). After three deeds, a mind guesses your next.", 16, 244, "#7f8bb5");
+        if (!busy && !w.haven)
+            text("They watch what you do (F, G, Space). After three deeds, a mind guesses your next.", 16, 244, "#7f8bb5");
         let ask = "Space, then Z: your undone call reaches them before you make it, and they go to meet you.";
         if (meet?.end)
             ask = meet.end === "kept" ? "You kept it. The minds trust what they hear from ahead." : "Broken. That call stays in the other reality, and those who waited will not go again.";
@@ -775,7 +888,16 @@ export function openHabitat() {
             const paces = Math.min(...[meet, ...(meet.also ? [meet.also] : [])].map((q) => Math.hypot(q.x - you.x, q.y - you.y)));
             ask = `Appointment in ${left.toFixed(0)}s. ${paces <= NEARBY ? "You are in the ring" : `Walk ${side} into the ring`}. Space at 0 keeps it; silence breaks it.`;
         }
-        text(ask, 16, 266, meet ? "#ff8fa3" : "#ffd166", 14);
+        const q0 = w.witness?.claims.find((q) => q.end === undefined && q.k !== "voice") ?? w.witness?.claims.find((q) => q.end === undefined);
+        if (!busy && !w.haven)
+            text(ask, 16, 266, meet ? "#ff8fa3" : "#ffd166", 14);
+        else if (q0) {
+            const c = cam(q0.x, q0.y), turn = c[0] < 0 ? "behind you" : Math.abs(c[1]) < c[0] * 0.4 ? "ahead" : c[1] > 0 ? "to your right" : "to your left";
+            const d = Math.hypot(q0.x - you.x, q0.y - you.y), s = Math.max(0, q0.t - w.t).toFixed(0), name = w.minds[w.witness.who].name;
+            const where = d <= 50 ? "where you stand" : `${turn}, ${d.toFixed(0)} paces`;
+            text(q0.k === "voice" ? `${name} remembers: the thing speaks ${turn} in ${s}s.` : `${name} remembers: in ${s}s you ${q0.k === "call" ? "call from" : "act"} ${where}.`, 16, 258, "#ffd36b", 16);
+            text(q0.k === "voice" ? "Where you stand helps decide where it speaks." : q0.k === "call" ? "Space then, and it comes true. Or do something else." : "Do it then (F or G), or do something else.", 16, 276, "#c9b37a", 13);
+        }
         if (fix)
             text(`Their instrument (${fix.ears.length} ears): ${fix.also ? "two places fit" : `one place fits, ${fix.deep} deep, ${Math.hypot(fix.x - you.x, fix.y - you.y).toFixed(0)} paces from where you stand`}.`, 16, 286, "#ffd166", 14);
         if (w.other) {
@@ -836,8 +958,9 @@ export function openHabitat() {
             const y = 434 + i * 33;
             if (y > ch - 74)
                 return;
-            text(`${Math.floor(e.t)}s`, px, y, "#7f8bb5", 11);
-            text(e.text, px, y + 14, "#c9d4ee", 12);
+            const ahead = e.t > w.t;
+            text(ahead ? `${Math.floor(e.t)}s, which has not happened` : `${Math.floor(e.t)}s`, px, y, ahead ? "#ffd36b" : "#7f8bb5", 11);
+            text(e.text, px, y + 14, ahead ? "#ffd36b" : "#c9d4ee", 12);
         });
         if (away) {
             const min = (s) => s < 90 ? `${s.toFixed(0)} seconds` : s < 5400 ? `${(s / 60).toFixed(0)} minutes` : `${(s / 3600).toFixed(0)} hours`;

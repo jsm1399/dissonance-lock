@@ -1,4 +1,15 @@
-# Dissonance-Lock v2.41: something neither of you made
+# Dissonance-Lock v2.43: the witness
+
+## v2.43 — a mind that remembers a history that never happened
+- K: a gold shelter closes round the mind you face (within 200). 20 energy, then 3 a second until it gives out or you press K again.
+- Z with it standing: the world goes back, that mind does not. It keeps its memory, learned law and place; the shelter opens.
+- It tells what it remembers (your last two deeds or calls, and the thing's last voice). Gold figures stand where each will happen, with a countdown.
+- Unasked, it walks there. Repeat the act and it comes true; do otherwise and it fails, it learns it remembers only one world, and thereafter waits instead of going.
+- Each mind that hears it judges by what actually reaches it; trust in the witness rises or falls, and one shown right follows it to the next spot.
+- A shelter soaks up what would have flown back: no red signals and no early call, so only the witness carries the future. Spent energy stays spent.
+- Code: `src/lab/witness.ts`. Tests: 766 pass. Played in a browser from a new world, both the true and the broken path.
+- Limits: one witness; claims are only your calls, wall and post deeds and the thing's voice; a wall can leave a mind unable to judge; a second rewind without a shelter erases the memory; the abandoned reality keeps its own copy of the mind; following and a second sheltered rewind were not played out by hand.
+- Next: v2.44 the witness runs experiments: it asks you to undo, remembers what failed, and tries differently.
 
 ## v2.41
 After about 15s a source calls, facing you across a hidden point. Its law (where you are, or where you were 12s ago) comes from the seed. Stand still and press Space, walk far, press Space: Ivo and Sel mark rival predictions and one comes true (`src/lab/caller.ts`).

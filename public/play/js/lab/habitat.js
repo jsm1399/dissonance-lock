@@ -8,6 +8,7 @@ const report = (x, y, t0, heard, ping) => ({ x, y, t0, r: 0, yours: false, heard
 import { gossip, notice, stalk } from "./knower.js";
 import { chase, heardIt, heardYou, utter } from "./caller.js";
 import { drag, sample, survey } from "./patch.js";
+import { act as foresee, drain, hold, judge as verify, perceive, told } from "./witness.js";
 const muse = (w) => (m, text) => remember(w, m, text);
 export const WAIT = 40;
 export const FULL = 100, WALL = 40, STONE_COST = 20, SPAN = 180, SILENT = 12, SEARCH = 30;
@@ -82,7 +83,7 @@ export function expected(w, m) {
     if (m.belief === null)
         return null;
     const i = w.minds.indexOf(m);
-    const due = w.pulses.filter((p) => !p.yours && !p.talk && p.call === undefined && p.plea === undefined && !p.ghost && !p.heard.includes(i))
+    const due = w.pulses.filter((p) => !p.yours && !p.talk && p.vision === undefined && p.call === undefined && p.plea === undefined && !p.ghost && !p.heard.includes(i))
         .map((p) => p.t0 + Math.hypot(m.x - p.x, m.y - p.y) / m.belief);
     return due.length ? Math.min(...due) : null;
 }
@@ -196,24 +197,26 @@ export function rewind(w, past) {
     if (!from || w.t - from.t < 3)
         return null;
     const back = structuredClone(from);
-    for (const p of w.pulses) {
-        if (p.t0 <= back.t || p.src || p.warn || p.ping || (p.yours && !p.ghost && p.t0 === w.called?.t0 && !p.talk && !p.act))
+    // a sheltered mind soaks up what would have flown back: only it carries the future
+    const sheltered = hold(back, w, muse);
+    for (const p of sheltered ? [] : w.pulses) {
+        if (p.t0 <= back.t || p.src || p.warn || p.ping || p.vision !== undefined || (p.yours && !p.ghost && p.t0 === w.called?.t0 && !p.talk && !p.act))
             continue;
         const heard = back.minds.flatMap((m, i) => Math.hypot(m.x - p.x, m.y - p.y) <= p.r || p.heard.includes(i) && p.talk?.who === i ? [i] : []);
         back.pulses.push({ ...p, heard, ghost: true });
     }
-    for (const { cry: c } of w.minds)
+    for (const { cry: c } of sheltered ? [] : w.minds)
         if (c && c.t > back.t)
             back.pulses.push({ x: c.x, y: c.y, t0: back.t, r: 0, yours: false, heard: [], ghost: true, warn: c });
     delete back.mark;
     delete back.meet;
     // your last undone call arrives whole, from where you will make it, still stamped with the time you will
     const c = w.called;
-    if (c && c.t0 > back.t)
+    if (!sheltered && c && c.t0 > back.t)
         back.pulses.push({ x: c.x, y: c.y, w: c.w, t0: c.t0, r: 0, yours: true, heard: [], ghost: true, ahead: true });
     past.length = 0;
-    past.push(structuredClone(from));
-    const { other: _, ...left } = w;
+    past.push(structuredClone(sheltered ? back : from));
+    const { other: _, haven: _h, witness: _v, ...left } = w;
     back.other = structuredClone(left);
     back.side = 1 - (w.side ?? 0);
     delete back.pane;
@@ -807,6 +810,7 @@ export function step(w, dt) {
         w.energy = Math.min(FULL, w.energy + dt);
     if (w.walls)
         w.walls = w.walls.filter((q) => q.down === undefined || w.t - q.down < 30);
+    drain(w, dt, muse(w));
     for (const [i, m] of w.minds.entries()) {
         venture(w, m, i);
         if (m.trip)
@@ -844,8 +848,9 @@ export function step(w, dt) {
                 remember(w, m, "only empty ground where it stood");
             }
         }
-        pace = survey(w, m, i, dt, muse(w)) ?? chase(w, m, i, dt) ?? attend(w, m, i, dt) ?? raiseEar(w, m, i, dt, postsOf(w), muse(w)) ?? haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
-        if (!(w.patch?.who === i && !w.patch.verdict) && attend(w, m, i, 0) === null && !m.haul && !m.mast && (!m.twin || m.twin.done !== undefined) && !m.seek && !m.warned?.go && !(m.vanished && !m.vanished.checked) && m.asked === undefined)
+        const sworn = foresee(w, m, i, dt);
+        pace = sworn ?? survey(w, m, i, dt, muse(w)) ?? chase(w, m, i, dt) ?? attend(w, m, i, dt) ?? raiseEar(w, m, i, dt, postsOf(w), muse(w)) ?? haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
+        if (sworn === undefined && !(w.patch?.who === i && !w.patch.verdict) && attend(w, m, i, 0) === null && !m.haul && !m.mast && (!m.twin || m.twin.done !== undefined) && !m.seek && !m.warned?.go && !(m.vanished && !m.vanished.checked) && m.asked === undefined)
             pace = stalk(w, m, dt, muse(w)) ?? pace;
         watch(w, m);
         postsOf(w).forEach((p, j) => { if (!p.gone && !p.w && !p.ear && Math.hypot(p.x - m.x, p.y - m.y) < 60)
@@ -881,6 +886,13 @@ export function step(w, dt) {
             p.heard.push(i);
             if (m.trip || blocked(w, p, m.x, m.y))
                 return;
+            if (p.vision !== undefined) {
+                told(w, i, m, p.vision, muse(w));
+                return;
+            }
+            const lived = p.ghost || p.leak || p.ahead ? null : p.src ? "voice" : p.act ? "deed" : isCall(p) ? "call" : null;
+            if (lived)
+                perceive(w, m, { k: lived, x: p.x, y: p.y, t: p.t0 });
             if (p.src) {
                 if (p.ghost)
                     return;
@@ -1015,6 +1027,7 @@ export function step(w, dt) {
                     echoes.push(report(e.x, e.y, w.t, [], { id: p.t0, by: -1, x: e.x, y: e.y, t: w.t - (p.r - d) / w.speed, ...(e.w ? { w: e.w } : {}), ...(p.ahead ? { ahead: true } : {}) }));
             }
     }
+    verify(w, blocked, muse(w));
     w.minds.forEach((m, i) => {
         if (m.asked !== undefined && w.t - m.asked > WAIT) {
             delete m.asked;
