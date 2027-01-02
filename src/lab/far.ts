@@ -2,6 +2,8 @@
 import type { Deep } from "./deep.js";
 import type { Mind } from "./born.js";
 
+import { approach, talk, settle, paintContact } from "./contact.js";
+
 type P = [number, number, number];
 export interface Far {
   at?: P; v: P; next: number; locked: boolean;
@@ -62,7 +64,8 @@ export function visit(d: Deep, m: Mind, dt: number): void {
     const free = d.motes.filter((q) => !q[2]).slice(0, 4);
     if (free.length === 4) { for (const q of free) q[2] = 2; const c = 1.5; m.e -= c; d.pool += c; f.limb = true; }
   }
-  if (!f.at && d.t >= f.next) { // it comes from somewhere the slice has never held, drawn by the mind
+  if (d.contact && !f.at && d.t >= f.next) approach(d, f);
+  else if (!f.at && d.t >= f.next) { // it comes from somewhere the slice has never held, drawn by the mind
     d.seed = (d.seed * 48271) % 2147483647;
     f.at = [80 + (d.seed % 740), 80 + ((d.seed >> 8) % 440), 240];
     f.v = [(m.x - f.at[0]) / 13 + ((d.seed >> 4) % 21) - 10, (m.y - f.at[1]) / 13 + ((d.seed >> 12) % 21) - 10, -240 / 13];
@@ -71,6 +74,7 @@ export function visit(d: Deep, m: Mind, dt: number): void {
   const a = f.at;
   if (a) {
     if (!f.locked && a[2] <= 70) { f.locked = true; const left = a[2] / -f.v[2]; f.v = [(m.x - a[0]) / left, (m.y - a[1]) / left, f.v[2]]; f.seen = []; } // it turns, once
+    if (d.contact) talk(d, f);
     for (let i = 0; i < 3; i++) a[i]! += f.v[i]! * dt;
     if (f.limb) {
       const n = joints(m);
@@ -83,7 +87,8 @@ export function visit(d: Deep, m: Mind, dt: number): void {
     }
     if (a[2] <= 0) {
       for (const b of [...d.laws, m]) if (Math.hypot(b.x - a[0], b.y - a[1]) < BITE) { const t = Math.min(6, b.e); b.e -= t; d.pool += t; if (b === m) { f.bitten++; snap(d, f, "broke"); } }
-      f.echo = { x: a[0], y: a[1], at: d.t, heard: false }; f.at = undefined; f.next = d.t + 7;
+      f.echo = { x: a[0], y: a[1], at: d.t, heard: false }; f.at = undefined; f.next = d.t + (d.contact ? 4 : 7);
+      if (d.contact) settle(d, m);
     }
   }
   const e = f.echo;
@@ -123,5 +128,6 @@ export function paintFar(g: CanvasRenderingContext2D, d: Deep, m: Mind): void {
     g.lineWidth = 3; ring(e.x, e.y, (d.t - e.at) * ECHO, "rgba(255,90,200,0.5)"); ring(e.x, e.y, 12, "#fff"); g.lineWidth = 1.5;
     text(!e.heard ? "breach" : e.ok === undefined ? "it came unseen" : e.ok ? "\u2713 right where it said" : "\u2717 not where it said", e.x, e.y + 30, e.ok ? "#5dffb0" : "#ff8ad8");
   }
+  paintContact(g, d, m, n.map((p) => p));
   text(`FOURTH LIMB \u00b7 foretold ${f.right} \u00b7 missed ${f.wrong} \u00b7 unseen ${f.unseen} \u00b7 bitten ${f.bitten}`, 450, 565, "#b78cff");
 }

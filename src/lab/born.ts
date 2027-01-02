@@ -3,6 +3,7 @@ import type { Deep, Living } from "./deep.js";
 import { work, paintMachine, type Machine } from "./machine.js";
 
 import { flee, paintFar } from "./far.js";
+import { attend } from "./contact.js";
 
 type Counts = Record<string, Record<number, number>>;
 export interface Mind {
@@ -58,6 +59,7 @@ export function think(d: Deep, m: Mind, lookOf: (a: Living) => number): void {
   }
   const i = d.motes.findIndex((q) => !q[2] && dist(q[0], q[1], m.x, m.y) < 16);
   if (i >= 0) { d.motes.splice(i, 1); m.e += 4; }
+  if (attend(d, m)) return; // it crosses early and stands clear
   if (flee(d, m)) return;
   if (work(d, m, lookOf)) return;
   const a = d.laws.find((q) => q.id === m.aim);

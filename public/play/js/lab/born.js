@@ -1,5 +1,6 @@
 import { work, paintMachine } from "./machine.js";
 import { flee, paintFar } from "./far.js";
+import { attend } from "./contact.js";
 const ACTS = ["watching", "flashing at it", "ringing at it", "throwing at it", "touching it"];
 const dist = (x, y, a, b) => Math.hypot(x - a, y - b);
 const words = (o) => ["light", "ring", "stone", "a drain"].filter((_, i) => o & (1 << i)).join(" + ") || "nothing";
@@ -73,6 +74,8 @@ export function think(d, m, lookOf) {
         d.motes.splice(i, 1);
         m.e += 4;
     }
+    if (attend(d, m))
+        return; // it crosses early and stands clear
     if (flee(d, m))
         return;
     if (work(d, m, lookOf))

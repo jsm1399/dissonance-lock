@@ -1,3 +1,4 @@
+import { approach, talk, settle, paintContact } from "./contact.js";
 /** limb joints, as offsets from the mind: they must not lie in one 3D plane, or depth cannot be solved */
 const JOINTS = [[70, 0, 50], [-35, 60, 100], [-35, -60, 150], [0, 0, 210]];
 const BITE = 100, ECHO = 240, K = 0.5;
@@ -70,7 +71,9 @@ export function visit(d, m, dt) {
             f.limb = true;
         }
     }
-    if (!f.at && d.t >= f.next) { // it comes from somewhere the slice has never held, drawn by the mind
+    if (d.contact && !f.at && d.t >= f.next)
+        approach(d, f);
+    else if (!f.at && d.t >= f.next) { // it comes from somewhere the slice has never held, drawn by the mind
         d.seed = (d.seed * 48271) % 2147483647;
         f.at = [80 + (d.seed % 740), 80 + ((d.seed >> 8) % 440), 240];
         f.v = [(m.x - f.at[0]) / 13 + ((d.seed >> 4) % 21) - 10, (m.y - f.at[1]) / 13 + ((d.seed >> 12) % 21) - 10, -240 / 13];
@@ -86,6 +89,8 @@ export function visit(d, m, dt) {
             f.v = [(m.x - a[0]) / left, (m.y - a[1]) / left, f.v[2]];
             f.seen = [];
         } // it turns, once
+        if (d.contact)
+            talk(d, f);
         for (let i = 0; i < 3; i++)
             a[i] += f.v[i] * dt;
         if (f.limb) {
@@ -116,7 +121,9 @@ export function visit(d, m, dt) {
                 }
             f.echo = { x: a[0], y: a[1], at: d.t, heard: false };
             f.at = undefined;
-            f.next = d.t + 7;
+            f.next = d.t + (d.contact ? 4 : 7);
+            if (d.contact)
+                settle(d, m);
         }
     }
     const e = f.echo;
@@ -204,5 +211,6 @@ export function paintFar(g, d, m) {
         g.lineWidth = 1.5;
         text(!e.heard ? "breach" : e.ok === undefined ? "it came unseen" : e.ok ? "\u2713 right where it said" : "\u2717 not where it said", e.x, e.y + 30, e.ok ? "#5dffb0" : "#ff8ad8");
     }
+    paintContact(g, d, m, n.map((p) => p));
     text(`FOURTH LIMB \u00b7 foretold ${f.right} \u00b7 missed ${f.wrong} \u00b7 unseen ${f.unseen} \u00b7 bitten ${f.bitten}`, 450, 565, "#b78cff");
 }

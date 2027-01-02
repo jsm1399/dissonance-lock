@@ -1,3 +1,12 @@
+# Dissonance-Lock v2.52: contact
+After this release you can watch two minds from different dimensions invent signs with no given meaning until each can change what the other does. Opens: trade, teaching and building together across dimensions.
+- The dweller in the fourth direction now has a need (hunger), habits, and chooses where to break through. Only the mind sees the food; only the dweller knows which side it will open on.
+- Mind signs with a limb joint, dweller answers with a shape. Neither is told anything; energy arrives or leaves. Six seeds, last 60 meetings: food found and met 98-100%, scrambled signs 20-42%.
+- Code: `src/lab/contact.ts` (hooked into `far.ts`, `born.ts`, `habitatview.ts`); test `tests/contact.test.ts`.
+- Gaps: three signs, three places and the habit rule are written; one sign per turn, no combining; it takes many minutes to agree; the dweller lives only in its habits and has no body to lose.
+- Review (v2.49-51): synthetic minds, causality, matter and higher dimensions moved; energy and alternate realities go stale at v2.53.
+- Next: signs that combine, then teaching a newborn mind across lives.
+
 # Dissonance-Lock v2.51: the fourth limb
 After this release you can watch a born mind grow matter into the fourth direction, work out where an unseen thing is and foretell where it breaks through. Opens: signals to what lives there, and an answer.
 - Code: `src/lab/far.ts` (hooked into `born.ts`, `deep.ts`); test `tests/far.test.ts`. Limb motes are bound with flag 2, the machine's with 1.

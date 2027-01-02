@@ -1,4 +1,5 @@
 /** The view from inside: you walk the field, the minds go on whether you watch or not. */
+import { meetAnew } from "./contact.js";
 import { DEPTH, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, cross, ferry, pane, PANE, keep, live, otherLine, realityName, postsOf, stoneLeft, rewind, shout as call, speaker, step, tell, trustIn, type World, FULL, WALL, blocked, build, crossing, energyOf, standing } from "./habitat.js";
 import { NEARBY } from "./instrument.js";
 import { HABITS, deed } from "./knower.js";
@@ -155,6 +156,7 @@ export function openHabitat(): void {
     last = now;
     w.deep ??= found(w, Date.now());
     w.deep.mind ??= bear(w.deep);
+    w.deep.contact ??= meetAnew();
     const born = w.deep.born, died = w.deep.died, lived = tide(w, w.deep, Date.now());
     if (lived > 30) returned = `While you were away it lived ${Math.round(Math.min(lived, 900))}s: ${w.deep.born - born} born, ${w.deep.died - died} faded.`;
     if (inDeep) {
