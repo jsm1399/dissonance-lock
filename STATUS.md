@@ -1,3 +1,8 @@
+# Dissonance-Lock v2.51: the fourth limb
+After this release you can watch a born mind grow matter into the fourth direction, work out where an unseen thing is and foretell where it breaks through. Opens: signals to what lives there, and an answer.
+- Code: `src/lab/far.ts` (hooked into `born.ts`, `deep.ts`); test `tests/far.test.ts`. Limb motes are bound with flag 2, the machine's with 1.
+- Honest gaps: the limb's shape, the range-solving and the straight-course fit are written, not learned; the visitor moves in a straight line with one turn and is drawn to the mind; it never answers; the flat twin feels nothing by geometry. Frontiers moved: Higher dimensions, Information and inference.
+
 ## v2.50: machines of living laws
 After this release you can watch a born mind haul two living laws into place, bond them with matter and hear what happens beyond its senses. Opens: instruments into another reality or the fourth direction.
 - Code: `src/lab/machine.ts` (hooked into `born.ts`, `deep.ts`); test `tests/machine.test.ts`.

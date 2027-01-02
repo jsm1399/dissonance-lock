@@ -2,10 +2,12 @@
 import type { Deep, Living } from "./deep.js";
 import { work, paintMachine, type Machine } from "./machine.js";
 
+import { flee, paintFar } from "./far.js";
+
 type Counts = Record<string, Record<number, number>>;
 export interface Mind {
   x: number; y: number; e: number; sx: number; sy: number; land: number; lit: number; ring: number;
-  mach?: Machine; life: number; aim: number; look: number; probe: number; since: number; done: number; got: number; expect: number;
+  mach?: Machine; flat?: boolean; life: number; aim: number; look: number; probe: number; since: number; done: number; got: number; expect: number;
   own: Counts; lore: Counts; hit: number; blind: number; trials: number;
   last?: { x: number; y: number; at: number; expect: number; got: number; mine: boolean };
 }
@@ -56,6 +58,7 @@ export function think(d: Deep, m: Mind, lookOf: (a: Living) => number): void {
   }
   const i = d.motes.findIndex((q) => !q[2] && dist(q[0], q[1], m.x, m.y) < 16);
   if (i >= 0) { d.motes.splice(i, 1); m.e += 4; }
+  if (flee(d, m)) return;
   if (work(d, m, lookOf)) return;
   const a = d.laws.find((q) => q.id === m.aim);
   if (!a) {
@@ -93,6 +96,7 @@ export function paintMind(g: CanvasRenderingContext2D, d: Deep, m: Mind): void {
   const ring = (x: number, y: number, r: number, c: string): void => { g.strokeStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); };
   const write = (t: string, x: number, y: number, c: string): void => { g.fillStyle = c; g.font = "13px ui-monospace, monospace"; g.textAlign = "center"; g.fillText(t, Math.max(170, Math.min(730, x)), Math.max(14, y)); };
   paintMachine(g, d, m);
+  paintFar(g, d, m);
   const a = d.laws.find((q) => q.id === m.aim), cyan = "#3cf2ff";
   if (a) {
     g.setLineDash([4, 5]); g.strokeStyle = "rgba(60,242,255,0.5)"; g.beginPath(); g.moveTo(m.x, m.y); g.lineTo(a.x, a.y); g.stroke();

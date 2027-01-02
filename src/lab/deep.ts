@@ -2,6 +2,7 @@
 import type { World } from "./habitat.js";
 import { compose, read, site, type Clause, type Deed, type Sense, type Twist } from "./written.js";
 import { arrive, conduct } from "./machine.js";
+import { visit } from "./far.js";
 import { paintMind, think, type Mind } from "./born.js";
 
 export interface Living {
@@ -94,6 +95,7 @@ export function tick(w: World, d: Deep): void {
   }
   arrive(d);
   if (d.mind) think(d, d.mind, (a) => hue(a.law)); // it is told only what a law looks like
+  if (d.mind) visit(d, d.mind, STEP);
   d.laws = d.laws.filter((a) => { if (a.e > 0.01) return true; d.pool += a.e; d.died++; return false; });
   for (const a of [...d.laws]) if (a.e >= 18 && d.laws.length < CAP) {
     a.e /= 2; d.born++;

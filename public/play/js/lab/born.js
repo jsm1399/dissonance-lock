@@ -1,4 +1,5 @@
 import { work, paintMachine } from "./machine.js";
+import { flee, paintFar } from "./far.js";
 const ACTS = ["watching", "flashing at it", "ringing at it", "throwing at it", "touching it"];
 const dist = (x, y, a, b) => Math.hypot(x - a, y - b);
 const words = (o) => ["light", "ring", "stone", "a drain"].filter((_, i) => o & (1 << i)).join(" + ") || "nothing";
@@ -72,6 +73,8 @@ export function think(d, m, lookOf) {
         d.motes.splice(i, 1);
         m.e += 4;
     }
+    if (flee(d, m))
+        return;
     if (work(d, m, lookOf))
         return;
     const a = d.laws.find((q) => q.id === m.aim);
@@ -143,6 +146,7 @@ export function paintMind(g, d, m) {
     const ring = (x, y, r, c) => { g.strokeStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); };
     const write = (t, x, y, c) => { g.fillStyle = c; g.font = "13px ui-monospace, monospace"; g.textAlign = "center"; g.fillText(t, Math.max(170, Math.min(730, x)), Math.max(14, y)); };
     paintMachine(g, d, m);
+    paintFar(g, d, m);
     const a = d.laws.find((q) => q.id === m.aim), cyan = "#3cf2ff";
     if (a) {
         g.setLineDash([4, 5]);

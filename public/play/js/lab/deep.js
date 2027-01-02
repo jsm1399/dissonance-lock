@@ -1,5 +1,6 @@
 import { compose, read, site } from "./written.js";
 import { arrive, conduct } from "./machine.js";
+import { visit } from "./far.js";
 import { paintMind, think } from "./born.js";
 export const DW = 900, DH = 600;
 const STEP = 0.25, CAP = 24, SENSES = ["stone", "near", "light", "ring", "beat"];
@@ -135,6 +136,8 @@ export function tick(w, d) {
     arrive(d);
     if (d.mind)
         think(d, d.mind, (a) => hue(a.law)); // it is told only what a law looks like
+    if (d.mind)
+        visit(d, d.mind, STEP);
     d.laws = d.laws.filter((a) => { if (a.e > 0.01)
         return true; d.pool += a.e; d.died++; return false; });
     for (const a of [...d.laws])

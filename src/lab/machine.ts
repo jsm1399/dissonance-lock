@@ -19,7 +19,7 @@ function share(m: Mind, a: Living, look: number, acts: number[], bits: number): 
 function cut(d: Deep, k: Machine, why: string): void {
   if (k.bound) k.broke++;
   k.bound = false; k.due = 0; k.wait = d.t + 6; k.say = why; k.shown = d.t;
-  for (const q of d.motes) q.length = 2;
+  for (const q of d.motes) if (q[2] === 1) q.length = 2;
 }
 /** haul the mind to a law, then the law to its place, paying for every step; true when it is there */
 function haul(d: Deep, m: Mind, a: Living, to: readonly [number, number]): boolean {
@@ -60,7 +60,7 @@ export function work(d: Deep, m: Mind, look: (a: Living) => number): boolean {
   }
   // the body holds its shape, and nothing passes through it
   [ear.x, ear.y] = EAR; [voice.x, voice.y] = VOICE;
-  const links = d.motes.filter((q) => q[2]), dx = EAR[0] - VOICE[0], dy = EAR[1] - VOICE[1];
+  const links = d.motes.filter((q) => q[2] === 1), dx = EAR[0] - VOICE[0], dy = EAR[1] - VOICE[1];
   links.forEach((q, i) => { const s = (i + 1) / (LINKS + 1); q[0] = VOICE[0] + dx * s; q[1] = VOICE[1] + dy * s; });
   for (const a of d.laws) if (a !== ear && a !== voice) {
     const s = Math.max(0, Math.min(1, ((a.x - VOICE[0]) * dx + (a.y - VOICE[1]) * dy) / (dx * dx + dy * dy)));

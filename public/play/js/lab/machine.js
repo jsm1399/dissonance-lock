@@ -21,7 +21,8 @@ function cut(d, k, why) {
     k.say = why;
     k.shown = d.t;
     for (const q of d.motes)
-        q.length = 2;
+        if (q[2] === 1)
+            q.length = 2;
 }
 /** haul the mind to a law, then the law to its place, paying for every step; true when it is there */
 function haul(d, m, a, to) {
@@ -96,7 +97,7 @@ export function work(d, m, look) {
     // the body holds its shape, and nothing passes through it
     [ear.x, ear.y] = EAR;
     [voice.x, voice.y] = VOICE;
-    const links = d.motes.filter((q) => q[2]), dx = EAR[0] - VOICE[0], dy = EAR[1] - VOICE[1];
+    const links = d.motes.filter((q) => q[2] === 1), dx = EAR[0] - VOICE[0], dy = EAR[1] - VOICE[1];
     links.forEach((q, i) => { const s = (i + 1) / (LINKS + 1); q[0] = VOICE[0] + dx * s; q[1] = VOICE[1] + dy * s; });
     for (const a of d.laws)
         if (a !== ear && a !== voice) {
