@@ -8,6 +8,7 @@ const report = (x, y, t0, heard, ping) => ({ x, y, t0, r: 0, yours: false, heard
 import { gossip, notice, stalk } from "./knower.js";
 import { chase, heardIt, heardYou, utter } from "./caller.js";
 import { drag, sample, survey } from "./patch.js";
+import { scribe, mire } from "./written.js";
 import { debate, reargue } from "./rivals.js";
 import { recur, tend } from "./experiment.js";
 import { act as foresee, drain, hold, judge as verify, perceive, told } from "./witness.js";
@@ -853,13 +854,14 @@ export function step(w, dt) {
                 remember(w, m, "only empty ground where it stood");
             }
         }
-        const sworn = tend(w, m, i, dt) ?? debate(w, m, i, dt) ?? foresee(w, m, i, dt);
+        const sworn = scribe(w, m, i, dt) ?? tend(w, m, i, dt) ?? debate(w, m, i, dt) ?? foresee(w, m, i, dt);
         pace = sworn ?? survey(w, m, i, dt, muse(w)) ?? chase(w, m, i, dt) ?? attend(w, m, i, dt) ?? raiseEar(w, m, i, dt, postsOf(w), muse(w)) ?? haul(w, m, i, dt) ?? peer(w, m, dt) ?? pace;
         if (sworn === undefined && !(w.patch?.who === i && !w.patch.verdict) && attend(w, m, i, 0) === null && !m.haul && !m.mast && (!m.twin || m.twin.done !== undefined) && !m.seek && !m.warned?.go && !(m.vanished && !m.vanished.checked) && m.asked === undefined)
             pace = stalk(w, m, dt, muse(w)) ?? pace;
         watch(w, m);
         postsOf(w).forEach((p, j) => { if (!p.gone && !p.w && !p.ear && Math.hypot(p.x - m.x, p.y - m.y) < 60)
             found(w, m, j, p.x, p.y); });
+        pace *= mire(w, m.x, m.y);
         m.x += Math.cos(m.heading) * pace;
         m.y += Math.sin(m.heading) * pace;
         if (m.x < 60 || m.x > W - 60 || m.y < 60 || m.y > H - 60)

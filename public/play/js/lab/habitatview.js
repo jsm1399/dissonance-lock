@@ -6,6 +6,7 @@ import { wake, EVERY } from "./caller.js";
 import { aim, hold, front, R } from "./patch.js";
 import { kindle, belief, words, LAMP } from "./rivals.js";
 import { ROOM, RADIUS, inRoom, roomLaw } from "./mindroom.js";
+import { begin, take, read, mire, REACH } from "./written.js";
 import { sprout, grant } from "./experiment.js";
 import { shelter, within, follows, next } from "./witness.js";
 const KEY = "dissonance-lock-habitat";
@@ -152,6 +153,12 @@ export function openHabitat() {
         }
         else if (k === "k")
             shut();
+        else if (k === "u") {
+            const d = w.minds.map((m) => Math.hypot(m.x - you.x, m.y - you.y));
+            begin(w, d.indexOf(Math.min(...d)));
+        }
+        else if (k === "c")
+            say(take(w));
         else if (k >= "1" && k <= "3")
             sel = Number(k) - 1;
     };
@@ -227,6 +234,11 @@ export function openHabitat() {
             held1.y = Math.max(10, Math.min(H - 10, you.y + Math.sin(you.yaw) * 30));
         }
         w.curious = true;
+        {
+            const slow = mire(w, before.x, before.y);
+            you.x = before.x + (you.x - before.x) * slow;
+            you.y = before.y + (you.y - before.y) * slow;
+        }
         w.you = { x: you.x, y: you.y, w: you.w };
         step(w, dt);
         keep(past, w);
@@ -650,6 +662,32 @@ export function openHabitat() {
                 g.globalAlpha = 1;
                 g.textAlign = "center";
                 text(`${w.minds[q.who].name}'s room: ${roomLaw(q)}${q.done >= 0 ? " (tested)" : q.from >= 0 ? ` \u00b7 testing ${Math.max(0, 16 - (w.t - q.from)).toFixed(0)}s` : ""}`, p[0], p[1], "#c9a8ff", 14);
+                g.textAlign = "left";
+            }
+        }
+        if (!w.scribe && w.t > 8)
+            begin(w);
+        if (w.scribe && w.scribe.stage !== "gone") {
+            const q = w.scribe, s = q.site, on = s.lit > w.t, held = q.stage === "held", c = cam(s.x, s.y);
+            if (!held) {
+                wall(s.x, s.y, REACH, s.slow > w.t ? 30 : 12, s.slow > w.t ? "#6ab0ff" : "#5dffb0", 0.6, [3, 5]);
+                for (const t0 of s.rings)
+                    wall(s.x, s.y, Math.max(2, (w.t - t0) * 90), 3, "#8ff7ff", 0.9, []);
+                wall(s.stone[0], s.stone[1], 7, 14, "#5dffb0", 1, []);
+                wall(s.x, s.y, on ? 24 : 5, on ? 60 : 34, on ? "#ffffff" : "#5dffb0", on ? 1 : 0.8, []);
+                if (c[0] >= NEAR) {
+                    const p = at(c, 78);
+                    g.globalAlpha = 1;
+                    g.textAlign = "center";
+                    const a = w.minds[q.who].name, z = w.minds[q.critic].name;
+                    text(q.stage === "try" ? `${a} tries a law it wrote` : q.stage === "amend" ? `${z} changed one part. Trying it` : q.stage === "carry" ? `${a} carries its law to the lamp \u00b7 C takes it` : "a written law \u00b7 C picks it up", p[0], p[1] - 17, "#dfffee", 14);
+                    s.law.forEach((l, k) => text(read(l), p[0], p[1] + k * 17, s.due[k] ? "#ffffff" : "#5dffb0", 13));
+                    g.textAlign = "left";
+                }
+            }
+            if (held || c[0] < NEAR) {
+                g.textAlign = "center";
+                text(held ? "You carry the law. C sets it down." : "A written law is running behind you.", cw / 2, ch - 100, "#5dffb0", 15);
                 g.textAlign = "left";
             }
         }

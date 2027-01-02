@@ -1,5 +1,9 @@
 # Dissonance-Lock v2.43: the witness
 
+## v2.47 Written laws
+After about 8s a mind composes a law from parts (sense, twist, deed; two clauses that can feed each other), tries it in a ring at (500,440), keeps or rewrites it by what it sensed, lets a second mind change a part, and carries it to the lamp, where it acts on the flat world. C takes it and sets it down; U asks the nearest mind for another. Code: `src/lab/written.ts`.
+Gaps: the parts and the keep rule are written; one law at a time; not every draft survives; laws throw the lamp stone but minds do not yet reason about why.
+Next (v2.48): two written laws collide, or a mind asks why a written law did what it did.
 ## v2.46 The Mind's Laboratory
 A rival left holding two causes (or none) for 12s opens a room at (530,340) along the fourth direction, mutes one law there (`src/lab/mindroom.ts`), tests for 16s; the other rival disputes that it holds outside. T inside the ring to enter, push its stone, call.
 Gaps: laws to choose from and causes are still written into the code; one room per lamp; in-room play (pushing, calling) not hand-checked; room moved after the browser check.
