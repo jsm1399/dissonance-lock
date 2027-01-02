@@ -195,6 +195,7 @@ export function take(w) {
         return "There is no written law to take.";
     if (q.stage === "held") {
         q.site = site(w, you.x, you.y, q.kept);
+        q.site.lit = w.t + 1;
         q.stage = "out";
         return (q.say = "You set the law down. It runs here now.");
     }

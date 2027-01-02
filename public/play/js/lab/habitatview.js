@@ -7,6 +7,7 @@ import { aim, hold, front, R } from "./patch.js";
 import { kindle, belief, words, LAMP } from "./rivals.js";
 import { ROOM, RADIUS, inRoom, roomLaw } from "./mindroom.js";
 import { begin, take, read, mire, REACH } from "./written.js";
+import { found, tide, paint, draw_out, DW, DH } from "./deep.js";
 import { sprout, grant } from "./experiment.js";
 import { shelter, within, follows, next } from "./witness.js";
 const KEY = "dissonance-lock-habitat";
@@ -56,6 +57,8 @@ export function openHabitat() {
     const beacons = () => { w.dark = !w.dark; };
     let carry = null;
     let said = "", saidTill = 0;
+    let inDeep = false, returned = "";
+    const probe = { x: DW / 2, y: DH / 2 };
     const fence = () => { said = you.w ? "No ground here to build on." : build(w, you.x, you.y, you.yaw); if (said.startsWith("wall"))
         deed(w, you.x, you.y); saidTill = performance.now() + 2500; };
     const onGround = () => w.pulses.flatMap((p) => { const off = Math.abs((p.w ?? 0) - you.w); return !off ? [p] : p.r > off ? [{ ...p, r: Math.sqrt(p.r * p.r - off * off) }] : []; });
@@ -121,7 +124,7 @@ export function openHabitat() {
         held.add(k);
         if (k === "escape")
             close();
-        else if (e.repeat)
+        else if (e.repeat || (inDeep && k !== "m" && k !== "c"))
             return;
         else if (k === "q")
             law(-1);
@@ -157,8 +160,19 @@ export function openHabitat() {
             const d = w.minds.map((m) => Math.hypot(m.x - you.x, m.y - you.y));
             begin(w, d.indexOf(Math.min(...d)));
         }
-        else if (k === "c")
-            say(take(w));
+        else if (k === "c") {
+            if (inDeep)
+                say(draw_out(w, probe.x, probe.y));
+            else
+                say(take(w));
+        }
+        else if (k === "m") {
+            inDeep = !inDeep;
+            said = returned = "";
+            if (inDeep) {
+                w.deep ??= found(w, Date.now());
+            }
+        }
         else if (k >= "1" && k <= "3")
             sel = Number(k) - 1;
     };
@@ -216,6 +230,31 @@ export function openHabitat() {
         w.stamp = Date.now();
         const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
         last = now;
+        w.deep ??= found(w, Date.now());
+        const born = w.deep.born, died = w.deep.died, lived = tide(w, w.deep, Date.now());
+        if (lived > 30)
+            returned = `While you were away it lived ${Math.round(Math.min(lived, 900))}s: ${w.deep.born - born} born, ${w.deep.died - died} faded.`;
+        if (inDeep) {
+            const move = (a, b) => 220 * dt * (Number(held.has(b) || held.has("arrow" + (b === "d" ? "right" : "down"))) - Number(held.has(a) || held.has("arrow" + (a === "a" ? "left" : "up"))));
+            probe.x = Math.max(0, Math.min(DW, probe.x + move("a", "d")));
+            probe.y = Math.max(0, Math.min(DH, probe.y + move("w", "s")));
+            step(w, dt);
+            w.you = { x: you.x, y: you.y, w: you.w }; // your body stays behind
+            const ratio = devicePixelRatio || 1;
+            if (canvas.width !== Math.round(innerWidth * ratio) || canvas.height !== Math.round(innerHeight * ratio)) {
+                canvas.width = Math.round(innerWidth * ratio);
+                canvas.height = Math.round(innerHeight * ratio);
+            }
+            g.setTransform(ratio, 0, 0, ratio, 0, 0);
+            paint(g, w.deep, innerWidth, innerHeight, probe.x, probe.y, now < saidTill ? said : returned);
+            if (now - saved > 3000) {
+                saved = now;
+                save();
+            }
+            if (closeOpen === close)
+                raf = requestAnimationFrame(frame);
+            return;
+        }
         const axis = (a, b) => Number(held.has(b)) - Number(held.has(a));
         you.yaw += 1.8 * dt * (axis("a", "d") || axis("arrowleft", "arrowright"));
         const go = 110 * dt * (axis("s", "w") || axis("arrowdown", "arrowup"));
@@ -949,7 +988,7 @@ export function openHabitat() {
         g.fillRect(vw, 0, side, ch);
         buttons = [];
         text("The Inhabitants", 16, 34, "#eef2ff", 22);
-        text("W S walk   A D or drag turn   space: send a signal they can time", 16, 56, "#7f8bb5");
+        text("W S walk   A D or drag turn   space: send a signal they can time   M: the deep", 16, 56, "#7f8bb5");
         const held3 = w.minds.map((o) => o.belief);
         if (held3.every((b) => b !== null)) {
             const split = held3.some((b) => !agree(b, held3[0])), wrong = held3.every((b) => !agree(b, w.speed));

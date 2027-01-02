@@ -1,5 +1,11 @@
 # Dissonance-Lock v2.43: the witness
 
+## v2.48 The Deep
+M enters a third reality where only written laws act: finite drifting energy, feeding off each other's signals, altered offspring, starvation, lives on while away (up to 900 s). C takes a law; at home C sets it down.
+Gaps: only you (no mind) carry laws out; laws that fed on others may be quiet at home; "call" never sounds there; three-release review due at v2.49.
+Next: something in the deep that senses and acts, the first inhabitant of written physics.
+
+
 ## v2.47 Written laws
 After about 8s a mind composes a law from parts (sense, twist, deed; two clauses that can feed each other), tries it in a ring at (500,440), keeps or rewrites it by what it sensed, lets a second mind change a part, and carries it to the lamp, where it acts on the flat world. C takes it and sets it down; U asks the nearest mind for another. Code: `src/lab/written.ts`.
 Gaps: the parts and the keep rule are written; one law at a time; not every draft survives; laws throw the lamp stone but minds do not yet reason about why.

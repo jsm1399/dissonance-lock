@@ -152,7 +152,7 @@ export function scribe(w: World, m: Mind, i: number, dt: number): number | undef
 export function take(w: World): string {
   const q = w.scribe, you = w.you;
   if (!q || !you || you.w) return "There is no written law to take.";
-  if (q.stage === "held") { q.site = site(w, you.x, you.y, q.kept); q.stage = "out"; return (q.say = "You set the law down. It runs here now."); }
+  if (q.stage === "held") { q.site = site(w, you.x, you.y, q.kept); q.site.lit = w.t + 1; q.stage = "out"; return (q.say = "You set the law down. It runs here now."); }
   if ((q.stage !== "carry" && q.stage !== "out") || far(you.x, you.y, q.site.x, q.site.y) > 70) return "Stand by a kept law to take it.";
   q.stage = "held";
   return (q.say = "You carry the law. Press C to set it down.");
