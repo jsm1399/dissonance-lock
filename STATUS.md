@@ -1,3 +1,8 @@
+## v2.53: the engine between worlds
+A second reality (energy gathers) runs beside the Deep; the born mind and dweller learn when to open the passage, and the work lights a bloom. Six seeds, late 300s: learned about 600-670 work, always open 0, random 40-80.
+Gaps: the engine is its own 400-energy model shown as a panel in the Deep (not yet in the slice), advances only while the Deep is on screen, learners are small tables.
+Next: the bloom powers a machine that builds.
+
 # Dissonance-Lock v2.52: contact
 After this release you can watch two minds from different dimensions invent signs with no given meaning until each can change what the other does. Opens: trade, teaching and building together across dimensions.
 - The dweller in the fourth direction now has a need (hunger), habits, and chooses where to break through. Only the mind sees the food; only the dweller knows which side it will open on.

@@ -9,7 +9,7 @@ export interface Living {
   id: number; gen: number; law: Clause[]; x: number; y: number; e: number; sx: number; sy: number; land: number;
   lit: number; ring: number; beat: number; was: boolean[]; at: number[]; due: number[]; n: number[];
 }
-export interface Deep { laws: Living[]; motes: [number, number, number?][]; pool: number; t: number; at: number; seed: number; born: number; died: number; next: number; mind?: Mind }
+export interface Deep { engine?: import("./engine.js").Engine; laws: Living[]; motes: [number, number, number?][]; pool: number; t: number; at: number; seed: number; born: number; died: number; next: number; mind?: Mind }
 type Body = Pick<Living, "x" | "y" | "e" | "sx" | "sy" | "land" | "lit" | "ring">;
 declare module "./habitat.js" { interface World { deep?: Deep } }
 

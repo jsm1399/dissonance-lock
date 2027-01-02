@@ -1,5 +1,6 @@
 /** The view from inside: you walk the field, the minds go on whether you watch or not. */
 import { meetAnew } from "./contact.js";
+import { forkEngine, turnEngine, paintEngine } from "./engine.js";
 import { DEPTH, H, SPEEDS, W, YOU, agree, createWorld, expected, inDark, cross, ferry, pane, PANE, keep, live, otherLine, realityName, postsOf, stoneLeft, rewind, shout as call, speaker, step, tell, trustIn, type World, FULL, WALL, blocked, build, crossing, energyOf, standing } from "./habitat.js";
 import { NEARBY } from "./instrument.js";
 import { HABITS, deed } from "./knower.js";
@@ -157,17 +158,20 @@ export function openHabitat(): void {
     w.deep ??= found(w, Date.now());
     w.deep.mind ??= bear(w.deep);
     w.deep.contact ??= meetAnew();
+    w.deep.engine ??= forkEngine(Date.now());
     const born = w.deep.born, died = w.deep.died, lived = tide(w, w.deep, Date.now());
     if (lived > 30) returned = `While you were away it lived ${Math.round(Math.min(lived, 900))}s: ${w.deep.born - born} born, ${w.deep.died - died} faded.`;
     if (inDeep) {
       const move = (a: string, b: string): number => 220 * dt * (Number(held.has(b) || held.has("arrow" + (b === "d" ? "right" : "down"))) - Number(held.has(a) || held.has("arrow" + (a === "a" ? "left" : "up"))));
       probe.x = Math.max(0, Math.min(DW, probe.x + move("a", "d"))); probe.y = Math.max(0, Math.min(DH, probe.y + move("w", "s")));
       step(w, dt);
+      turnEngine(w.deep.engine, dt);
       w.you = { x: you.x, y: you.y, w: you.w }; // your body stays behind
       const ratio = devicePixelRatio || 1;
       if (canvas.width !== Math.round(innerWidth * ratio) || canvas.height !== Math.round(innerHeight * ratio)) { canvas.width = Math.round(innerWidth * ratio); canvas.height = Math.round(innerHeight * ratio); }
       g.setTransform(ratio, 0, 0, ratio, 0, 0);
       paint(g, w.deep, innerWidth, innerHeight, probe.x, probe.y, now < saidTill ? said : returned);
+      paintEngine(g, w.deep.engine, innerWidth, innerHeight);
       if (now - saved > 3000) { saved = now; save(); }
       if (closeOpen === close) raf = requestAnimationFrame(frame);
       return;
