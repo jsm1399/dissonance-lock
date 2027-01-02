@@ -1,3 +1,4 @@
+import { work, paintMachine } from "./machine.js";
 const ACTS = ["watching", "flashing at it", "ringing at it", "throwing at it", "touching it"];
 const dist = (x, y, a, b) => Math.hypot(x - a, y - b);
 const words = (o) => ["light", "ring", "stone", "a drain"].filter((_, i) => o & (1 << i)).join(" + ") || "nothing";
@@ -57,11 +58,6 @@ function toward(m, x, y, gap) {
     return Math.abs(dist(m.x, m.y, x, y) - gap) < 14;
 }
 export function think(d, m, lookOf) {
-    const i = d.motes.findIndex((q) => dist(q[0], q[1], m.x, m.y) < 16);
-    if (i >= 0) {
-        d.motes.splice(i, 1);
-        m.e += 4;
-    }
     const up = Math.min(0.05, m.e) + Math.max(0, m.e - 30);
     m.e -= up;
     d.pool += up; // it cannot hoard
@@ -71,9 +67,16 @@ export function think(d, m, lookOf) {
         Object.assign(m, next, { life: m.life + 1, lore: m.lore, hit: m.hit, blind: m.blind, trials: m.trials, last: undefined });
         return;
     }
+    const i = d.motes.findIndex((q) => !q[2] && dist(q[0], q[1], m.x, m.y) < 16);
+    if (i >= 0) {
+        d.motes.splice(i, 1);
+        m.e += 4;
+    }
+    if (work(d, m, lookOf))
+        return;
     const a = d.laws.find((q) => q.id === m.aim);
     if (!a) {
-        const food = [...d.motes].sort((p, q) => dist(p[0], p[1], m.x, m.y) - dist(q[0], q[1], m.x, m.y))[0];
+        const food = d.motes.filter((q) => !q[2]).sort((p, q) => dist(p[0], p[1], m.x, m.y) - dist(q[0], q[1], m.x, m.y))[0];
         if (food)
             toward(m, food[0], food[1], 0);
         if (d.t - m.since >= 1)
@@ -139,6 +142,7 @@ export function think(d, m, lookOf) {
 export function paintMind(g, d, m) {
     const ring = (x, y, r, c) => { g.strokeStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); };
     const write = (t, x, y, c) => { g.fillStyle = c; g.font = "13px ui-monospace, monospace"; g.textAlign = "center"; g.fillText(t, Math.max(170, Math.min(730, x)), Math.max(14, y)); };
+    paintMachine(g, d, m);
     const a = d.laws.find((q) => q.id === m.aim), cyan = "#3cf2ff";
     if (a) {
         g.setLineDash([4, 5]);

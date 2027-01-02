@@ -1,4 +1,5 @@
 import { compose, read, site } from "./written.js";
+import { arrive, conduct } from "./machine.js";
 import { paintMind, think } from "./born.js";
 export const DW = 900, DH = 600;
 const STEP = 0.25, CAP = 24, SENSES = ["stone", "near", "light", "ring", "beat"];
@@ -40,7 +41,7 @@ export function found(w, now) {
     return d;
 }
 function catchAt(d, a, x, y, reach) {
-    const i = d.motes.findIndex((m) => dist(m[0], m[1], x, y) < reach);
+    const i = d.motes.findIndex((m) => !m[2] && dist(m[0], m[1], x, y) < reach);
     if (i >= 0) {
         d.motes.splice(i, 1);
         a.e += 4;
@@ -109,6 +110,8 @@ export function tick(w, d) {
             a.was[k] = now;
             if (edge) {
                 a.at[k] = d.t;
+                if (from && from !== a && c.twist !== "not")
+                    conduct(d, a.id, (v) => v.law.forEach((o, j) => act(d, v, o.does, j)));
                 // sensing another takes some of what it has
                 if (from && from !== a && c.twist !== "not") {
                     const take = Math.min(0.8, from.e);
@@ -129,6 +132,7 @@ export function tick(w, d) {
         a.e -= up;
         d.pool += up;
     }
+    arrive(d);
     if (d.mind)
         think(d, d.mind, (a) => hue(a.law)); // it is told only what a law looks like
     d.laws = d.laws.filter((a) => { if (a.e > 0.01)

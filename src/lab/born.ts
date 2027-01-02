@@ -1,10 +1,11 @@
 /** A mind born inside written physics. It never reads a law: it provokes one, says what will reach it, and finds out. */
 import type { Deep, Living } from "./deep.js";
+import { work, paintMachine, type Machine } from "./machine.js";
 
 type Counts = Record<string, Record<number, number>>;
 export interface Mind {
   x: number; y: number; e: number; sx: number; sy: number; land: number; lit: number; ring: number;
-  life: number; aim: number; look: number; probe: number; since: number; done: number; got: number; expect: number;
+  mach?: Machine; life: number; aim: number; look: number; probe: number; since: number; done: number; got: number; expect: number;
   own: Counts; lore: Counts; hit: number; blind: number; trials: number;
   last?: { x: number; y: number; at: number; expect: number; got: number; mine: boolean };
 }
@@ -46,8 +47,6 @@ function toward(m: Mind, x: number, y: number, gap: number): boolean {
   return Math.abs(dist(m.x, m.y, x, y) - gap) < 14;
 }
 export function think(d: Deep, m: Mind, lookOf: (a: Living) => number): void {
-  const i = d.motes.findIndex((q) => dist(q[0], q[1], m.x, m.y) < 16);
-  if (i >= 0) { d.motes.splice(i, 1); m.e += 4; }
   const up = Math.min(0.05, m.e) + Math.max(0, m.e - 30); m.e -= up; d.pool += up; // it cannot hoard
   if (m.e <= 0.01) { // it starves; the next keeps only what was learned about kinds
     const next = wake(d);
@@ -55,9 +54,12 @@ export function think(d: Deep, m: Mind, lookOf: (a: Living) => number): void {
     Object.assign(m, next, { life: m.life + 1, lore: m.lore, hit: m.hit, blind: m.blind, trials: m.trials, last: undefined });
     return;
   }
+  const i = d.motes.findIndex((q) => !q[2] && dist(q[0], q[1], m.x, m.y) < 16);
+  if (i >= 0) { d.motes.splice(i, 1); m.e += 4; }
+  if (work(d, m, lookOf)) return;
   const a = d.laws.find((q) => q.id === m.aim);
   if (!a) {
-    const food = [...d.motes].sort((p, q) => dist(p[0], p[1], m.x, m.y) - dist(q[0], q[1], m.x, m.y))[0];
+    const food = d.motes.filter((q) => !q[2]).sort((p, q) => dist(p[0], p[1], m.x, m.y) - dist(q[0], q[1], m.x, m.y))[0];
     if (food) toward(m, food[0], food[1], 0);
     if (d.t - m.since >= 1) choose(d, m, lookOf);
     return;
@@ -90,6 +92,7 @@ export function think(d: Deep, m: Mind, lookOf: (a: Living) => number): void {
 export function paintMind(g: CanvasRenderingContext2D, d: Deep, m: Mind): void {
   const ring = (x: number, y: number, r: number, c: string): void => { g.strokeStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); };
   const write = (t: string, x: number, y: number, c: string): void => { g.fillStyle = c; g.font = "13px ui-monospace, monospace"; g.textAlign = "center"; g.fillText(t, Math.max(170, Math.min(730, x)), Math.max(14, y)); };
+  paintMachine(g, d, m);
   const a = d.laws.find((q) => q.id === m.aim), cyan = "#3cf2ff";
   if (a) {
     g.setLineDash([4, 5]); g.strokeStyle = "rgba(60,242,255,0.5)"; g.beginPath(); g.moveTo(m.x, m.y); g.lineTo(a.x, a.y); g.stroke();

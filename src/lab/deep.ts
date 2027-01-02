@@ -1,13 +1,14 @@
 /** A third reality whose only physics is written laws: what catches energy persists and breeds, what starves fades. */
 import type { World } from "./habitat.js";
 import { compose, read, site, type Clause, type Deed, type Sense, type Twist } from "./written.js";
+import { arrive, conduct } from "./machine.js";
 import { paintMind, think, type Mind } from "./born.js";
 
 export interface Living {
   id: number; gen: number; law: Clause[]; x: number; y: number; e: number; sx: number; sy: number; land: number;
   lit: number; ring: number; beat: number; was: boolean[]; at: number[]; due: number[]; n: number[];
 }
-export interface Deep { laws: Living[]; motes: [number, number][]; pool: number; t: number; at: number; seed: number; born: number; died: number; next: number; mind?: Mind }
+export interface Deep { laws: Living[]; motes: [number, number, number?][]; pool: number; t: number; at: number; seed: number; born: number; died: number; next: number; mind?: Mind }
 type Body = Pick<Living, "x" | "y" | "e" | "sx" | "sy" | "land" | "lit" | "ring">;
 declare module "./habitat.js" { interface World { deep?: Deep } }
 
@@ -45,7 +46,7 @@ export function found(w: World, now: number): Deep {
   return d;
 }
 function catchAt(d: Deep, a: Living, x: number, y: number, reach: number): void {
-  const i = d.motes.findIndex((m) => dist(m[0], m[1], x, y) < reach);
+  const i = d.motes.findIndex((m) => !m[2] && dist(m[0], m[1], x, y) < reach);
   if (i >= 0) { d.motes.splice(i, 1); a.e += 4; }
 }
 function act(d: Deep, a: Living, deed: Deed, k: number): void {
@@ -82,6 +83,7 @@ export function tick(w: World, d: Deep): void {
       a.was[k] = now;
       if (edge) {
         a.at[k] = d.t;
+        if (from && from !== a && c.twist !== "not") conduct(d, a.id, (v) => v.law.forEach((o, j) => act(d, v, o.does, j)));
         // sensing another takes some of what it has
         if (from && from !== a && c.twist !== "not") { const take = Math.min(0.8, from.e); from.e -= take; a.e += take; if (from === d.mind && a.id === d.mind.aim) d.mind.got |= 8; }
         if (!a.due[k] && (c.twist !== "third" || a.n[k]!++ % 3 === 0)) a.due[k] = d.t + (c.twist === "late" ? 2.5 : 0.5);
@@ -90,6 +92,7 @@ export function tick(w: World, d: Deep): void {
     });
     const up = Math.min(0.05, a.e); a.e -= up; d.pool += up;
   }
+  arrive(d);
   if (d.mind) think(d, d.mind, (a) => hue(a.law)); // it is told only what a law looks like
   d.laws = d.laws.filter((a) => { if (a.e > 0.01) return true; d.pool += a.e; d.died++; return false; });
   for (const a of [...d.laws]) if (a.e >= 18 && d.laws.length < CAP) {

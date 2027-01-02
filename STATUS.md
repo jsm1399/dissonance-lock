@@ -1,3 +1,9 @@
+## v2.50: machines of living laws
+After this release you can watch a born mind haul two living laws into place, bond them with matter and hear what happens beyond its senses. Opens: instruments into another reality or the fourth direction.
+- Code: `src/lab/machine.ts` (hooked into `born.ts`, `deep.ts`); test `tests/machine.test.ts`.
+- A starved mind now dies before it can eat.
+- Honest gaps: over 900 s on six seeds it heard 51 true and 40 false messages, and one seed was mostly false. The world hands it the verdict at once. It breaks and rebuilds often (32 to 75 times). The places of ear and voice are fixed, and it only has one shape (two parts, one bond). Frontiers moved: Matter, Complex physical systems.
+
 # Dissonance-Lock v2.49: a mind born in written physics
 
 ## v2.49
