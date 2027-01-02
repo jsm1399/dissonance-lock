@@ -1,12 +1,14 @@
 /** A third reality whose only physics is written laws: what catches energy persists and breeds, what starves fades. */
 import type { World } from "./habitat.js";
 import { compose, read, site, type Clause, type Deed, type Sense, type Twist } from "./written.js";
+import { paintMind, think, type Mind } from "./born.js";
 
 export interface Living {
   id: number; gen: number; law: Clause[]; x: number; y: number; e: number; sx: number; sy: number; land: number;
   lit: number; ring: number; beat: number; was: boolean[]; at: number[]; due: number[]; n: number[];
 }
-export interface Deep { laws: Living[]; motes: [number, number][]; pool: number; t: number; at: number; seed: number; born: number; died: number; next: number }
+export interface Deep { laws: Living[]; motes: [number, number][]; pool: number; t: number; at: number; seed: number; born: number; died: number; next: number; mind?: Mind }
+type Body = Pick<Living, "x" | "y" | "e" | "sx" | "sy" | "land" | "lit" | "ring">;
 declare module "./habitat.js" { interface World { deep?: Deep } }
 
 export const DW = 900, DH = 600;
@@ -60,12 +62,13 @@ function act(d: Deep, a: Living, deed: Deed, k: number): void {
   catchAt(d, a, a.sx, a.sy, deed === "ring" ? 70 : 42);
 }
 /** who, if anyone, this sense is reaching: a law, itself, or nothing */
-function sensed(d: Deep, a: Living, s: Sense): Living | undefined {
+function sensed(d: Deep, a: Living, s: Sense): Body | undefined {
+  const all: Body[] = d.mind ? [...d.laws, d.mind] : d.laws;
   if (s === "beat") return d.t - a.beat < STEP ? a : undefined;
-  if (s === "near") return d.laws.find((b) => b !== a && dist(a.x, a.y, b.x, b.y) < 55);
-  if (s === "light") return d.laws.find((b) => b !== a && b.lit > d.t && dist(a.x, a.y, b.x, b.y) < 110) ?? (a.lit > d.t ? a : undefined);
-  if (s === "ring") return d.laws.find((b) => b !== a && d.t - b.ring < 1.2 && Math.abs(dist(a.x, a.y, b.x, b.y) - (d.t - b.ring) * 90) < 14) ?? (d.t - a.ring >= 0.7 && d.t - a.ring < 1 ? a : undefined);
-  if (s === "stone") return d.laws.find((b) => b !== a && d.t - b.land < 0.5 && dist(a.x, a.y, b.sx, b.sy) < 55) ?? (dist(a.x, a.y, a.sx, a.sy) < 10 ? a : undefined);
+  if (s === "near") return all.find((b) => b !== a && dist(a.x, a.y, b.x, b.y) < 55);
+  if (s === "light") return all.find((b) => b !== a && b.lit > d.t && dist(a.x, a.y, b.x, b.y) < 110) ?? (a.lit > d.t ? a : undefined);
+  if (s === "ring") return all.find((b) => b !== a && d.t - b.ring < 1.2 && Math.abs(dist(a.x, a.y, b.x, b.y) - (d.t - b.ring) * 90) < 14) ?? (d.t - a.ring >= 0.7 && d.t - a.ring < 1 ? a : undefined);
+  if (s === "stone") return all.find((b) => b !== a && d.t - b.land < 0.5 && dist(a.x, a.y, b.sx, b.sy) < 55) ?? (dist(a.x, a.y, a.sx, a.sy) < 10 ? a : undefined);
   return undefined;
 }
 export function tick(w: World, d: Deep): void {
@@ -80,13 +83,14 @@ export function tick(w: World, d: Deep): void {
       if (edge) {
         a.at[k] = d.t;
         // sensing another takes some of what it has
-        if (from && from !== a && c.twist !== "not") { const take = Math.min(0.8, from.e); from.e -= take; a.e += take; }
+        if (from && from !== a && c.twist !== "not") { const take = Math.min(0.8, from.e); from.e -= take; a.e += take; if (from === d.mind && a.id === d.mind.aim) d.mind.got |= 8; }
         if (!a.due[k] && (c.twist !== "third" || a.n[k]!++ % 3 === 0)) a.due[k] = d.t + (c.twist === "late" ? 2.5 : 0.5);
       }
       if (a.due[k] && d.t >= a.due[k]!) { a.due[k] = 0; act(d, a, c.does, k); }
     });
     const up = Math.min(0.05, a.e); a.e -= up; d.pool += up;
   }
+  if (d.mind) think(d, d.mind, (a) => hue(a.law)); // it is told only what a law looks like
   d.laws = d.laws.filter((a) => { if (a.e > 0.01) return true; d.pool += a.e; d.died++; return false; });
   for (const a of [...d.laws]) if (a.e >= 18 && d.laws.length < CAP) {
     a.e /= 2; d.born++;
@@ -133,6 +137,7 @@ export function paint(g: CanvasRenderingContext2D, d: Deep, cw: number, ch: numb
     for (let i = 0; i <= sides; i++) { const q = (i / sides) * 6.283 + d.t * 0.3 + a.id; g.lineTo(a.x + r * Math.cos(q), a.y + r * Math.sin(q)); }
     g.fillStyle = `hsl(${h} 90% 65% / 0.35)`; g.fill(); g.strokeStyle = c; g.stroke();
   }
+  if (d.mind) paintMind(g, d, d.mind);
   disc(x, y, 11, "#fff", false); disc(x, y, 2, "#fff", true);
   const a = nearest(d, x, y);
   if (a) {
@@ -144,6 +149,8 @@ export function paint(g: CanvasRenderingContext2D, d: Deep, cw: number, ch: numb
   g.restore();
   write(`THE DEEP \u00b7 only written laws act here`, cw / 2, 24, "#c9a8ff", 16);
   write(`${d.laws.length} living \u00b7 ${d.born} born \u00b7 ${d.died} faded \u00b7 oldest line: generation ${Math.max(0, ...d.laws.map((q) => q.gen))}`, cw / 2, 44, "#9a8ab8", 13);
+  const m = d.mind;
+  if (m) write(`born mind, life ${m.life} \u00b7 energy ${m.e.toFixed(0)} \u00b7 foresaw ${m.hit} of ${m.trials} \u00b7 never learning would get ${m.blind}`, cw / 2, 62, "#3cf2ff", 13);
   write(say || "WASD move \u00b7 C take a law \u00b7 M go home", cw / 2, ch - 30, "#5dffb0", 14);
   g.textAlign = "left";
 }

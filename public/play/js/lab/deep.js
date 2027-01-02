@@ -1,4 +1,5 @@
 import { compose, read, site } from "./written.js";
+import { paintMind, think } from "./born.js";
 export const DW = 900, DH = 600;
 const STEP = 0.25, CAP = 24, SENSES = ["stone", "near", "light", "ring", "beat"];
 const DEEDS = ["light", "throw", "draw", "ring", "slow", "again"], TWISTS = ["", "not", "late", "third"];
@@ -80,16 +81,17 @@ function act(d, a, deed, k) {
 }
 /** who, if anyone, this sense is reaching: a law, itself, or nothing */
 function sensed(d, a, s) {
+    const all = d.mind ? [...d.laws, d.mind] : d.laws;
     if (s === "beat")
         return d.t - a.beat < STEP ? a : undefined;
     if (s === "near")
-        return d.laws.find((b) => b !== a && dist(a.x, a.y, b.x, b.y) < 55);
+        return all.find((b) => b !== a && dist(a.x, a.y, b.x, b.y) < 55);
     if (s === "light")
-        return d.laws.find((b) => b !== a && b.lit > d.t && dist(a.x, a.y, b.x, b.y) < 110) ?? (a.lit > d.t ? a : undefined);
+        return all.find((b) => b !== a && b.lit > d.t && dist(a.x, a.y, b.x, b.y) < 110) ?? (a.lit > d.t ? a : undefined);
     if (s === "ring")
-        return d.laws.find((b) => b !== a && d.t - b.ring < 1.2 && Math.abs(dist(a.x, a.y, b.x, b.y) - (d.t - b.ring) * 90) < 14) ?? (d.t - a.ring >= 0.7 && d.t - a.ring < 1 ? a : undefined);
+        return all.find((b) => b !== a && d.t - b.ring < 1.2 && Math.abs(dist(a.x, a.y, b.x, b.y) - (d.t - b.ring) * 90) < 14) ?? (d.t - a.ring >= 0.7 && d.t - a.ring < 1 ? a : undefined);
     if (s === "stone")
-        return d.laws.find((b) => b !== a && d.t - b.land < 0.5 && dist(a.x, a.y, b.sx, b.sy) < 55) ?? (dist(a.x, a.y, a.sx, a.sy) < 10 ? a : undefined);
+        return all.find((b) => b !== a && d.t - b.land < 0.5 && dist(a.x, a.y, b.sx, b.sy) < 55) ?? (dist(a.x, a.y, a.sx, a.sy) < 10 ? a : undefined);
     return undefined;
 }
 export function tick(w, d) {
@@ -112,6 +114,8 @@ export function tick(w, d) {
                     const take = Math.min(0.8, from.e);
                     from.e -= take;
                     a.e += take;
+                    if (from === d.mind && a.id === d.mind.aim)
+                        d.mind.got |= 8;
                 }
                 if (!a.due[k] && (c.twist !== "third" || a.n[k]++ % 3 === 0))
                     a.due[k] = d.t + (c.twist === "late" ? 2.5 : 0.5);
@@ -125,6 +129,8 @@ export function tick(w, d) {
         a.e -= up;
         d.pool += up;
     }
+    if (d.mind)
+        think(d, d.mind, (a) => hue(a.law)); // it is told only what a law looks like
     d.laws = d.laws.filter((a) => { if (a.e > 0.01)
         return true; d.pool += a.e; d.died++; return false; });
     for (const a of [...d.laws])
@@ -209,6 +215,8 @@ export function paint(g, d, cw, ch, x, y, say) {
         g.strokeStyle = c;
         g.stroke();
     }
+    if (d.mind)
+        paintMind(g, d, d.mind);
     disc(x, y, 11, "#fff", false);
     disc(x, y, 2, "#fff", true);
     const a = nearest(d, x, y);
@@ -221,6 +229,9 @@ export function paint(g, d, cw, ch, x, y, say) {
     g.restore();
     write(`THE DEEP \u00b7 only written laws act here`, cw / 2, 24, "#c9a8ff", 16);
     write(`${d.laws.length} living \u00b7 ${d.born} born \u00b7 ${d.died} faded \u00b7 oldest line: generation ${Math.max(0, ...d.laws.map((q) => q.gen))}`, cw / 2, 44, "#9a8ab8", 13);
+    const m = d.mind;
+    if (m)
+        write(`born mind, life ${m.life} \u00b7 energy ${m.e.toFixed(0)} \u00b7 foresaw ${m.hit} of ${m.trials} \u00b7 never learning would get ${m.blind}`, cw / 2, 62, "#3cf2ff", 13);
     write(say || "WASD move \u00b7 C take a law \u00b7 M go home", cw / 2, ch - 30, "#5dffb0", 14);
     g.textAlign = "left";
 }

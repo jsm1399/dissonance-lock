@@ -8,6 +8,7 @@ import { kindle, belief, words, LAMP } from "./rivals.js";
 import { ROOM, RADIUS, inRoom, roomLaw } from "./mindroom.js";
 import { begin, take, read, mire, REACH } from "./written.js";
 import { found, tide, paint, draw_out, DW, DH } from "./deep.js";
+import { wake as bear } from "./born.js";
 import { sprout, grant } from "./experiment.js";
 import { shelter, within, follows, next } from "./witness.js";
 const KEY = "dissonance-lock-habitat";
@@ -231,6 +232,7 @@ export function openHabitat() {
         const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
         last = now;
         w.deep ??= found(w, Date.now());
+        w.deep.mind ??= bear(w.deep);
         const born = w.deep.born, died = w.deep.died, lived = tide(w, w.deep, Date.now());
         if (lived > 30)
             returned = `While you were away it lived ${Math.round(Math.min(lived, 900))}s: ${w.deep.born - born} born, ${w.deep.died - died} faded.`;

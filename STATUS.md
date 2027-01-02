@@ -1,4 +1,10 @@
-# Dissonance-Lock v2.43: the witness
+# Dissonance-Lock v2.49: a mind born in written physics
+
+## v2.49
+In the Deep a mind with a body flashes, rings, throws, touches or just watches, predicts what will reach it, and learns by outcome (watching is its control). Kind-level knowledge outlives it. Code: `src/lab/born.ts`.
+Gaps: its five acts and the outcomes are written; it knows a law's look (set by its deeds); one mind; nothing of it leaves the Deep.
+Three-release review (v2.46-48): energy, alternate realities and synthetic minds moved; matter and higher dimensions are close to STALE. Time and causality moved here.
+Next: minds that build instruments out of laws to answer their own questions.
 
 ## v2.48 The Deep
 M enters a third reality where only written laws act: finite drifting energy, feeding off each other's signals, altered offspring, starvation, lives on while away (up to 900 s). C takes a law; at home C sets it down.
